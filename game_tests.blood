@@ -345,3 +345,11 @@ test "skin settings saved in an old encoding are still read" {
     k.read(latin(bytes))
     assert !k.grows
 }
+
+test "typed letters do not move the cursor, whatever the keyboard layout" {
+    let letter: u32 = 'я'
+    assert !(Touch { at: 0.0, x: 0.0, y: 0.0, kind: TYPED, code: letter }).points()
+    assert !(Touch { at: 0.0, x: 0.0, y: 0.0, kind: PRESSED, code: 6 }).points()
+    assert (Touch { at: 0.0, x: 9.0, y: 9.0, kind: PRESSED, code: MOUSE }).points()
+    assert (Touch { at: 0.0, x: 9.0, y: 9.0, kind: MOVED, code: 0 }).points()
+}

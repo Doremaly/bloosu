@@ -341,14 +341,16 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         }
         return
     }
-    if t.kind == MOVED || t.code >= MOUSE { a.play.aim(when, f.under(at)) }
+    if t.points() { a.play.aim(when, f.under(at)) }
     if bit != 0 && (t.kind == PRESSED || t.kind == RELEASED) { a.play.press(when, bit, t.kind == PRESSED) }
     a.play.drain(a.kit, level, if t.kind == PRESSED { t.at } else { 0.0 })
     if a.play.game.health.failed { a.lose() }
 }
 
+fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
+
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
-    if t.kind == MOVED || t.code >= MOUSE { a.pointer = P { x: t.x, y: t.y } }
+    if t.points() { a.pointer = P { x: t.x, y: t.y } }
     match a.screen {
         .Select => a.touch_select(t, r),
         .Play => a.touch_play(t, r),
