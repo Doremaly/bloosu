@@ -1,0 +1,1244 @@
+#import <AppKit/AppKit.h>
+#import <AudioToolbox/AudioToolbox.h>
+#import <CoreAudio/CoreAudio.h>
+#import <CoreText/CoreText.h>
+#import <GameController/GameController.h>
+#import <ImageIO/ImageIO.h>
+#import <Metal/Metal.h>
+#import <MetalPerformanceShaders/MetalPerformanceShaders.h>
+#import <QuartzCore/QuartzCore.h>
+#import <os/lock.h>
+#import <pthread.h>
+#import <stdatomic.h>
+#import <sys/stat.h>
+
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048 };
+enum { NOTHING = 7, FILED = 8 };
+enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
+enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
+enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
+enum { BACKSPACE = 51 };
+enum { COVER = 3, PICTURE = 7, CAPSULE = 20, BODY = 21 };
+
+typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q; } Inst;
+typedef struct { double at; float x, y; uint32_t kind, code; } Touch;
+typedef struct { float u, v, w, h, dx, dy, step, pad; } Slot;
+typedef struct { float w, h, scale, pad; } Room;
+typedef struct { double photon_ms, sound_ms, gpu_ms, lead_ms; uint32_t photons, sounds, frames, stalls; } Report;
+typedef struct { float size[2]; float scale, fade; float now[2]; float was[2]; } View;
+
+static NSString *const SHADER = @"#include <metal_stdlib>\n"
+"using namespace metal;\n"
+"struct Inst { packed_float4 rect; packed_float4 p; uint fill; uint edge; uint kind; float q; };\n"
+"struct View { float2 size; float scale; float fade; float2 now; float2 was; };\n"
+"struct V { float4 at [[position]]; float2 local; float2 half_size [[flat]]; float4 p [[flat]]; float4 fill [[flat]]; float4 edge [[flat]]; float2 uv; uint kind [[flat]]; float q [[flat]]; };\n"
+"struct Out { float4 colour [[color(0)]]; float mask [[color(1)]]; };\n"
+"static float4 tint(uint c) { return float4((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) / 255.0; }\n"
+"vertex V stage(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *all [[buffer(0)]], constant View &view [[buffer(1)]]) {\n"
+"  Inst i = all[iid];\n"
+"  float2 corner = float2(vid & 1, vid >> 1);\n"
+"  float4 r = i.rect;\n"
+"  float2 lo = r.xy, hi = r.xy + r.zw;\n"
+"  float grow = 1.0 / view.scale;\n"
+"  if (i.kind == 20) { float reach = i.q + 3.0 / view.scale; lo = min(r.xy, r.zw) - reach; hi = max(r.xy, r.zw) + reach; grow = 0.0; }\n"
+"  if (i.kind == 0) grow += i.p[2];\n"
+"  if (i.kind == 2 || i.kind == 7) grow = 0.0;\n"
+"  float2 mid = (lo + hi) * 0.5, half_size = (hi - lo) * 0.5;\n"
+"  float2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
+"  float2 at = mid + (i.kind == 7 ? float2(cos(i.p[0]) * local.x - sin(i.p[0]) * local.y, sin(i.p[0]) * local.x + cos(i.p[0]) * local.y) : local);\n"
+"  V o;\n"
+"  o.at = float4(at.x / view.size.x * 2.0 - 1.0, 1.0 - at.y / view.size.y * 2.0, 0.0, 1.0);\n"
+"  o.local = i.kind == 20 ? at : local;\n"
+"  o.half_size = half_size;\n"
+"  o.p = i.kind == 20 ? float4(r) : float4(i.p);\n"
+"  o.fill = tint(i.fill);\n"
+"  o.edge = tint(i.edge);\n"
+"  o.uv = i.kind == 2 ? (float2(i.p[0], i.p[1]) + corner * float2(i.p[2], i.p[3])) / 2048.0 : corner;\n"
+"  o.kind = i.kind;\n"
+"  o.q = i.q;\n"
+"  return o;\n"
+"}\n"
+"static float box(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r; }\n"
+"static float leg(float2 p, float2 a, float2 b) { float2 d = b - a; float t = saturate(dot(p - a, d) / max(dot(d, d), 1e-6)); return length(p - a - d * t); }\n"
+"static float2 filling(float2 uv, float2 room, float2 image) { float2 k = room / image; float2 part = k / max(k.x, k.y); return (uv - 0.5) * part + 0.5; }\n"
+"static float4 over(float4 c, float a) { a *= c.a; return float4(c.rgb * a, a); }\n"
+"fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]]) {\n"
+"  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
+"  float px = 1.0 / view.scale;\n"
+"  if (v.kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
+"  if (v.kind == 7) {\n"
+"    float4 c = picture.sample(s, v.uv, bias(-0.5));\n"
+"    return float4(c.rgb * v.fill.rgb, c.a * v.p.y) * v.fill.a;\n"
+"  }\n"
+"  if (v.kind == 8) {\n"
+"    float d = length(v.local + v.half_size - v.p.xy);\n"
+"    return float4(0.0, 0.0, 0.0, mix(smoothstep(v.p.z, v.p.z * 1.4, d), 1.0, v.p.w));\n"
+"  }\n"
+"  if (v.kind == 3) {\n"
+"    float2 room = v.half_size * 2.0;\n"
+"    float2 a = filling(v.uv, room, view.now), b = filling(v.uv, room, view.was);\n"
+"    float3 fresh = mix(now.sample(s, a).rgb, now_soft.sample(s, a).rgb, v.p.y);\n"
+"    float3 old = mix(was.sample(s, b).rgb, was_soft.sample(s, b).rgb, v.p.y);\n"
+"    float d = box(v.local, v.half_size, v.p.x);\n"
+"    return over(float4(mix(old, fresh, view.fade) * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
+"  }\n"
+"  if (v.kind == 4) {\n"
+"    float r = v.half_size.x - v.p.z * 0.5;\n"
+"    float turn = fract((atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
+"    float d = abs(length(v.local) - r) - v.p.z * 0.5;\n"
+"    float ends = v.p.y >= 1.0 ? 1.0 : saturate(0.5 + min(turn, v.p.y - turn) * 6.2831853 * r / px);\n"
+"    return over(v.fill, saturate(0.5 - d / px) * ends);\n"
+"  }\n"
+"  if (v.kind == 5) {\n"
+"    float c = cos(v.p.x), n = sin(v.p.x);\n"
+"    float2 p = float2(c * v.local.x + n * v.local.y, c * v.local.y - n * v.local.x);\n"
+"    float k = v.half_size.x;\n"
+"    p.y = abs(p.y);\n"
+"    float d = leg(p, float2(k * 0.38, 0.0), float2(-k * 0.3, k * 0.66)) - v.p.y * 0.5;\n"
+"    return over(v.fill, saturate(0.5 - d / px));\n"
+"  }\n"
+"  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), 1.0);\n"
+"  float d = box(v.local, v.half_size, min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
+"  if (v.p.z > 0.0) { float a = saturate(0.5 - d / (v.p.z * 2.0)); return over(v.fill, a * a * (3.0 - 2.0 * a)); }\n"
+"  float cover = saturate(0.5 - d / px);\n"
+"  if (v.p.y <= 0.0) return over(v.fill, cover);\n"
+"  float inner = saturate(0.5 - (d + v.p.y) / px);\n"
+"  return over(v.fill, inner) + over(v.edge, cover - inner);\n"
+"}\n"
+"fragment Out carve(V v [[stage_in]], constant View &view [[buffer(1)]]) {\n"
+"  Out o;\n"
+"  o.colour = 0.0;\n"
+"  o.mask = saturate(1.0 - leg(v.local, v.p.xy, v.p.zw) / (v.q + 2.0 / view.scale));\n"
+"  return o;\n"
+"}\n"
+"fragment Out settle(V v [[stage_in]], float mask [[color(1)]], constant View &view [[buffer(1)]]) {\n"
+"  float px = 1.0 / view.scale, r = v.p.x;\n"
+"  float d = (1.0 - mask) * (r + 2.0 * px);\n"
+"  float cover = saturate(0.5 - (d - r) / px);\n"
+"  float inner = saturate(0.5 - (d - r + v.p.y) / px);\n"
+"  float4 fill = v.fill;\n"
+"  fill.rgb *= 1.0 + 0.55 * (1.0 - saturate(d / r));\n"
+"  Out o;\n"
+"  o.colour = (over(fill, inner) + over(v.edge, cover - inner)) * v.q;\n"
+"  o.mask = 0.0;\n"
+"  return o;\n"
+"}\n";
+
+@interface Stage : NSView
+@end
+@interface Boss : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@end
+
+typedef struct { uint64_t key; Slot slot; } Kept;
+
+static struct {
+    id<MTLDevice> device;
+    id<MTLCommandQueue> queue;
+    id<MTLRenderPipelineState> paint, carve, settle;
+    dispatch_semaphore_t flight;
+    dispatch_source_t term;
+    id<MTLBuffer> buffers[FLIGHT];
+    uint32_t turn;
+    id<MTLTexture> atlas, mask, target, now, now_soft, was, was_soft;
+    double cover_at;
+    uint32_t cover_want;
+    uint32_t pen_x, pen_y, shelf;
+    Kept kept[SLOTS];
+    uint32_t kept_len;
+    NSWindow *window;
+    Stage *view;
+    CAMetalLayer *layer;
+    CADisplayLink *link;
+    double due, tap;
+    bool aiming, grabbed;
+    float sense;
+    NSPoint spot;
+    double raw_at;
+    id<MTLTexture> pictures[PICTURES];
+    uint32_t pictures_len, pictures_ready;
+    Boss *boss;
+    Touch touches[RING];
+    uint32_t head, tail, flags, buttons;
+    float scale;
+    os_unfair_lock lock;
+    Report report;
+    double photons[TAPS], gpu_sum, lead_sum;
+    uint32_t leads;
+} g = { .lock = OS_UNFAIR_LOCK_INIT, .scale = 2.0f };
+
+typedef struct { uint32_t id; float gain, pan; double at; } Shot;
+typedef struct { const float *data; uint32_t len, at; float left, right; } Voice;
+typedef struct { _Atomic uint32_t id; _Atomic float gain, pan; uint32_t now, at; float level; } Loop;
+typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, made, hop, lap, seek; double from, slow, fast; bool warm; } Stretch;
+
+static struct {
+    AudioUnit unit;
+    double rate, latency;
+    pthread_t worker;
+    bool working, alive;
+    atomic_bool stop, ended;
+    char *path;
+    double from, speed;
+    bool pitch;
+    float *tape;
+    _Atomic uint64_t wrote, read;
+    int64_t pos;
+    double pad;
+    bool rolling;
+    atomic_bool ready;
+    os_unfair_lock lock;
+    _Atomic uint32_t seq;
+    double mark_host, mark_ms;
+    bool mark_rolling;
+    _Atomic float music;
+    float music_now;
+    float *samples[SAMPLES];
+    uint32_t lengths[SAMPLES], samples_len;
+    Loop loops[LOOPS];
+    Shot shots[QUEUE];
+    _Atomic uint32_t shot_head, shot_tail;
+    Voice voices[VOICES];
+    _Atomic uint32_t stalls, heard;
+    _Atomic uint64_t heard_us;
+} a = { .lock = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .speed = 1.0, .samples_len = FILED };
+
+double bc_now(void) { return CACurrentMediaTime(); }
+
+int64_t bc_wall(void) { return time(NULL); }
+
+static void push(Touch t) {
+    uint32_t next = (g.head + 1) % RING;
+    if (next == g.tail) return;
+    g.touches[g.head] = t;
+    g.head = next;
+    g.flags |= TOUCHED;
+}
+
+static void poke(void) {
+    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
+}
+
+static void travel(float dx, float dy) {
+    g.spot.x = MAX(0.0, MIN(g.view.bounds.size.width, g.spot.x + dx * g.sense));
+    g.spot.y = MAX(0.0, MIN(g.view.bounds.size.height, g.spot.y + dy * g.sense));
+}
+
+static void hear_mouse(GCMouse *mouse) {
+    mouse.mouseInput.mouseMovedHandler = ^(GCMouseInput *input, float dx, float dy) {
+        if (!g.grabbed) return;
+        g.raw_at = bc_now();
+        travel(dx, -dy);
+        push((Touch){ g.raw_at, (float)g.spot.x, (float)g.spot.y, MOVED, 0 });
+        poke();
+    };
+}
+
+static void hear_mice(void) {
+    for (GCMouse *mouse in GCMouse.mice) hear_mouse(mouse);
+    [NSNotificationCenter.defaultCenter addObserverForName:GCMouseDidConnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { hear_mouse(n.object); }];
+}
+
+static NSPoint pointer_spot(void) { return [g.view convertPoint:[g.window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil]; }
+
+static void put_pointer(NSPoint spot) {
+    NSPoint p = [g.window convertPointToScreen:[g.view convertPoint:spot toView:nil]];
+    CGWarpMouseCursorPosition(CGPointMake(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y));
+}
+
+static void let_go(void) {
+    if (g.aiming) [NSCursor unhide];
+    g.aiming = false;
+    if (!g.grabbed) return;
+    g.grabbed = false;
+    put_pointer(g.spot);
+    CGAssociateMouseAndMouseCursorPosition(true);
+}
+
+@implementation Stage
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (void)fit {
+    g.scale = (float)self.window.backingScaleFactor;
+    g.layer.contentsScale = g.scale;
+    g.layer.drawableSize = CGSizeMake(self.bounds.size.width * g.scale, self.bounds.size.height * g.scale);
+}
+- (void)setFrameSize:(NSSize)size {
+    [super setFrameSize:size];
+    [self fit];
+}
+- (void)viewDidChangeBackingProperties {
+    [super viewDidChangeBackingProperties];
+    [self fit];
+    g.kept_len = 0;
+    memset(g.kept, 0, sizeof g.kept);
+}
+- (void)tick:(CADisplayLink *)link {
+    g.due = link.targetTimestamp + link.duration;
+    g.flags |= TICKED;
+    poke();
+}
+@end
+
+@implementation Boss
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
+    g.flags |= CLOSED;
+    poke();
+    return NSTerminateCancel;
+}
+- (BOOL)windowShouldClose:(NSWindow *)w {
+    g.flags |= CLOSED;
+    poke();
+    return NO;
+}
+- (void)windowDidEnterFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = YES; }
+- (void)windowWillExitFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = NO; }
+- (void)windowDidResignKey:(NSNotification *)n {
+    g.buttons = 0;
+    let_go();
+    push((Touch){ .at = bc_now(), .kind = LOST });
+    poke();
+}
+@end
+
+static id<MTLTexture> flat_texture(MTLPixelFormat format, NSUInteger w, NSUInteger h, bool mips, MTLTextureUsage usage, MTLStorageMode mode) {
+    MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:w height:h mipmapped:mips];
+    d.usage = usage;
+    d.storageMode = mode;
+    return [g.device newTextureWithDescriptor:d];
+}
+
+static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, bool colour, bool mask) {
+    MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
+    d.vertexFunction = [lib newFunctionWithName:@"stage"];
+    d.fragmentFunction = [lib newFunctionWithName:name];
+    MTLRenderPipelineColorAttachmentDescriptor *c = d.colorAttachments[0], *m = d.colorAttachments[1];
+    c.pixelFormat = MTLPixelFormatBGRA8Unorm;
+    c.writeMask = colour ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
+    c.blendingEnabled = YES;
+    c.sourceRGBBlendFactor = c.sourceAlphaBlendFactor = MTLBlendFactorOne;
+    c.destinationRGBBlendFactor = c.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+    m.pixelFormat = MTLPixelFormatR16Float;
+    m.writeMask = mask ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
+    if (mask && !colour) {
+        m.blendingEnabled = YES;
+        m.rgbBlendOperation = m.alphaBlendOperation = MTLBlendOperationMax;
+        m.sourceRGBBlendFactor = m.sourceAlphaBlendFactor = m.destinationRGBBlendFactor = m.destinationAlphaBlendFactor = MTLBlendFactorOne;
+    }
+    NSError *error = nil;
+    id<MTLRenderPipelineState> p = [g.device newRenderPipelineStateWithDescriptor:d error:&error];
+    if (!p) NSLog(@"%@: %@", name, error);
+    return p;
+}
+
+static void clear_atlas(void) {
+    g.atlas = flat_texture(MTLPixelFormatR8Unorm, ATLAS, ATLAS, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
+    g.pen_x = g.pen_y = 1;
+    g.shelf = 0;
+    g.kept_len = 0;
+    memset(g.kept, 0, sizeof g.kept);
+}
+
+static bool prepare(void) {
+    g.device = MTLCreateSystemDefaultDevice();
+    if (!g.device) return false;
+    g.queue = [g.device newCommandQueue];
+    NSError *error = nil;
+    id<MTLLibrary> lib = [g.device newLibraryWithSource:SHADER options:nil error:&error];
+    if (!lib) {
+        NSLog(@"%@", error);
+        return false;
+    }
+    g.paint = pipeline(lib, @"paint", true, false);
+    g.carve = pipeline(lib, @"carve", false, true);
+    g.settle = pipeline(lib, @"settle", true, true);
+    g.flight = dispatch_semaphore_create(FLIGHT);
+    g.now = g.now_soft = g.was = g.was_soft = flat_texture(MTLPixelFormatBGRA8Unorm, 1, 1, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
+    uint32_t dark = 0xFF14141A;
+    [g.now replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&dark bytesPerRow:4];
+    clear_atlas();
+    return g.paint && g.carve && g.settle;
+}
+
+static void make_menu(void) {
+    NSMenu *bar = [NSMenu new], *app = [NSMenu new];
+    NSMenuItem *slot = [bar addItemWithTitle:@"" action:nil keyEquivalent:@""];
+    [app addItemWithTitle:@"Hide" action:@selector(hide:) keyEquivalent:@"h"];
+    NSMenuItem *full = [app addItemWithTitle:@"Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+    full.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
+    [app addItem:NSMenuItem.separatorItem];
+    [app addItemWithTitle:@"Quit" action:@selector(terminate:) keyEquivalent:@"q"];
+    slot.submenu = app;
+    NSApp.mainMenu = bar;
+}
+
+uint32_t bc_open(float w, float h) {
+    @autoreleasepool {
+        if (!prepare()) return 0;
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        g.boss = [Boss new];
+        NSApp.delegate = g.boss;
+        make_menu();
+        NSEvent.mouseCoalescingEnabled = NO;
+        NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
+        g.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, w, h) styleMask:style backing:NSBackingStoreBuffered defer:NO];
+        g.window.title = @"Bloosu";
+        g.window.titlebarAppearsTransparent = YES;
+        g.window.titleVisibility = NSWindowTitleHidden;
+        g.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+        g.window.backgroundColor = NSColor.blackColor;
+        g.window.minSize = NSMakeSize(900, 600);
+        g.window.acceptsMouseMovedEvents = YES;
+        g.window.releasedWhenClosed = NO;
+        g.window.delegate = g.boss;
+        g.view = [[Stage alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+        g.layer = [CAMetalLayer layer];
+        g.layer.device = g.device;
+        g.layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        g.layer.framebufferOnly = YES;
+        g.layer.opaque = YES;
+        g.layer.maximumDrawableCount = 3;
+        g.view.layer = g.layer;
+        g.view.wantsLayer = YES;
+        g.window.contentView = g.view;
+        [g.view fit];
+        [g.window center];
+        [g.window makeKeyAndOrderFront:nil];
+        [g.window makeFirstResponder:g.view];
+        [NSApp finishLaunching];
+        [NSApp activate];
+        hear_mice();
+        signal(SIGTERM, SIG_IGN);
+        g.term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
+        dispatch_source_set_event_handler(g.term, ^{ [NSApp terminate:nil]; });
+        dispatch_resume(g.term);
+        g.layer.displaySyncEnabled = NO;
+        g.link = [g.view displayLinkWithTarget:g.view selector:@selector(tick:)];
+        g.link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
+        [g.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        return 1;
+    }
+}
+
+uint32_t bc_open_offscreen(uint32_t w, uint32_t h, float scale) {
+    if (!prepare()) return 0;
+    g.scale = scale;
+    g.target = flat_texture(MTLPixelFormatBGRA8Unorm, w, h, false, MTLTextureUsageRenderTarget, MTLStorageModeShared);
+    return 1;
+}
+
+void bc_alert(const uint8_t *text, size_t len) {
+    if (isatty(STDERR_FILENO)) return;
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        [NSApp activate];
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = @"Bloosu cannot start";
+        alert.informativeText = [[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding];
+        [alert runModal];
+    }
+}
+
+void bc_size(Room *out) {
+    *out = g.target ? (Room){ g.target.width / g.scale, g.target.height / g.scale, g.scale, 0 } : (Room){ (float)g.view.bounds.size.width, (float)g.view.bounds.size.height, g.scale, 0 };
+}
+
+void bc_aim(uint32_t on, float sense) {
+    let_go();
+    if (!on || !g.window.isKeyWindow) return;
+    g.aiming = true;
+    [NSCursor hide];
+    if (sense <= 0.0f) return;
+    g.spot = pointer_spot();
+    if (!NSPointInRect(g.spot, NSInsetRect(g.view.bounds, 3, 3))) {
+        g.spot = NSMakePoint(NSMidX(g.view.bounds), NSMidY(g.view.bounds));
+        put_pointer(g.spot);
+    }
+    g.sense = sense;
+    g.grabbed = true;
+    CGAssociateMouseAndMouseCursorPosition(false);
+}
+
+
+static void take(NSEvent *e) {
+    NSEventType type = e.type;
+    if (type == NSEventTypeApplicationDefined) return;
+    Touch t = { .at = e.timestamp };
+    bool ours = e.window == g.window;
+    if (ours && (type == NSEventTypeKeyDown || type == NSEventTypeKeyUp)) {
+        if (type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) {
+            [NSApp sendEvent:e];
+            return;
+        }
+        if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
+        t.kind = type == NSEventTypeKeyDown ? PRESSED : RELEASED;
+        t.code = e.keyCode;
+        push(t);
+        NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
+        for (NSUInteger i = 0; i < text.length; i++) {
+            unichar c = [text characterAtIndex:i];
+            if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
+        }
+        return;
+    }
+    if (ours && (type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {
+        NSPoint p = [g.view convertPoint:e.locationInWindow fromView:nil];
+        if (g.grabbed) {
+            bool moved = type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged;
+            if (moved && bc_now() - g.raw_at < 0.1) return;
+            if (moved) travel((float)e.deltaX, (float)e.deltaY);
+            p = g.spot;
+        }
+        t.x = (float)p.x;
+        t.y = (float)p.y;
+        t.kind = MOVED;
+        bool down = type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown;
+        bool up = type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp;
+        bool right = type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp;
+        bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
+        if (type == NSEventTypeScrollWheel) {
+            t.kind = SCROLLED;
+            t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0));
+        }
+        if (down && inside) t.kind = PRESSED;
+        if (up) t.kind = RELEASED;
+        if (down || up) t.code = right ? MOUSE_RIGHT : MOUSE_LEFT;
+        push(t);
+        if (down && inside) return;
+    }
+    [NSApp sendEvent:e];
+}
+
+uint32_t bc_wait(void) {
+    @autoreleasepool {
+        while (!g.flags) {
+            NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:NSDate.distantFuture inMode:NSDefaultRunLoopMode dequeue:YES];
+            while (e) {
+                take(e);
+                e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil inMode:NSDefaultRunLoopMode dequeue:YES];
+            }
+        }
+        uint32_t flags = g.flags;
+        g.flags = 0;
+        return flags;
+    }
+}
+
+uint32_t bc_event(Touch *out) {
+    if (g.head == g.tail) return 0;
+    *out = g.touches[g.tail];
+    g.tail = (g.tail + 1) % RING;
+    if (out->kind == PRESSED && g.tap == 0.0) g.tap = out->at;
+    return 1;
+}
+
+double bc_due(void) { return g.due; }
+
+void bc_draw(const Inst *items, size_t n, uint32_t clear) {
+    @autoreleasepool {
+        id<CAMetalDrawable> drawable = g.target ? nil : [g.layer nextDrawable];
+        id<MTLTexture> out = g.target ?: drawable.texture;
+        if (!out) return;
+        dispatch_semaphore_wait(g.flight, DISPATCH_TIME_FOREVER);
+        g.turn = (g.turn + 1) % FLIGHT;
+        size_t need = MAX(n, 1) * sizeof(Inst);
+        if (g.buffers[g.turn].length < need) g.buffers[g.turn] = [g.device newBufferWithLength:need * 2 options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined];
+        memcpy(g.buffers[g.turn].contents, items, n * sizeof(Inst));
+        if (g.mask.width != out.width || g.mask.height != out.height) g.mask = flat_texture(MTLPixelFormatR16Float, out.width, out.height, false, MTLTextureUsageRenderTarget, MTLStorageModeMemoryless);
+        MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+        pass.colorAttachments[0].texture = out;
+        pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+        pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(((clear >> 16) & 255) / 255.0, ((clear >> 8) & 255) / 255.0, (clear & 255) / 255.0, 1.0);
+        pass.colorAttachments[1].texture = g.mask;
+        pass.colorAttachments[1].loadAction = MTLLoadActionClear;
+        pass.colorAttachments[1].storeAction = MTLStoreActionDontCare;
+        id<MTLCommandBuffer> cmd = [g.queue commandBuffer];
+        if (g.pictures_ready < g.pictures_len) {
+            id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
+            for (; g.pictures_ready < g.pictures_len; g.pictures_ready++) if (g.pictures[g.pictures_ready].mipmapLevelCount > 1) [blit generateMipmapsForTexture:g.pictures[g.pictures_ready]];
+            [blit endEncoding];
+        }
+        id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+        double age = bc_now() - g.cover_at;
+        View view = { { out.width / g.scale, out.height / g.scale }, g.scale, (float)MIN(1.0, age / 0.4), { g.now.width, g.now.height }, { g.was.width, g.was.height } };
+        [enc setVertexBuffer:g.buffers[g.turn] offset:0 atIndex:0];
+        [enc setVertexBytes:&view length:sizeof view atIndex:1];
+        [enc setFragmentBytes:&view length:sizeof view atIndex:1];
+        [enc setFragmentTexture:g.atlas atIndex:0];
+        [enc setFragmentTexture:g.now atIndex:1];
+        [enc setFragmentTexture:g.now_soft atIndex:2];
+        [enc setFragmentTexture:g.was atIndex:3];
+        [enc setFragmentTexture:g.was_soft atIndex:4];
+        [enc setFragmentTexture:g.now atIndex:5];
+        for (size_t i = 0; i < n;) {
+            id<MTLRenderPipelineState> pipe = items[i].kind == CAPSULE ? g.carve : items[i].kind == BODY ? g.settle : g.paint;
+            uint32_t shown = items[i].kind == PICTURE ? (uint32_t)items[i].q : PICTURES;
+            size_t j = i + 1;
+            for (; j < n && (items[j].kind == CAPSULE ? g.carve : items[j].kind == BODY ? g.settle : g.paint) == pipe; j++) {
+                if (items[j].kind != PICTURE) continue;
+                if (shown == PICTURES) shown = (uint32_t)items[j].q;
+                if ((uint32_t)items[j].q != shown) break;
+            }
+            if (shown < g.pictures_len) [enc setFragmentTexture:g.pictures[shown] atIndex:5];
+            [enc setRenderPipelineState:pipe];
+            [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:j - i baseInstance:i];
+            i = j;
+        }
+        [enc endEncoding];
+        dispatch_semaphore_t flight = g.flight;
+        [cmd addCompletedHandler:^(id<MTLCommandBuffer> b) {
+            os_unfair_lock_lock(&g.lock);
+            g.gpu_sum += (b.GPUEndTime - b.GPUStartTime) * 1e3;
+            g.report.frames++;
+            os_unfair_lock_unlock(&g.lock);
+            dispatch_semaphore_signal(flight);
+        }];
+        if (drawable) {
+            double tap = g.tap, drawn = bc_now();
+            g.tap = 0.0;
+            [drawable addPresentedHandler:^(id<MTLDrawable> d) {
+                if (d.presentedTime <= 0.0) return;
+                os_unfair_lock_lock(&g.lock);
+                if (tap > 0.0) g.photons[g.report.photons++ % TAPS] = (d.presentedTime - tap) * 1e3;
+                g.lead_sum += (d.presentedTime - drawn) * 1e3;
+                g.leads++;
+                os_unfair_lock_unlock(&g.lock);
+            }];
+            [cmd presentDrawable:drawable];
+        }
+        [cmd commit];
+        if (g.target) [cmd waitUntilCompleted];
+    }
+}
+
+static CGImageRef open_image(const uint8_t *path, size_t len, int most) {
+    NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
+    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], NULL);
+    if (!source) return NULL;
+    NSDictionary *how = @{ (id)kCGImageSourceCreateThumbnailFromImageAlways : @YES, (id)kCGImageSourceThumbnailMaxPixelSize : @(most), (id)kCGImageSourceCreateThumbnailWithTransform : @YES };
+    CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)how);
+    CFRelease(source);
+    return image;
+}
+
+static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage) {
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    uint8_t *bits = calloc(w * h, 4);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaPremultipliedFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), image);
+    CGContextRelease(c);
+    CGColorSpaceRelease(space);
+    id<MTLTexture> t = flat_texture(MTLPixelFormatBGRA8Unorm, w, h, mips, usage, MTLStorageModeShared);
+    [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:bits bytesPerRow:w * 4];
+    free(bits);
+    return t;
+}
+
+static bool load_cover(const uint8_t *path, size_t len, id<MTLTexture> __strong *sharp, id<MTLTexture> __strong *soft) {
+    CGImageRef image = open_image(path, len, 1920), small = open_image(path, len, 320);
+    bool ok = image && small;
+    if (ok) {
+        *sharp = upload(image, true, MTLTextureUsageShaderRead);
+        id<MTLTexture> raw = upload(small, false, MTLTextureUsageShaderRead);
+        *soft = flat_texture(MTLPixelFormatBGRA8Unorm, raw.width, raw.height, false, MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite, MTLStorageModePrivate);
+        MPSImageGaussianBlur *blur = [[MPSImageGaussianBlur alloc] initWithDevice:g.device sigma:12.0];
+        blur.edgeMode = MPSImageEdgeModeClamp;
+        id<MTLCommandBuffer> cmd = [g.queue commandBuffer];
+        id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
+        [blit generateMipmapsForTexture:*sharp];
+        [blit endEncoding];
+        [blur encodeToCommandBuffer:cmd sourceTexture:raw destinationTexture:*soft];
+        [cmd commit];
+        [cmd waitUntilCompleted];
+    }
+    if (image) CGImageRelease(image);
+    if (small) CGImageRelease(small);
+    return ok;
+}
+
+static void hang_cover(id<MTLTexture> sharp, id<MTLTexture> soft) {
+    g.was = g.now;
+    g.was_soft = g.now_soft;
+    g.now = sharp;
+    g.now_soft = soft;
+    g.cover_at = g.target ? 0.0 : bc_now();
+}
+
+void bc_cover(const uint8_t *path, size_t len) {
+    uint32_t want = ++g.cover_want;
+    if (g.target) {
+        id<MTLTexture> sharp = nil, soft = nil;
+        if (load_cover(path, len, &sharp, &soft)) hang_cover(sharp, soft);
+        return;
+    }
+    NSData *name = [NSData dataWithBytes:path length:len];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            id<MTLTexture> sharp = nil, soft = nil;
+            bool ok = load_cover(name.bytes, name.length, &sharp, &soft);
+            dispatch_async(dispatch_get_main_queue(), ^{ if (ok && want == g.cover_want) hang_cover(sharp, soft); });
+        }
+    });
+}
+
+uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
+    if (g.pictures_len == PICTURES) return PICTURES;
+    @autoreleasepool {
+        NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
+        CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], NULL);
+        CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
+        if (source) CFRelease(source);
+        if (!image) return PICTURES;
+        *out = (Room){ CGImageGetWidth(image), CGImageGetHeight(image), 1, 0 };
+        if (MAX(out->w, out->h) > most) {
+            CGImageRelease(image);
+            image = open_image(path, len, (int)most);
+            if (!image) return PICTURES;
+        }
+        g.pictures[g.pictures_len] = upload(image, CGImageGetWidth(image) > 1 && CGImageGetHeight(image) > 1, MTLTextureUsageShaderRead);
+        CGImageRelease(image);
+        return g.pictures_len++;
+    }
+}
+
+void bc_pictures_clear(void) {
+    for (uint32_t i = 0; i < g.pictures_len; i++) g.pictures[i] = nil;
+    g.pictures_len = g.pictures_ready = 0;
+}
+
+static CTFontRef font_of(uint32_t weight, double px) {
+    static CFMutableDictionaryRef fonts;
+    if (!fonts) fonts = CFDictionaryCreateMutable(NULL, 0, NULL, &kCFTypeDictionaryValueCallBacks);
+    const void *key = (const void *)(uintptr_t)(((uint64_t)(px * 4.0) << 8) | weight | 0x80);
+    CTFontRef kept = CFDictionaryGetValue(fonts, key);
+    if (kept) return kept;
+    NSFontWeight table[] = { NSFontWeightRegular, NSFontWeightSemibold, NSFontWeightHeavy };
+    NSFont *f = [NSFont monospacedDigitSystemFontOfSize:px weight:table[MIN(weight, 2)]];
+    if (weight == 2) f = [NSFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded] size:px] ?: f;
+    CFDictionarySetValue(fonts, key, (__bridge CTFontRef)f);
+    return CFDictionaryGetValue(fonts, key);
+}
+
+static Slot carve_glyph(uint32_t code, uint32_t weight, float px) {
+    CTFontRef base = CFRetain(font_of(weight, px));
+    UniChar pair[2];
+    CFIndex units = CFStringGetSurrogatePairForLongCharacter(code, pair) ? 2 : 1;
+    if (units == 1) pair[0] = (UniChar)code;
+    CGGlyph glyph[2] = { 0 };
+    if (!CTFontGetGlyphsForCharacters(base, pair, glyph, units)) {
+        CFStringRef text = CFStringCreateWithCharacters(NULL, pair, units);
+        CTFontRef other = CTFontCreateForString(base, text, CFRangeMake(0, units));
+        CFRelease(text);
+        CFRelease(base);
+        base = other;
+        CTFontGetGlyphsForCharacters(base, pair, glyph, units);
+    }
+    CGSize step;
+    CTFontGetAdvancesForGlyphs(base, kCTFontOrientationDefault, glyph, &step, 1);
+    CGRect r = CTFontGetBoundingRectsForGlyphs(base, kCTFontOrientationDefault, glyph, NULL, 1);
+    Slot out = { .step = (float)step.width / g.scale };
+    int left = (int)floor(r.origin.x) - 1, bottom = (int)floor(r.origin.y) - 1;
+    uint32_t w = (uint32_t)((int)ceil(CGRectGetMaxX(r)) + 1 - left), h = (uint32_t)((int)ceil(CGRectGetMaxY(r)) + 1 - bottom);
+    if (r.size.width > 0.0 && w < ATLAS / 2 && h < ATLAS / 2) {
+        if (g.pen_x + w + 1 > ATLAS) {
+            g.pen_x = 1;
+            g.pen_y += g.shelf + 1;
+            g.shelf = 0;
+        }
+        if (g.pen_y + h + 1 > ATLAS) clear_atlas();
+        uint8_t *bits = calloc(w, h);
+        CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+        CGPoint at = CGPointMake(-left, -bottom);
+        CTFontDrawGlyphs(base, glyph, &at, 1, c);
+        CGContextRelease(c);
+        [g.atlas replaceRegion:MTLRegionMake2D(g.pen_x, g.pen_y, w, h) mipmapLevel:0 withBytes:bits bytesPerRow:w];
+        free(bits);
+        out = (Slot){ (float)g.pen_x, (float)g.pen_y, (float)w, (float)h, left / g.scale, -(bottom + (int)h) / g.scale, out.step, 0 };
+        g.pen_x += w + 1;
+        g.shelf = MAX(g.shelf, h);
+    }
+    CFRelease(base);
+    return out;
+}
+
+void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
+    float px = roundf(size * g.scale * 2.0f) / 2.0f;
+    uint64_t key = ((uint64_t)code << 24) | ((uint64_t)(px * 2.0f) << 4) | (weight << 1) | 1;
+    if (g.kept_len > SLOTS / 2) clear_atlas();
+    uint64_t at = (key * 0x9E3779B97F4A7C15ull) >> 51;
+    while (g.kept[at].key && g.kept[at].key != key) at = (at + 1) % SLOTS;
+    if (!g.kept[at].key) {
+        @autoreleasepool {
+            Slot slot = carve_glyph(code, weight, px);
+            at = (key * 0x9E3779B97F4A7C15ull) >> 51;
+            while (g.kept[at].key) at = (at + 1) % SLOTS;
+            g.kept[at] = (Kept){ key, slot };
+            g.kept_len++;
+        }
+    }
+    *out = g.kept[at].slot;
+}
+
+uint32_t bc_png(const uint8_t *path, size_t len) {
+    size_t w = g.target.width, h = g.target.height;
+    uint8_t *bits = malloc(w * h * 4);
+    [g.target getBytes:bits bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaNoneSkipFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);
+    CGImageRef image = CGBitmapContextCreateImage(c);
+    NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
+    CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], CFSTR("public.png"), 1, NULL);
+    bool ok = false;
+    if (to) {
+        CGImageDestinationAddImage(to, image, NULL);
+        ok = CGImageDestinationFinalize(to);
+        CFRelease(to);
+    }
+    CGImageRelease(image);
+    CGContextRelease(c);
+    CGColorSpaceRelease(space);
+    free(bits);
+    return ok;
+}
+
+static double song_ms(int64_t pos) { return (pos / a.rate * a.speed + a.pad) * 1e3; }
+
+static void mark(double host, bool rolling) {
+    atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
+    a.mark_host = host;
+    a.mark_ms = song_ms(a.pos);
+    a.mark_rolling = rolling;
+    atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
+}
+
+static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 n, AudioBufferList *io) {
+    float *out = io->mBuffers[0].mData;
+    memset(out, 0, n * 8);
+    double host = AudioConvertHostTimeToNanos(ts->mHostTime) * 1e-9;
+    if (os_unfair_lock_trylock(&a.lock)) {
+        bool ready = atomic_load_explicit(&a.ready, memory_order_acquire), rolling = a.rolling && ready;
+        if (ready) mark(host, rolling);
+        if (rolling) {
+            UInt32 k = a.pos < 0 ? (UInt32)MIN((int64_t)n, -a.pos) : 0;
+            uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed);
+            uint64_t have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
+            UInt32 m = (UInt32)MIN((uint64_t)(n - k), have);
+            float want = atomic_load_explicit(&a.music, memory_order_relaxed), step = (want - a.music_now) / n;
+            for (UInt32 i = 0; i < m; i++) {
+                const float *s = a.tape + ((read + i) % TAPE) * 2;
+                float v = a.music_now + step * (k + i);
+                out[(k + i) * 2] = s[0] * v;
+                out[(k + i) * 2 + 1] = s[1] * v;
+            }
+            a.music_now = want;
+            atomic_store_explicit(&a.read, read + m, memory_order_release);
+            bool ended = atomic_load_explicit(&a.ended, memory_order_acquire);
+            if (k + m < n && !ended) atomic_fetch_add_explicit(&a.stalls, 1, memory_order_relaxed);
+            a.pos += ended ? n : k + m;
+        }
+        os_unfair_lock_unlock(&a.lock);
+    }
+    uint32_t tail = atomic_load_explicit(&a.shot_tail, memory_order_relaxed), head = atomic_load_explicit(&a.shot_head, memory_order_acquire);
+    for (; tail != head; tail++) {
+        Shot s = a.shots[tail % QUEUE];
+        Voice *free_voice = &a.voices[0];
+        for (int i = 0; i < VOICES; i++) {
+            if (a.voices[i].at >= a.voices[i].len) {
+                free_voice = &a.voices[i];
+                break;
+            }
+            if (a.voices[i].at > free_voice->at) free_voice = &a.voices[i];
+        }
+        *free_voice = (Voice){ a.samples[s.id], a.lengths[s.id], 0, s.gain * MIN(1.0f, 1.0f - s.pan), s.gain * MIN(1.0f, 1.0f + s.pan) };
+        if (s.at > 0.0) {
+            atomic_fetch_add_explicit(&a.heard_us, (uint64_t)MAX(0.0, (host + a.latency - s.at) * 1e6), memory_order_relaxed);
+            atomic_fetch_add_explicit(&a.heard, 1, memory_order_relaxed);
+        }
+    }
+    atomic_store_explicit(&a.shot_tail, tail, memory_order_release);
+    for (int i = 0; i < VOICES; i++) {
+        Voice *v = &a.voices[i];
+        for (UInt32 k = 0; k < n && v->at < v->len; k++, v->at++) {
+            out[k * 2] += v->data[v->at * 2] * v->left;
+            out[k * 2 + 1] += v->data[v->at * 2 + 1] * v->right;
+        }
+    }
+    for (int i = 0; i < LOOPS; i++) {
+        Loop *l = &a.loops[i];
+        uint32_t id = atomic_load_explicit(&l->id, memory_order_acquire);
+        float goal = id == l->now ? atomic_load_explicit(&l->gain, memory_order_relaxed) : 0.0f, pan = atomic_load_explicit(&l->pan, memory_order_relaxed);
+        if (l->level <= 0.0001f && id != l->now) {
+            l->now = id;
+            l->at = 0;
+        }
+        if (a.lengths[l->now] == 0 || (l->level <= 0.0001f && goal <= 0.0f)) continue;
+        for (UInt32 k = 0; k < n; k++) {
+            l->level += (goal - l->level) * 0.004f;
+            const float *s = a.samples[l->now] + l->at * 2;
+            out[k * 2] += s[0] * l->level * MIN(1.0f, 1.0f - pan);
+            out[k * 2 + 1] += s[1] * l->level * MIN(1.0f, 1.0f + pan);
+            l->at = (l->at + 1) % a.lengths[l->now];
+        }
+    }
+    for (UInt32 i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
+    return noErr;
+}
+
+static UInt32 device_number(AudioDeviceID device, AudioObjectPropertySelector what, AudioObjectPropertyScope scope) {
+    AudioObjectPropertyAddress at = { what, scope, kAudioObjectPropertyElementMain };
+    UInt32 v = 0, size = sizeof v;
+    return AudioObjectGetPropertyData(device, &at, 0, NULL, &size, &v) == noErr ? v : 0;
+}
+
+static void measure_device(void) {
+    AudioDeviceID device = 0;
+    UInt32 size = sizeof device;
+    AudioUnitGetProperty(a.unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, &size);
+    Float64 rate = 48000.0;
+    size = sizeof rate;
+    AudioObjectPropertyAddress at = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectGetPropertyData(device, &at, 0, NULL, &size, &rate);
+    UInt32 frames = 128;
+    AudioObjectPropertyAddress buffer = { kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectSetPropertyData(device, &buffer, 0, NULL, sizeof frames, &frames);
+    AudioStreamID stream = 0;
+    size = sizeof stream;
+    AudioObjectPropertyAddress streams = { kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain };
+    AudioObjectGetPropertyData(device, &streams, 0, NULL, &size, &stream);
+    UInt32 late = device_number(device, kAudioDevicePropertyLatency, kAudioObjectPropertyScopeOutput) + (stream ? device_number(stream, kAudioStreamPropertyLatency, kAudioObjectPropertyScopeGlobal) : 0);
+    a.latency = late / rate;
+    if (a.rate == 0.0) a.rate = rate;
+}
+
+uint32_t bc_audio_open(void) {
+    AudioComponentDescription want = { kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0 };
+    AudioComponent found = AudioComponentFindNext(NULL, &want);
+    if (!found || AudioComponentInstanceNew(found, &a.unit)) return 0;
+    measure_device();
+    a.tape = calloc(TAPE, 8);
+    AudioStreamBasicDescription f = { a.rate, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, 8, 1, 8, 2, 32, 0 };
+    AURenderCallbackStruct call = { render, NULL };
+    if (AudioUnitSetProperty(a.unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &f, sizeof f)) return 0;
+    if (AudioUnitSetProperty(a.unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &call, sizeof call)) return 0;
+    a.alive = AudioUnitInitialize(a.unit) == noErr && AudioOutputUnitStart(a.unit) == noErr;
+    return a.alive;
+}
+
+double bc_audio_rate(void) { return a.rate; }
+
+void bc_audio_close(void) {
+    atomic_store(&a.stop, true);
+    if (a.working) pthread_join(a.worker, NULL);
+    a.working = false;
+    if (a.unit) AudioOutputUnitStop(a.unit);
+}
+
+static ExtAudioFileRef open_song(const char *path, double rate, double *pad) {
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false);
+    AudioFileID id = NULL;
+    AudioFileTypeID hints[] = { 0, kAudioFileMP3Type };
+    for (int i = 0; i < 2 && !id; i++) AudioFileOpenURL(url, kAudioFileReadPermission, hints[i], &id);
+    CFRelease(url);
+    ExtAudioFileRef file = NULL;
+    if (!id || ExtAudioFileWrapAudioFileID(id, false, &file)) return NULL;
+    AudioStreamBasicDescription in = { 0 }, out = { rate, kAudioFormatLinearPCM, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, 8, 1, 8, 2, 32, 0 };
+    UInt32 size = sizeof in;
+    ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileDataFormat, &size, &in);
+    AudioFilePacketTableInfo table = { 0 };
+    size = sizeof table;
+    AudioFileGetProperty(id, kAudioFilePropertyPacketTableInfo, &size, &table);
+    *pad = in.mFormatID == kAudioFormatMPEGLayer3 && table.mPrimingFrames == 0 && in.mSampleRate > 0.0 ? 529.0 / in.mSampleRate : 0.0;
+    if (ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, sizeof out, &out)) {
+        ExtAudioFileDispose(file);
+        return NULL;
+    }
+    return file;
+}
+
+static bool spill(const float *from, size_t n, uint64_t *wrote) {
+    while (n > 0) {
+        size_t room = TAPE - (*wrote - atomic_load_explicit(&a.read, memory_order_acquire));
+        if (atomic_load(&a.stop)) return false;
+        if (room < CHUNK) {
+            usleep(5000);
+            continue;
+        }
+        size_t m = MIN(n, room);
+        for (size_t i = 0; i < m; i++) memcpy(a.tape + ((*wrote + i) % TAPE) * 2, from + i * 2, 8);
+        from += m * 2;
+        n -= m;
+        *wrote += m;
+        atomic_store_explicit(&a.wrote, *wrote, memory_order_release);
+        atomic_store_explicit(&a.ready, true, memory_order_release);
+    }
+    return true;
+}
+
+static void stretch_open(Stretch *t, int64_t start) {
+    t->lap = (int64_t)(a.rate * 0.008);
+    t->hop = (int64_t)(a.rate * 0.034);
+    t->seek = (int64_t)(a.rate * 0.007);
+    t->from = (start + t->hop * 0.7) * a.speed - t->hop * 0.7;
+    t->base = (int64_t)floor(t->from) - t->seek - 1;
+    t->room = (size_t)(a.rate * 0.5) + CHUNK;
+    t->in = calloc(t->room, 8);
+    t->jolt = calloc(t->room, 4);
+    t->tail = calloc((size_t)t->lap, 8);
+}
+
+static void feel_jolts(Stretch *t) {
+    float quick = 1.0f / (float)(a.rate * 0.001), lazy = 1.0f / (float)(a.rate * 0.012);
+    for (; t->felt < t->have; t->felt++) {
+        float l = t->in[t->felt * 2] + t->in[t->felt * 2 + 1], power = l * l;
+        t->fast += (power - t->fast) * quick;
+        t->slow += (power - t->slow) * lazy;
+        t->jolt[t->felt] = (float)(t->fast / (t->slow + 1e-5));
+    }
+}
+
+static int64_t calm_hop(const Stretch *t, int64_t at) {
+    double best = INFINITY;
+    int64_t found = t->hop, step = (int64_t)(a.rate * 0.002);
+    for (int64_t hop = t->hop - step * 8; hop <= t->hop + step * 8; hop += step) {
+        int64_t here = at + hop, there = (int64_t)llround(t->from + (t->made + hop) * a.speed) - t->base;
+        int64_t lo = MIN(here, there) - t->seek / 2, hi = MAX(here, there) + t->lap + t->seek / 2;
+        float worst = 0.0f;
+        for (int64_t i = MAX(0, lo); i < hi; i += 8) worst = MAX(worst, t->jolt[i]);
+        double cost = worst + 0.3 * fabs((double)(hop - t->hop)) / t->hop;
+        if (cost < best) {
+            best = cost;
+            found = hop;
+        }
+    }
+    return found;
+}
+
+static int64_t best_fit(const Stretch *t, int64_t near) {
+    double best = -INFINITY;
+    int64_t found = near;
+    for (int64_t at = near - t->seek; at <= near + t->seek; at++) {
+        const float *x = t->in + at * 2;
+        double like = 0.0, power = 1e-9;
+        for (int64_t i = 0; i < t->lap; i += 2) {
+            float l = x[i * 2] + x[i * 2 + 1];
+            like += l * (t->tail[i * 2] + t->tail[i * 2 + 1]);
+            power += l * l;
+        }
+        double fit = like / sqrt(power);
+        if (fit > best) {
+            best = fit;
+            found = at;
+        }
+    }
+    return found;
+}
+
+static bool stretch(Stretch *t, const float *more, size_t n, uint64_t *wrote) {
+    memcpy(t->in + t->have * 2, more, n * 8);
+    t->have += n;
+    feel_jolts(t);
+    float out[8192 * 2];
+    int64_t ahead = (int64_t)((t->hop * 2) * MAX(1.0, a.speed)) + t->lap + t->seek * 2;
+    for (;;) {
+        int64_t near = (int64_t)llround(t->from + t->made * a.speed) - t->base;
+        if (near + ahead > (int64_t)t->have) {
+            int64_t spent = MIN((int64_t)t->have, near - t->seek - 1);
+            if (spent > 0) {
+                memmove(t->in, t->in + spent * 2, (t->have - (size_t)spent) * 8);
+                memmove(t->jolt, t->jolt + spent, (t->have - (size_t)spent) * 4);
+                t->have -= (size_t)spent;
+                t->felt -= (size_t)spent;
+                t->base += spent;
+            }
+            return true;
+        }
+        int64_t at = t->warm ? best_fit(t, near) : near, hop = calm_hop(t, at);
+        const float *x = t->in + at * 2;
+        memcpy(out, x, (size_t)hop * 8);
+        for (int64_t i = 0; t->warm && i < t->lap * 2; i++) {
+            float k = (float)(i / 2) / t->lap;
+            out[i] = t->tail[i] * (1.0f - k) + x[i] * k;
+        }
+        memcpy(t->tail, x + hop * 2, (size_t)t->lap * 8);
+        t->warm = true;
+        t->made += hop;
+        if (!spill(out, (size_t)hop, wrote)) return false;
+    }
+}
+
+static void *decode(void *ctx) {
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
+    double pad = 0.0;
+    bool bend = a.speed != 1.0 && !a.pitch;
+    ExtAudioFileRef file = open_song(a.path, a.pitch ? a.rate / a.speed : a.rate, &pad);
+    int64_t start = (int64_t)llround((a.from * 1e-3 - pad) * a.rate / a.speed);
+    os_unfair_lock_lock(&a.lock);
+    a.pad = pad;
+    a.pos = start;
+    os_unfair_lock_unlock(&a.lock);
+    Stretch t = { 0 };
+    int64_t drop = MAX(0, start);
+    if (bend) {
+        stretch_open(&t, drop);
+        drop = t.base;
+        t.have = t.felt = (size_t)MAX(0, -drop);
+    }
+    float chunk[CHUNK * 2];
+    uint64_t wrote = 0;
+    bool more = file != NULL;
+    while (more && !atomic_load(&a.stop)) {
+        UInt32 n = CHUNK;
+        AudioBufferList list = { 1, { { 2, sizeof chunk, chunk } } };
+        if (ExtAudioFileRead(file, &n, &list) || n == 0) break;
+        UInt32 skip = (UInt32)MIN((int64_t)n, MAX(0, drop));
+        drop -= skip;
+        more = bend ? stretch(&t, chunk + skip * 2, n - skip, &wrote) : spill(chunk + skip * 2, n - skip, &wrote);
+    }
+    memset(chunk, 0, sizeof chunk);
+    for (int i = 0; bend && more && i < 2; i++) more = stretch(&t, chunk, CHUNK, &wrote);
+    free(t.in);
+    free(t.jolt);
+    free(t.tail);
+    if (file) ExtAudioFileDispose(file);
+    if (!atomic_load(&a.stop)) {
+        atomic_store(&a.ended, true);
+        atomic_store(&a.ready, true);
+    }
+    return NULL;
+}
+
+void bc_song_start(const uint8_t *path, size_t len, double from, double speed, uint32_t pitch) {
+    if (!a.alive) {
+        a.speed = speed;
+        a.mark_host = bc_now();
+        a.mark_ms = from;
+        a.mark_rolling = true;
+        return;
+    }
+    atomic_store(&a.stop, true);
+    if (a.working) pthread_join(a.worker, NULL);
+    measure_device();
+    os_unfair_lock_lock(&a.lock);
+    a.ready = false;
+    a.rolling = true;
+    a.wrote = 0;
+    a.read = 0;
+    a.ended = false;
+    a.from = from;
+    a.speed = speed;
+    a.pitch = pitch != 0 && speed != 1.0;
+    a.music_now = 0.0f;
+    a.pad = 0.0;
+    a.pos = (int64_t)llround(from * 1e-3 * a.rate / speed);
+    mark(bc_now(), false);
+    os_unfair_lock_unlock(&a.lock);
+    free(a.path);
+    a.path = calloc(len + 1, 1);
+    memcpy(a.path, path, len);
+    atomic_store(&a.stop, false);
+    a.working = pthread_create(&a.worker, NULL, decode, NULL) == 0;
+}
+
+double bc_song_at(double host) {
+    double from, ms;
+    bool rolling;
+    uint32_t seq;
+    do {
+        seq = atomic_load_explicit(&a.seq, memory_order_acquire);
+        from = a.mark_host;
+        ms = a.mark_ms;
+        rolling = a.mark_rolling;
+        atomic_thread_fence(memory_order_acquire);
+    } while ((seq & 1) || seq != atomic_load_explicit(&a.seq, memory_order_acquire));
+    return rolling ? ms + (host - from - a.latency) * 1e3 * a.speed : ms;
+}
+
+void bc_song_roll(uint32_t on) {
+    if (!a.alive) {
+        double now = bc_now();
+        a.mark_ms = bc_song_at(now);
+        a.mark_host = now;
+        a.mark_rolling = on != 0;
+        return;
+    }
+    os_unfair_lock_lock(&a.lock);
+    a.rolling = on != 0;
+    os_unfair_lock_unlock(&a.lock);
+}
+
+uint32_t bc_song_over(void) { return atomic_load(&a.ended) && atomic_load(&a.read) == atomic_load(&a.wrote); }
+
+void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_sample(uint32_t id, const float *data, size_t n) {
+    if (id >= FILED || a.samples[id]) return;
+    float *both = malloc(n * 8 + 8);
+    for (size_t i = 0; i < n; i++) both[i * 2] = both[i * 2 + 1] = data[i];
+    a.samples[id] = both;
+    a.lengths[id] = (uint32_t)n;
+}
+
+uint32_t bc_sample_file(const uint8_t *path, size_t len) {
+    if (a.samples_len == SAMPLES || a.rate == 0.0) return 0;
+    char name[2048] = { 0 };
+    memcpy(name, path, MIN(len, sizeof name - 1));
+    struct stat info;
+    if (stat(name, &info)) return 0;
+    double pad;
+    ExtAudioFileRef file = open_song(name, a.rate, &pad);
+    if (!file) return info.st_size < 256 ? NOTHING : 0;
+    size_t have = 0, room = 0, most = (size_t)(a.rate * 12.0);
+    float *data = NULL;
+    while (have < most) {
+        if (room - have < CHUNK) data = realloc(data, (room += CHUNK * 8) * 8);
+        UInt32 n = CHUNK;
+        AudioBufferList list = { 1, { { 2, CHUNK * 8, data + have * 2 } } };
+        if (ExtAudioFileRead(file, &n, &list) || n == 0) break;
+        have += n;
+    }
+    ExtAudioFileDispose(file);
+    if (have == 0) {
+        free(data);
+        return NOTHING;
+    }
+    a.samples[a.samples_len] = realloc(data, have * 8);
+    a.lengths[a.samples_len] = (uint32_t)have;
+    return a.samples_len++;
+}
+
+void bc_loop(uint32_t slot, uint32_t id, float gain, float pan) {
+    if (slot >= LOOPS || id >= SAMPLES) return;
+    atomic_store_explicit(&a.loops[slot].gain, a.samples[id] ? gain : 0.0f, memory_order_relaxed);
+    atomic_store_explicit(&a.loops[slot].pan, pan, memory_order_relaxed);
+    atomic_store_explicit(&a.loops[slot].id, id, memory_order_release);
+}
+
+void bc_hit(uint32_t id, float gain, float pan, double at) {
+    uint32_t head = atomic_load_explicit(&a.shot_head, memory_order_relaxed);
+    if (id >= SAMPLES || !a.samples[id] || head - atomic_load_explicit(&a.shot_tail, memory_order_acquire) >= QUEUE) return;
+    a.shots[head % QUEUE] = (Shot){ id, gain, pan, at };
+    atomic_store_explicit(&a.shot_head, head + 1, memory_order_release);
+}
+
+static int rising(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+void bc_report(Report *out) {
+    os_unfair_lock_lock(&g.lock);
+    *out = g.report;
+    uint32_t taps = MIN(g.report.photons, (uint32_t)TAPS);
+    qsort(g.photons, taps, sizeof(double), rising);
+    out->photon_ms = taps ? g.photons[taps / 2] : 0.0;
+    out->lead_ms = g.leads ? g.lead_sum / g.leads : 0.0;
+    out->gpu_ms = g.report.frames ? g.gpu_sum / g.report.frames : 0.0;
+    os_unfair_lock_unlock(&g.lock);
+    out->sounds = atomic_load(&a.heard);
+    out->sound_ms = out->sounds ? atomic_load(&a.heard_us) / 1e3 / out->sounds : 0.0;
+    out->stalls = atomic_load(&a.stalls);
+}

@@ -1,0 +1,13 @@
+Package {
+    name: "bloosu"
+    version: "0.1.0"
+    entry: "bloosu.main"
+    ffi: Ffi {
+        symbols: ["bc_*"]
+        macos: Link {
+            c_sources: ["host_mac.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreText", "GameController", "ImageIO", "Metal", "MetalPerformanceShaders", "QuartzCore"]
+        }
+    }
+}

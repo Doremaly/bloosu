@@ -1,0 +1,477 @@
+namespace bloosu
+
+@derive(Copy, Eq, Show) pub enum BadMap { NotMap, Line { at: u64 } }
+
+@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner }
+
+@derive(Copy, Eq) pub enum Stop { Tick, Repeat, Tail }
+
+@derive(Copy) pub struct Part { stop: Stop, at: f64, place: P, along: f64 }
+
+pub struct Object {
+    kind: Kind
+    start: f64
+    end: f64
+    at: P
+    tip: P
+    stack: i64 = 0
+    fresh: bool = false
+    skip: u64 = 0
+    number: u64 = 0
+    colour: u64 = 0
+    curve: Curve = Curve {}
+    spans: u64 = 1
+    parts: Vec<Part> = []
+    turns: u64 = 0
+    extra: u64 = 0
+    sounds: Vec<u8> = []
+    banks: Vec<Bank> = []
+    custom: u64 = 0
+}
+
+@derive(Copy) pub struct Bank { hit: u8 = 0, more: u8 = 0 }
+
+@derive(Copy) pub struct Beat { at: f64, length: f64 }
+
+@derive(Copy) pub struct Pace { at: f64, rate: f64 = 1.0, ticks: bool = true, volume: f32 = 1.0, bank: u8 = 1, custom: u64 = 0 }
+
+@derive(Copy) pub struct Rest { from: f64, to: f64 }
+
+pub struct Beatmap {
+    version: u64 = 14
+    leniency: f32 = 0.7
+    size: f32 = 5.0
+    hard: f32 = 5.0
+    approach: f32 = 5.0
+    drain: f32 = 5.0
+    multiplier: f64 = 1.4
+    tick_rate: f64 = 1.0
+    beats: Vec<Beat> = []
+    paces: Vec<Pace> = []
+    rests: Vec<Rest> = []
+    colours: Vec<u32> = []
+    objects: Vec<Object> = []
+    scale: f32 = 1.0
+    preempt: f64 = 1200.0
+    fade: f64 = 400.0
+    mods: Mods = Mods {}
+    bank: u8 = 1
+}
+
+pub const CENTRE: P = P { x: 256.0, y: 192.0 }
+pub const RADIUS: f32 = 64.0
+const LAZER: u64 = 128
+const EARLY: f64 = 24.0
+const STACKED: f32 = 3.0
+const TAIL_GRACE: f64 = 36.0
+const BONUS_GAP: u64 = 2
+
+fn order(a: f64, b: f64) -> Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
+pub fn ranged(level: f64, low: f64, mid: f64, high: f64) -> f64 {
+    if level > 5.0 { return mid + (high - mid) * ((level - 5.0) / 5.0) }
+    if level < 5.0 { return mid + (mid - low) * ((level - 5.0) / 5.0) }
+    mid
+}
+
+fn real(s: str) -> f64 fails { std.Malformed } { std.num.parse_f64(s.trim())? }
+
+fn whole(s: str) -> i64 fails { std.Malformed } { real(s)?.to_i64() }
+
+fn pair(line: str) -> (str, str) {
+    let at = line.find(":") ?? line.len()
+    if at == line.len() { return (line.trim(), "") }
+    (line[..at].trim(), line[at + 1..].trim())
+}
+
+fn Beatmap.place(m: Beatmap, x: str, y: str) -> P fails { std.Malformed } {
+    let p = P { x: real(x)?.to_f32(), y: real(y)?.to_f32() }
+    if m.version < LAZER { p = P { x: p.x.trunc(), y: p.y.trunc() } }
+    if m.mods.has(.HardRock) { P { x: p.x, y: 384.0 - p.y } } else { p }
+}
+
+pub fn Beatmap.modded(text: str, mods: Mods) -> Beatmap fails { BadMap } {
+    let m = Beatmap { mods }
+    let lines = text.lines()
+    let head = if lines.is_empty() { "" } else { lines[0].trim() }
+    let mark = head.find("osu file format v") catch { NotFound => fail .NotMap }
+    m.version = std.num.parse_u64(head[mark + 17..]) catch { _ => fail .NotMap }
+    let shift: f64 = if m.version < 5 { EARLY } else { 0.0 }
+    let section = ""
+    let own_approach = false
+    let marks: Vec<(Pace, bool)> = []
+    for i in 1..lines.len() {
+        let line = lines[i].trim()
+        if line.is_empty() || line.starts_with("//") { continue }
+        if line.starts_with("[") {
+            section = line.clone()
+            continue
+        }
+        let ok = try m.read(section, line, shift, mut own_approach, mut marks)
+        if ok.is_err() { fail .Line { at: i + 1 } }
+    }
+    m.finish(marks)
+    m
+}
+
+fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_approach: bool, mut marks: Vec<(Pace, bool)>) fails { std.Malformed } {
+    match section {
+        "[General]" => {
+            let (key, value) = pair(line)
+            if key == "StackLeniency" { m.leniency = real(value)?.to_f32() }
+            if key == "SampleSet" { m.bank = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
+        }
+        "[Difficulty]" => {
+            let (key, value) = pair(line)
+            match key {
+                "CircleSize" => { m.size = real(value)?.to_f32() }
+                "HPDrainRate" => { m.drain = real(value)?.to_f32() }
+                "OverallDifficulty" => {
+                    m.hard = real(value)?.to_f32()
+                    if !own_approach { m.approach = m.hard }
+                }
+                "ApproachRate" => {
+                    m.approach = real(value)?.to_f32()
+                    own_approach = true
+                }
+                "SliderMultiplier" => { m.multiplier = real(value)? }
+                "SliderTickRate" => { m.tick_rate = real(value)? }
+                _ => {}
+            }
+        }
+        "[Events]" => {
+            let cells = line.split(",")
+            if cells.len() >= 3 && (cells[0] == "2" || cells[0] == "Break") {
+                let from = real(cells[1])? + shift
+                m.rests.push(Rest { from, to: from.max(real(cells[2])? + shift) })
+            }
+        }
+        "[TimingPoints]" => m.read_timing(line.split(","), shift, mut marks)?,
+        "[Colours]" => {
+            let (key, value) = pair(line)
+            let cells = value.split(",")
+            if key.starts_with("Combo") && cells.len() >= 3 {
+                m.colours.push((whole(cells[0])?.to_u32() << 16) | (whole(cells[1])?.to_u32() << 8) | whole(cells[2])?.to_u32())
+            }
+        }
+        "[HitObjects]" => m.read_object(line.split(","), shift)?,
+        _ => {}
+    }
+}
+
+fn Beatmap.read_timing(mut m: Beatmap, cells: Vec<str>, shift: f64, mut marks: Vec<(Pace, bool)>) fails { std.Malformed } {
+    if cells.len() < 2 { fail std.Malformed { at: 0 } }
+    let at = real(cells[0])? + shift
+    let broken = cells[1].trim() == "NaN"
+    let beat = if broken { 0.0 } else { real(cells[1])? }
+    let bank = if cells.len() >= 4 { bank_of(cells[3]) } else { m.bank }
+    let custom = if cells.len() >= 5 { std.num.max(whole(cells[4])?, 0).to_u64() } else { 0 }
+    let volume = if cells.len() >= 6 { real(cells[5])?.to_f32() / 100.0 } else { 1.0 }
+    let change = cells.len() < 7 || cells[6].starts_with("1")
+    let twin = !m.beats.is_empty() && m.beats[m.beats.len() - 1].at == at
+    if change && !twin { m.beats.push(Beat { at, length: beat.clamp(6.0, 60000.0) }) }
+    let rate = if beat < 0.0 { (100.0 / -beat).clamp(0.1, 10.0) } else { 1.0 }
+    marks.push((Pace { at, rate, ticks: !broken, volume, bank: if bank == 0 { 1 } else { bank }, custom }, change))
+}
+
+fn bank_of(cell: str) -> u8 {
+    match cell.trim() {
+        "1" => 1,
+        "2" => 2,
+        "3" => 3,
+        _ => 0,
+    }
+}
+
+fn sample_of(cell: str) -> (Bank, u64) {
+    let part = cell.split(":")
+    if part.len() < 2 { return (Bank {}, 0) }
+    let custom = if part.len() > 2 { std.num.parse_u64(part[2].trim()) catch { std.Malformed { .. } | std.Overflow { .. } => 0 } } else { 0 }
+    (Bank { hit: bank_of(part[0]), more: bank_of(part[1]) }, custom)
+}
+
+fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.Malformed } {
+    if cells.len() < 5 { fail std.Malformed { at: 0 } }
+    let at = m.place(cells[0], cells[1])?
+    let start = real(cells[2])? + shift
+    let flags = whole(cells[3])?.to_u64()
+    let sound = whole(cells[4])?.to_u8()
+    let after_spin = m.objects.is_empty() || m.objects[m.objects.len() - 1].kind is .Spinner
+    let asked = flags & 4 != 0
+    let skip: u64 = if asked { (flags >> 4) & 7 } else { 0 }
+    if flags & 1 != 0 {
+        let (bank, custom) = sample_of(if cells.len() > 5 { cells[5] } else { "" })
+        m.objects.push(Object { kind: .Circle, start, end: start, at, tip: at, fresh: asked || after_spin, skip, sounds: [sound], banks: [bank], custom })
+    } else if flags & 2 != 0 {
+        if cells.len() < 7 { fail std.Malformed { at: 0 } }
+        let spans = std.num.clamp(whole(cells[6])?, 1, 9000).to_u64()
+        let length = if cells.len() > 7 { real(cells[7])?.max(0.0) } else { 0.0 }
+        let curve = Curve.build(m.read_knots(cells[5], at)?, if length > 0.0 { .Some(length) } else { .None })
+        if curve.distance().abs() <= 0.0000001 { spans = 1 }
+        let edges: Vec<u8> = Vec.filled(spans + 1, sound)
+        if cells.len() > 8 && !cells[8].is_empty() {
+            let given = cells[8].split("|")
+            for i in 0..std.num.min(edges.len(), given.len()) { edges[i] = (whole(given[i]) ?? 0).to_u8() }
+        }
+        let (bank, custom) = sample_of(if cells.len() > 10 { cells[10] } else { "" })
+        let banks: Vec<Bank> = Vec.filled(spans + 1, bank)
+        if cells.len() > 9 && !cells[9].is_empty() {
+            let given = cells[9].split("|")
+            for i in 0..std.num.min(banks.len(), given.len()) { banks[i] = sample_of(given[i]).0 }
+        }
+        m.objects.push(Object { kind: .Slider, start, end: start, at, tip: at, fresh: asked || after_spin, skip, curve, spans, sounds: edges, banks, custom })
+    } else if flags & 8 != 0 {
+        if cells.len() < 6 { fail std.Malformed { at: 0 } }
+        let (bank, custom) = sample_of(if cells.len() > 6 { cells[6] } else { "" })
+        m.objects.push(Object { kind: .Spinner, start, end: start.max(real(cells[5])? + shift), at: CENTRE, tip: CENTRE, fresh: asked, sounds: [sound], banks: [bank], custom })
+    } else { fail std.Malformed { at: 0 } }
+}
+
+fn Beatmap.read_knots(m: Beatmap, text: str, origin: P) -> Vec<Knot> fails { std.Malformed } {
+    let points: Vec<P> = []
+    let runs: Vec<(Shape, u64)> = []
+    for cell in text.split("|") {
+        if cell.is_empty() { fail std.Malformed { at: 0 } }
+        let c = cell.byte(0)
+        if c >= 'A' {
+            let shape: Shape = match cell { "L" => .Linear, "P" => .Arc, "B" => .Bezier, _ => .Catmull }
+            if c == 'B' && cell.len() > 1 { fail std.Malformed { at: 0 } }
+            runs.push((shape, points.len()))
+            if points.is_empty() { points.push(P {}) }
+        } else {
+            let (x, y) = pair(cell)
+            points.push(m.place(x, y)?.minus(origin))
+        }
+    }
+    let out: Vec<Knot> = []
+    for r in 0..runs.len() {
+        let (shape, from) = runs[r]
+        let next: Option<P> = if r + 1 < runs.len() { .Some(points[runs[r + 1].1]) } else { .None }
+        let to = if r + 1 < runs.len() { runs[r + 1].1 } else { points.len() }
+        lay_knots(shape, points.view_of()[from..to], next, m.version, mut out)
+    }
+    out
+}
+
+fn lay_knots(asked: Shape, points: [P], next: Option<P>, version: u64, mut out: Vec<Knot>) {
+    let n = points.len()
+    let shape = asked
+    if shape is .Arc {
+        let whole_count = n + (if next.is_some() { 1 } else { 0 })
+        if version < LAZER {
+            if whole_count != 3 { shape = .Bezier } else if in_line(points[0], points[1], next ?? points[n - 1]) { shape = .Linear }
+        } else if whole_count > 3 { shape = .Bezier }
+    }
+    let knots: Vec<Knot> = [Knot { at: p } for p in points]
+    knots[0].shape = .Some(shape)
+    let from: u64 = 0
+    for i in 1..n {
+        if knots[i].at != knots[i - 1].at || (shape is .Catmull && i > 1 && version < LAZER) || i == n - 1 { continue }
+        knots[i - 1].shape = .Some(shape)
+        for k in from..i { out.push(knots[k]) }
+        from = i + 1
+    }
+    for k in from..n { out.push(knots[k]) }
+}
+
+pub fn Beatmap.beat_at(m: Beatmap, at: f64) -> f64 {
+    if m.beats.is_empty() { return 1000.0 }
+    let out = m.beats[0].length
+    for b in m.beats {
+        if b.at > at { break }
+        out = b.length
+    }
+    out
+}
+
+pub fn Beatmap.pace_at(m: Beatmap, at: f64) -> Pace {
+    let lo: u64 = 0
+    let hi = m.paces.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if m.paces[mid].at <= at { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == 0 { Pace { at: 0.0 } } else { m.paces[lo - 1] }
+}
+
+fn settle_paces(marks: Vec<(Pace, bool)>) -> Vec<Pace> {
+    let out: Vec<Pace> = []
+    for mark in marks {
+        let (pace, change) = mark
+        if out.is_empty() || out[out.len() - 1].at != pace.at { out.push(pace) } else if !change { out[out.len() - 1] = pace }
+    }
+    out.sort_by { a, b => order(a.at, b.at) }
+    out
+}
+
+fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
+    m.size = m.size.clamp(0.0, 10.0)
+    m.hard = m.hard.clamp(0.0, 10.0)
+    m.approach = m.approach.clamp(0.0, 10.0)
+    m.drain = m.drain.clamp(0.0, 10.0)
+    m.temper()
+    m.multiplier = m.multiplier.clamp(0.4, 3.6)
+    m.tick_rate = m.tick_rate.clamp(0.5, 8.0)
+    m.beats.sort_by { a, b => order(a.at, b.at) }
+    m.paces = settle_paces(marks)
+    m.objects.sort_by { a, b => order(a.start, b.start) }
+    let shrink: f32 = 0.7
+    m.scale = (1.0 - shrink.to_f64() * ((m.size.to_f64() - 5.0) / 5.0)).to_f32() / 2.0 * 1.00041
+    m.preempt = ranged(m.approach.to_f64(), 1800.0, 1200.0, 450.0).floor()
+    m.fade = 400.0 * (m.preempt / 450.0).min(1.0)
+    let rest: u64 = 0
+    let number: u64 = 0
+    let colour: u64 = 0
+    let after_spin = true
+    for i in 0..m.objects.len() {
+        let start = m.objects[i].start
+        while rest < m.rests.len() && m.rests[rest].to < start {
+            m.objects[i].fresh = true
+            rest += 1
+        }
+        let spin = m.objects[i].kind is .Spinner
+        if !spin && (m.objects[i].fresh || after_spin) {
+            number = 0
+            colour += m.objects[i].skip + 1
+        }
+        number += 1
+        after_spin = spin
+        m.objects[i].number = number
+        m.objects[i].colour = colour
+        match m.objects[i].kind {
+            .Circle => {}
+            .Slider => m.plan_slider(i),
+            .Spinner => m.plan_spinner(i),
+        }
+    }
+    if m.version >= 6 { m.stack() } else { m.stack_old() }
+}
+
+fn Beatmap.plan_slider(mut m: Beatmap, i: u64) {
+    let start = m.objects[i].start
+    let at = m.objects[i].at
+    let spans = m.objects[i].spans
+    let length = m.objects[i].curve.distance()
+    let pace = m.pace_at(start)
+    let beat = m.beat_at(start)
+    let slow: f32 = (100.0 / pace.rate).to_f32()
+    let velocity = 100.0 * m.multiplier / (beat * (slow.clamp(10.0, 1000.0).to_f64() / 100.0))
+    let gap = velocity * beat / m.tick_rate
+    if m.version < 8 { gap *= (1.0 / pace.rate).to_f32().to_f64() }
+    let end = start + spans.to_f64() * length / velocity
+    let span = (end - start) / spans.to_f64()
+    let limit = length.min(100000.0)
+    let step = if pace.ticks { gap.clamp(0.0, limit) } else { limit }
+    let parts: Vec<Part> = []
+    for s in 0..spans {
+        let from = start + s.to_f64() * span
+        let marks: Vec<f64> = []
+        let d = step
+        while step > 0.0 && d <= limit && d < limit - velocity * 10.0 {
+            marks.push(d / limit)
+            d += step
+        }
+        if s % 2 == 1 { marks.reverse() }
+        for along in marks {
+            let part = if s % 2 == 1 { 1.0 - along } else { along }
+            parts.push(Part { stop: .Tick, at: from + part * span, place: at.plus(m.objects[i].curve.at(along)), along })
+        }
+        if s + 1 < spans {
+            let along = ((s + 1) % 2).to_f64()
+            parts.push(Part { stop: .Repeat, at: start + (s + 1).to_f64() * span, place: at.plus(m.objects[i].curve.at(along)), along })
+        }
+    }
+    let along = (spans % 2).to_f64()
+    let tip = at.plus(m.objects[i].curve.at(along))
+    parts.push(Part { stop: .Tail, at: start + spans.to_f64() * span, place: tip, along })
+    m.objects[i].end = end
+    m.objects[i].tip = tip
+    m.objects[i].parts = move parts
+}
+
+fn Beatmap.plan_spinner(mut m: Beatmap, i: u64) {
+    let seconds = (m.objects[i].end - m.objects[i].start) / 1000.0
+    let hard = m.hard.to_f64()
+    let turns = (ranged(hard, 90.0, 150.0, 225.0) / 60.0 * seconds + 0.0001).to_u64()
+    let most = (ranged(hard, 250.0, 380.0, 430.0) / 60.0 * seconds + 0.0001).to_u64()
+    m.objects[i].turns = turns
+    m.objects[i].extra = if most > turns + BONUS_GAP { most - turns - BONUS_GAP } else { 0 }
+}
+
+pub fn Object.along(o: Object, progress: f64) -> P {
+    let laps = progress * o.spans.to_f64()
+    let part = laps - laps.floor()
+    o.curve.at(if laps.to_u64() % 2 == 1 { 1.0 - part } else { part })
+}
+
+pub fn Object.minor(o: Object) -> u64 { o.turns + BONUS_GAP }
+
+pub fn Beatmap.shift(m: Beatmap, i: u64) -> P {
+    if m.objects[i].kind is .Spinner { return P {} }
+    let d = m.objects[i].stack.to_f32() * m.scale * -6.4
+    P { x: d, y: d }
+}
+
+pub fn Beatmap.spot(m: Beatmap, i: u64) -> P { m.objects[i].at.plus(m.shift(i)) }
+
+pub fn Beatmap.radius(m: Beatmap) -> f32 { (64.0 * m.scale.to_f64()).to_f32() }
+
+fn Beatmap.stack(mut m: Beatmap) {
+    let reach = (m.preempt.to_f32() * m.leniency).to_f64()
+    let i = m.objects.len()
+    while i > 1 {
+        i -= 1
+        if m.objects[i].stack != 0 || m.objects[i].kind is .Spinner { continue }
+        let top = i
+        let n = i
+        if m.objects[i].kind is .Circle {
+            while n > 0 {
+                n -= 1
+                if m.objects[n].kind is .Spinner { continue }
+                if m.objects[top].start.trunc() - m.objects[n].end.trunc() > reach { break }
+                if m.objects[n].kind is .Slider && m.objects[n].tip.far(m.objects[top].at) < STACKED {
+                    let drop = m.objects[top].stack - m.objects[n].stack + 1
+                    for j in n + 1..i + 1 {
+                        if m.objects[n].tip.far(m.objects[j].at) < STACKED { m.objects[j].stack -= drop }
+                    }
+                    break
+                }
+                if m.objects[n].at.far(m.objects[top].at) < STACKED {
+                    m.objects[n].stack = m.objects[top].stack + 1
+                    top = n
+                }
+            }
+        } else {
+            while n > 0 {
+                n -= 1
+                if m.objects[n].kind is .Spinner { continue }
+                if m.objects[top].start - m.objects[n].start > reach { break }
+                if m.objects[n].tip.far(m.objects[top].at) < STACKED {
+                    m.objects[n].stack = m.objects[top].stack + 1
+                    top = n
+                }
+            }
+        }
+    }
+}
+
+fn Beatmap.stack_old(mut m: Beatmap) {
+    let reach = (m.preempt.to_f32() * m.leniency).to_f64()
+    for i in 0..m.objects.len() {
+        if m.objects[i].stack != 0 && !(m.objects[i].kind is .Slider) { continue }
+        let until = m.objects[i].end
+        let under: i64 = 0
+        let far = if m.objects[i].kind is .Slider { m.objects[i].at.plus(m.objects[i].curve.at(1.0)) } else { m.objects[i].at }
+        for j in i + 1..m.objects.len() {
+            if m.objects[j].start - reach > until { break }
+            if m.objects[j].at.far(m.objects[i].at) < STACKED {
+                m.objects[i].stack += 1
+                until = m.objects[j].start
+            } else if m.objects[j].at.far(far) < STACKED {
+                under += 1
+                m.objects[j].stack -= under
+                until = m.objects[j].start
+            }
+        }
+    }
+}

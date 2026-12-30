@@ -1,0 +1,101 @@
+namespace bloosu
+
+const REBALANCED: u32 = 30_000_017
+
+struct Sum { played: u64 = 0, hits: u64 = 0, all: u64 = 0, modded: u64 = 0, dead: u64 = 0, lost: u64 = 0, off: u64 = 0, shift: u64 = 0, presses: u64 = 0, early: f64 = 0.0 }
+
+fn Tally.hits_match(a: Tally, b: Tally) -> bool { a.great == b.great && a.ok == b.ok && a.meh == b.meh && a.miss == b.miss }
+
+fn apart(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+
+fn Tally.line(t: Tally) -> str { "${t.great}/${t.ok}/${t.meh}/${t.miss} ticks ${t.ticks}-${t.ticks_lost} tails ${t.tails} spin ${t.small}+${t.large}" }
+
+fn say(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$s\n")? }
+
+fn verify(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, realm.Error } {
+    let library = Library.read(root)?
+    let charts: Map<str, str> = Map.new()
+    let quiet: u64 = 0
+    let blank: u64 = 0
+    for s in library.songs {
+        if s.audio.is_empty() { quiet += 1 }
+        if s.back.is_empty() { blank += 1 }
+        for c in s.charts { charts.insert(c.md5.clone(), c.hash.clone()) }
+    }
+    say("songs ${library.songs.len()}, charts ${charts.len()}, without audio $quiet, without background $blank, skins ${library.skins.len()}, scores ${library.pasts.len()}")?
+    let sum = Sum {}
+    for past in library.pasts {
+        if past.replay.is_empty() { continue }
+        let hash = past.replay
+        let bytes = std.sys.Fs.read(library.path(hash))?
+        let replay = Replay.parse(bytes) catch { e => {
+            say("${hash[..8]} cannot be read: $e")?
+            continue
+        } }
+        let .Some(chart) = charts.lookup(replay.map) else {
+            sum.lost += 1
+            continue
+        }
+        let known: Option<Mods> = if replay.mode == 0 && replay.detailed { Mods.named(replay.mods) } else { .None }
+        let .Some(mods) = known else {
+            sum.modded += 1
+            continue
+        }
+        let raw = std.sys.Fs.read(library.path(chart))?
+        let text = raw.to_str() catch { std.Malformed { at } => {
+            say("${chart[..8]} is not text at $at")?
+            continue
+        } }
+        let map = Beatmap.modded(text, mods) catch { e => {
+            say("${chart[..8]} cannot be read: $e")?
+            continue
+        } }
+        let g = Game.new(move map)
+        let reel = Reel { frames: replay.frames.clone(), pauses: replay.pauses.clone() }
+        g.follow(mut reel, std.f64.INFINITY)
+        let total = g.score.total(g.full, mods.worth(replay.version < REBALANCED))
+        let hits = g.score.tally.hits_match(replay.tally)
+        let all = hits && g.score.best == replay.best && total == replay.total
+        sum.played += 1
+        if hits { sum.hits += 1 }
+        if all { sum.all += 1 }
+        if g.health.failed {
+            sum.dead += 1
+            say("${hash[..8]} ends in a fail here")?
+        }
+        if mods.bits != 0 { say("${hash[..8]} with ${mods.names()}: same hits $hits, same everything $all")? }
+        let t = g.score.tally
+        for e in g.events {
+            let .Some(late) = g.lateness(e) else { continue }
+            sum.presses += 1
+            sum.early += late
+        }
+        sum.off += (apart(t.great, replay.tally.great) + apart(t.ok, replay.tally.ok) + apart(t.meh, replay.tally.meh) + apart(t.miss, replay.tally.miss)) / 2
+        sum.shift = std.num.max(sum.shift, apart(total, replay.total))
+        if !all { say("${hash[..8]} ${replay.version}\n  theirs ${replay.tally.line()} combo ${replay.best} total ${replay.total}\n  ours   ${t.line()} combo ${g.score.best} total $total")? }
+    }
+    say("replays ${sum.played}: same hits ${sum.hits}, same everything ${sum.all}, hits apart ${sum.off}, widest score gap ${sum.shift}; failed ${sum.dead}; skipped: with other mods ${sum.modded}, map missing ${sum.lost}")?
+    if sum.presses > 0 { say("presses ${sum.presses}, on average ${(sum.early / sum.presses.to_f64() * 10.0).round() / 10.0} ms after the note")? }
+    verify_auto(library)?
+}
+
+fn verify_auto(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let (played, perfect): (u64, u64) = (0, 0)
+    for song in library.songs {
+        for chart in song.charts {
+            let text = std.sys.Fs.read_text(library.path(chart.hash)) catch { std.Malformed { .. } | std.sys.IoError { .. } => continue }
+            for mods in [Mods {}, Mods {}.toggled(.HardRock).toggled(.DoubleTime), Mods {}.toggled(.Easy).toggled(.HalfTime)] {
+                let map = Beatmap.modded(text, mods) catch { BadMap.NotMap | BadMap.Line { .. } => {
+                    say("${song.title} [${chart.name}] cannot be read")?
+                    break
+                } }
+                let g = Game.new(move map)
+                let reel = g.map.perform()
+                g.follow(mut reel, std.f64.INFINITY)
+                played += 1
+                if g.score.accuracy() == 1.0 && !g.health.failed { perfect += 1 } else { say("autoplay ${mods.names()} on ${song.title} [${chart.name}]: ${g.score.tally.line()}, failed ${g.health.failed}")? }
+            }
+        }
+    }
+    say("autoplay on $played maps with and without mods: perfect on $perfect")?
+}

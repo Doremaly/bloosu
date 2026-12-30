@@ -1,0 +1,177 @@
+namespace bloosu
+
+pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str }
+
+pub struct Song {
+    title: str
+    artist: str
+    mapper: str
+    preview: f64
+    audio: str
+    back: str
+    added: i64 = 0
+    files: Map<str, str> = Map.new()
+    charts: Vec<Chart> = []
+}
+
+pub struct Skin { name: str, maker: str, files: Map<str, str> }
+
+@derive(std.Json) pub struct Past { chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", grade: str = "", replay: str = "", own: bool = false }
+
+pub struct Library { root: str, songs: Vec<Song>, skins: Vec<Skin>, pasts: Vec<Past> }
+
+const FILES: str = "class_RealmNamedFileUsage"
+const CHARTS: str = "class_Beatmap"
+const META: str = "class_BeatmapMetadata"
+const SETS: str = "class_BeatmapSet"
+const SKINS: str = "class_Skin"
+const SCORES: str = "class_Score"
+
+pub fn stored(root: str, hash: str) -> str { "$root/files/${hash[..1]}/${hash[..2]}/$hash" }
+
+pub fn Library.path(l: Library, hash: str) -> str { stored(l.root, hash) }
+
+pub fn Library.chart_of(l: Library, hash: str) -> Option<(u64, u64)> {
+    for i in 0..l.songs.len() { for k in 0..l.songs[i].charts.len() { if l.songs[i].charts[k].hash == hash { return .Some((i, k)) } } }
+    .None
+}
+
+fn plain(path: str) -> str { std.text.ascii_lower_str(path.replace("\\", "/")) }
+
+fn text_of(m: Map<u64, str>, key: u64) -> str { m.lookup(key) ?? "" }
+
+fn linked(m: Map<u64, i64>, key: u64) -> Option<u64> {
+    let v = m.lookup(key) ?? 0
+    if v <= 0 { .None } else { .Some((v - 1).to_u64()) }
+}
+
+pub fn Library.read(root: str) -> Library needs { std.sys.Fs } fails { std.sys.IoError, realm.Error } {
+    let db = realm.open(std.sys.Fs.read("$root/client.realm")?)?
+    let files = Files.read(db)?
+    Library { root: root.clone(), songs: gather_songs(db, files)?, skins: gather_skins(db, files)?, pasts: gather_pasts(db, files)? }
+}
+
+struct Files { names: Map<u64, str>, links: Map<u64, i64>, hashes: Map<u64, str> }
+
+fn Files.read(db: realm.Db) -> Files fails { realm.Error } { Files { names: db.texts(FILES, "Filename")?, links: db.ints(FILES, "File")?, hashes: db.texts("class_File", "Hash")? } }
+
+fn Files.named(f: Files, keys: Vec<u64>) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for key in keys { if linked(f.links, key) is .Some(h) { out.insert(plain(text_of(f.names, key)), text_of(f.hashes, h)) } }
+    out
+}
+
+fn gather_skins(db: realm.Db, files: Files) -> Vec<Skin> fails { realm.Error } {
+    let names = db.texts(SKINS, "Name")?
+    let makers = db.texts(SKINS, "Creator")?
+    let lists = db.lists(SKINS, "Files")?
+    let gone = db.ints(SKINS, "DeletePending")?
+    let out: Vec<Skin> = []
+    for key in names.keys_view() {
+        let list = lists.lookup(key) ?? []
+        if list.is_empty() || (gone.lookup(key) ?? 0) != 0 { continue }
+        let own = files.named(list)
+        let drawn = false
+        for name in own.keys_view() { if name.ends_with(".png") { drawn = true } }
+        if !drawn { continue }
+        out.push(Skin { name: text_of(names, key).trim(), maker: text_of(makers, key), files: own })
+    }
+    out
+}
+
+fn acronyms(json: str) -> str fails { std.json.Bad } {
+    if json.is_empty() { return "" }
+    let out = ""
+    let mods = std.json.Cursor.new(std.bytes.of_str(json))
+    while mods.next_elem()? is .Some(m) { out.push(m.field("acronym")?.as_str()?) }
+    out
+}
+
+fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
+    let charts = db.texts(SCORES, "BeatmapHash")?
+    let totals = db.ints(SCORES, "TotalScore")?
+    let bests = db.ints(SCORES, "MaxCombo")?
+    let accuracies = db.reals(SCORES, "Accuracy")?
+    let dates = db.times(SCORES, "Date")?
+    let mods = db.texts(SCORES, "Mods")?
+    let ranks = db.ints(SCORES, "Rank")?
+    let gone = db.ints(SCORES, "DeletePending")?
+    let lists = db.lists(SCORES, "Files")?
+    let out: Vec<Past> = []
+    for key in charts.keys_view() {
+        if (gone.lookup(key) ?? 0) != 0 { continue }
+        let replay = ""
+        for f in lists.lookup(key) ?? [] { if linked(files.links, f) is .Some(h) { replay = text_of(files.hashes, h) } }
+        out.push(Past {
+            chart: text_of(charts, key),
+            total: std.num.max(totals.lookup(key) ?? 0, 0).to_u64(),
+            best: std.num.max(bests.lookup(key) ?? 0, 0).to_u64(),
+            accuracy: accuracies.lookup(key) ?? 0.0,
+            date: dates.lookup(key) ?? 0,
+            mods: acronyms(text_of(mods, key)) catch { std.json.Bad { .. } => "?" },
+            grade: match ranks.lookup(key) ?? 0 {
+                1 => "C",
+                2 => "B",
+                3 => "A",
+                4 | 5 => "S",
+                6 | 7 => "SS",
+                _ => "D",
+            },
+            replay,
+        })
+    }
+    out
+}
+
+fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
+    let added = db.times(SETS, "DateAdded")?
+    let files = db.lists(SETS, "Files")?
+    let gone = db.ints(SETS, "DeletePending")?
+    let modes = db.ints("class_Ruleset", "OnlineID")?
+    let mode_link = db.ints(CHARTS, "Ruleset")?
+    let set_link = db.ints(CHARTS, "BeatmapSet")?
+    let meta_link = db.ints(CHARTS, "Metadata")?
+    let hidden = db.ints(CHARTS, "Hidden")?
+    let names = db.texts(CHARTS, "DifficultyName")?
+    let stars = db.reals(CHARTS, "StarRating")?
+    let lengths = db.reals(CHARTS, "Length")?
+    let bpms = db.reals(CHARTS, "BPM")?
+    let map_hash = db.texts(CHARTS, "Hash")?
+    let md5 = db.texts(CHARTS, "MD5Hash")?
+    let titles = db.texts(META, "Title")?
+    let artists = db.texts(META, "Artist")?
+    let authors = db.ints(META, "Author")?
+    let previews = db.ints(META, "PreviewTime")?
+    let audio = db.texts(META, "AudioFile")?
+    let backs = db.texts(META, "BackgroundFile")?
+    let users = db.texts("class_RealmUser", "Username")?
+    let songs: Vec<Song> = []
+    let where_is: Map<u64, u64> = Map.new()
+    for key in names.keys_view() {
+        let .Some(mode) = linked(mode_link, key) else { continue }
+        let .Some(set) = linked(set_link, key) else { continue }
+        let .Some(meta) = linked(meta_link, key) else { continue }
+        if (modes.lookup(mode) ?? -1) != 0 || (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
+        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash: text_of(map_hash, key), md5: text_of(md5, key) }
+        if where_is.lookup(set) is .Some(i) {
+            songs[i].charts.push(move chart)
+            continue
+        }
+        let own = all.named(files.lookup(set) ?? [])
+        songs.push(Song {
+            title: text_of(titles, meta),
+            artist: text_of(artists, meta),
+            mapper: if linked(authors, meta) is .Some(u) { text_of(users, u) } else { "" },
+            preview: (previews.lookup(meta) ?? -1).to_f64(),
+            audio: own.lookup(plain(text_of(audio, meta))) ?? "",
+            back: own.lookup(plain(text_of(backs, meta))) ?? "",
+            added: added.lookup(set) ?? 0,
+            files: own,
+            charts: [chart],
+        })
+        where_is.insert(set, songs.len() - 1)
+    }
+    for s in mut songs { s.charts.sort_by { a, b => order(a.stars, b.stars) } }
+    songs.sort_by { a, b => std.text.ascii_lower_str(a.title).cmp(std.text.ascii_lower_str(b.title)) }
+    songs
+}

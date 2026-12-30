@@ -1,0 +1,140 @@
+namespace bloosu
+
+@derive(Copy, Eq, Show) pub enum Mod { Easy, NoFail, HalfTime, HardRock, SuddenDeath, Perfect, DoubleTime, Nightcore, Hidden, Flashlight, Auto }
+
+pub const MODS: [Mod; 11] = [.Easy, .NoFail, .HalfTime, .HardRock, .SuddenDeath, .Perfect, .DoubleTime, .Nightcore, .Hidden, .Flashlight, .Auto]
+
+@derive(Copy, Eq) pub struct Mods { bits: u64 = 0 }
+
+pub fn Mod.short(m: Mod) -> str {
+    match m {
+        .Easy => "EZ",
+        .NoFail => "NF",
+        .HalfTime => "HT",
+        .HardRock => "HR",
+        .SuddenDeath => "SD",
+        .Perfect => "PF",
+        .DoubleTime => "DT",
+        .Nightcore => "NC",
+        .Hidden => "HD",
+        .Flashlight => "FL",
+        .Auto => "AT",
+    }
+}
+
+pub fn Mod.title(m: Mod) -> str {
+    match m {
+        .Easy => "Easy",
+        .NoFail => "No Fail",
+        .HalfTime => "Half Time",
+        .HardRock => "Hard Rock",
+        .SuddenDeath => "Sudden Death",
+        .Perfect => "Perfect",
+        .DoubleTime => "Double Time",
+        .Nightcore => "Nightcore",
+        .Hidden => "Hidden",
+        .Flashlight => "Flashlight",
+        .Auto => "Autoplay",
+    }
+}
+
+pub fn Mod.about(m: Mod) -> str {
+    match m {
+        .Easy => "bigger, slower, two lives",
+        .NoFail => "you cannot fail",
+        .HalfTime => "the song is slower",
+        .HardRock => "harder and upside down",
+        .SuddenDeath => "one miss and it is over",
+        .Perfect => "only 300 counts",
+        .DoubleTime => "the song is faster",
+        .Nightcore => "faster and higher",
+        .Hidden => "notes fade out early",
+        .Flashlight => "a light at the cursor",
+        .Auto => "watch a perfect play",
+    }
+}
+
+fn Mod.bit(m: Mod) -> u64 {
+    match m {
+        .Easy => 1,
+        .NoFail => 2,
+        .HalfTime => 4,
+        .HardRock => 8,
+        .SuddenDeath => 16,
+        .Perfect => 32,
+        .DoubleTime => 64,
+        .Nightcore => 128,
+        .Hidden => 256,
+        .Flashlight => 512,
+        .Auto => 1024,
+    }
+}
+
+fn Mod.rivals(m: Mod) -> u64 {
+    match m {
+        .Easy => 8,
+        .NoFail => 16 | 32,
+        .HalfTime => 64 | 128,
+        .HardRock => 1,
+        .SuddenDeath => 2 | 32,
+        .Perfect => 2 | 16,
+        .DoubleTime => 4 | 128,
+        .Nightcore => 4 | 64,
+        .Hidden | .Flashlight | .Auto => 0,
+    }
+}
+
+pub fn Mods.has(m: Mods, one: Mod) -> bool { m.bits & one.bit() != 0 }
+
+pub fn Mods.toggled(m: Mods, one: Mod) -> Mods {
+    if m.has(one) { return Mods { bits: m.bits - one.bit() } }
+    Mods { bits: (m.bits & (std.u64.MAX - one.rivals())) | one.bit() }
+}
+
+pub fn Mods.names(m: Mods) -> str {
+    let out = ""
+    for one in MODS { if m.has(one) { out.push(one.short()) } }
+    out
+}
+
+pub fn Mods.named(names: [str]) -> Option<Mods> {
+    let out = Mods {}
+    for name in names {
+        let bit: u64 = 0
+        for one in MODS { if one.short() == name { bit = one.bit() } }
+        if bit == 0 { return .None }
+        out.bits |= bit
+    }
+    .Some(out)
+}
+
+pub fn Mods.rate(m: Mods) -> f64 {
+    if m.has(.DoubleTime) || m.has(.Nightcore) { 1.5 } else if m.has(.HalfTime) { 0.75 } else { 1.0 }
+}
+
+pub fn Mods.worth(m: Mods, old: bool) -> f64 {
+    let out: f64 = 1.0
+    if m.has(.Easy) { out *= if old { 0.5 } else { 0.8 } }
+    if m.has(.NoFail) { out *= 0.5 }
+    if m.has(.HalfTime) { out *= if old { 0.3 } else { 0.55 } }
+    if m.has(.HardRock) { out *= if old { 1.06 } else { 1.09 } }
+    if m.has(.DoubleTime) || m.has(.Nightcore) { out *= if old { 1.1 } else { 1.23 } }
+    if m.has(.Hidden) { out *= if old { 1.06 } else { 1.04 } }
+    if m.has(.Flashlight) { out *= if old { 1.12 } else { 1.2 } }
+    out
+}
+
+pub fn Beatmap.temper(mut m: Beatmap) {
+    if m.mods.has(.Easy) {
+        m.size *= 0.5
+        m.approach *= 0.5
+        m.drain *= 0.5
+        m.hard *= 0.5
+    }
+    if m.mods.has(.HardRock) {
+        m.size = (m.size * 1.3).min(10.0)
+        m.approach = (m.approach * 1.4).min(10.0)
+        m.drain = (m.drain * 1.4).min(10.0)
+        m.hard = (m.hard * 1.4).min(10.0)
+    }
+}

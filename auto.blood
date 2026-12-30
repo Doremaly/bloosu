@@ -1,0 +1,59 @@
+namespace bloosu
+
+const SMOOTH: f64 = 8.0
+const TAPPED: f64 = 60.0
+const TURN: f64 = 14.0
+
+struct Hand { frames: Vec<Frame> = [], at: f64, spot: P = CENTRE, key: u8 = RIGHT, until: f64 = 0.0 }
+
+fn Hand.put(mut h: Hand, at: f64, spot: P, down: bool) {
+    h.at = at
+    h.spot = spot
+    h.frames.push(Frame { at, spot, keys: if down { h.key } else { 0 } })
+}
+
+fn Hand.glide(mut h: Hand, to: P, by: f64) {
+    let (from, start) = (h.spot, h.at)
+    if h.until > h.at && h.until < by { h.put(h.until, h.between(from, to, start, by, h.until), false) }
+    while h.at + SMOOTH < by {
+        let at = h.at + SMOOTH
+        h.put(at, h.between(from, to, start, by, at), at < h.until)
+    }
+}
+
+fn Hand.between(h: Hand, from: P, to: P, start: f64, by: f64, at: f64) -> P {
+    let k = ((at - start) / (by - start).max(1.0)).clamp(0.0, 1.0)
+    let eased = k * k * (3.0 - 2.0 * k)
+    from.plus(to.minus(from).times(eased.to_f32()))
+}
+
+pub fn Beatmap.perform(m: Beatmap) -> Reel {
+    if m.objects.is_empty() { return Reel { frames: [] } }
+    let h = Hand { at: m.objects[0].start - m.preempt - 1000.0 }
+    h.put(h.at, CENTRE, false)
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        let radius: f32 = 60.0
+        let spot = if o.kind is .Spinner { CENTRE.plus(P { x: 0.0, y: -radius }) } else { m.spot(i) }
+        let leave = o.start - m.preempt
+        let stay = h.spot
+        if h.at < leave { h.glide(stay, leave) }
+        h.glide(spot, o.start)
+        h.put(o.start - 0.01, spot, false)
+        h.key = if h.key == LEFT { RIGHT } else { LEFT }
+        h.put(o.start, spot, true)
+        let steps = ((o.end - o.start) / SMOOTH).ceil().to_u64()
+        for s in 1..steps + 1 {
+            let at = (o.start + s.to_f64() * SMOOTH).min(o.end)
+            let place = if o.kind is .Spinner {
+                let angle = (at - o.start) / 1000.0 * TURN * std.f64.TAU / m.mods.rate()
+                CENTRE.plus(P { x: (radius.to_f64() * angle.sin()).to_f32(), y: (-radius.to_f64() * angle.cos()).to_f32() })
+            } else { spot.plus(o.along((at - o.start) / (o.end - o.start))) }
+            h.put(at, place, true)
+        }
+        h.until = o.end + TAPPED
+    }
+    let (last, rest) = (h.at.max(h.until), h.spot)
+    h.put(last, rest, false)
+    Reel { frames: h.frames }
+}

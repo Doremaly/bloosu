@@ -1,0 +1,163 @@
+namespace bloosu
+
+pub const TAP: u32 = 0
+pub const WHISTLE: u32 = 1
+pub const FINISH: u32 = 2
+pub const CLAP: u32 = 3
+pub const TICK: u32 = 4
+pub const BREAK: u32 = 5
+pub const BELL: u32 = 6
+pub const SILENT: u32 = 7
+
+@derive(Copy) struct Noise { seed: u32 = 0x9E3779B9, last: f32 = 0.0 }
+
+fn Noise.next(mut n: Noise) -> f32 {
+    n.seed = n.seed ^ (n.seed << 13)
+    n.seed = n.seed ^ (n.seed >> 17)
+    n.seed = n.seed ^ (n.seed << 5)
+    (n.seed >> 8).to_f32() / 8388608.0 - 1.0
+}
+
+fn Noise.sharp(mut n: Noise) -> f32 {
+    let x = n.next()
+    let out = (x - n.last) * 0.5
+    n.last = x
+    out
+}
+
+fn wave(turns: f64) -> f32 { (turns.fract() * std.f64.TAU).sin().to_f32() }
+
+fn decay(t: f64, life: f64) -> f32 { (-t / life).exp().to_f32() }
+
+fn voice(id: u32, t: f64, mut n: Noise) -> f32 {
+    match id {
+        0 => wave(190.0 * t + 6.0 * (1.0 - (-t / 0.012).exp())) * decay(t, 0.028) * 0.75 + n.sharp() * decay(t, 0.004) * 0.7,
+        1 => (wave(1568.0 * t) * 0.5 + wave(2349.3 * t) * 0.3) * decay(t, 0.07) * 0.5,
+        2 => (n.sharp() * 0.8 + wave(3170.0 * t) * wave(4433.0 * t) * 0.3) * decay(t, 0.16) * 0.6,
+        3 => (n.next() * 0.5 + n.sharp() * 0.6) * (decay(t, 0.03) * 0.7 + (if t < 0.02 { decay((t % 0.0095), 0.002) } else { 0.0 })) * 0.55,
+        4 => wave(1240.0 * t) * decay(t, 0.012) * 0.45,
+        5 => wave(150.0 * t + 14.0 * (1.0 - (-t / 0.08).exp())) * decay(t, 0.11) * 0.6,
+        _ => (wave(1318.5 * t) * 0.5 + wave(3955.5 * t) * 0.2) * decay(t, 0.09) * 0.5,
+    }
+}
+
+pub fn synth(id: u32, rate: f64) -> Vec<f32> {
+    let life = match id {
+        0 | 4 => 0.18,
+        1 | 3 => 0.4,
+        _ => 0.8,
+    }
+    let total = (life * rate).to_u64()
+    let n = Noise {}
+    let out: Vec<f32> = Vec.with_capacity(total)
+    for i in 0..total {
+        let t = i.to_f64() / rate
+        let rise = (t / 0.0004).min(1.0).to_f32()
+        let fall = ((life - t) / 0.02).min(1.0).to_f32()
+        out.push(voice(id, t, mut n) * rise * fall)
+    }
+    out
+}
+
+pub fn load_sounds() needs { Mac } { for id in 0..7u32 { Mac.sample(id, synth(id, Mac.audio_rate())) } }
+
+const BANKS: [str; 4] = ["normal", "normal", "soft", "drum"]
+const NAMES: [str; 4] = ["hitnormal", "hitwhistle", "hitfinish", "hitclap"]
+const SLIDE: u32 = 0
+const HUM: u32 = 1
+const WHIRL: u32 = 2
+
+pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new() }
+
+fn Kit.gather(mut k: Kit, root: str, files: Map<str, str>, all: bool) -> Map<str, u32> needs { Mac } {
+    let out: Map<str, u32> = Map.new()
+    for name in files.keys_view() {
+        let dot = name.len()
+        for tail in [".wav", ".ogg", ".mp3"] { if name.ends_with(tail) { dot = name.len() - tail.len() } }
+        let bare = name[..dot]
+        let banked = bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
+        let extra = bare == "combobreak" || bare == "failsound" || bare == "spinnerbonus" || bare == "spinnerspin"
+        if dot == name.len() || !(banked || (all && extra)) { continue }
+        let hash = files.lookup(name) ?? ""
+        let id = k.loaded.lookup(hash) ?? Mac.sample_file(stored(root, hash))
+        k.loaded.insert(hash, id)
+        if id != 0 { out.insert(bare.clone(), id) }
+    }
+    out
+}
+
+pub fn Kit.wear(mut k: Kit, root: str, files: Map<str, str>) needs { Mac } { k.skin = k.gather(root, files, true) }
+
+pub fn Kit.open(mut k: Kit, root: str, files: Map<str, str>) needs { Mac } { k.map = k.gather(root, files, false) }
+
+fn Kit.find(k: Kit, bank: u8, name: str, custom: u64, spare: u32) -> u32 {
+    let whole = "${BANKS[bank.to_u64()]}-$name"
+    if custom > 1 { if k.map.lookup("$whole$custom") is .Some(id) { return id } }
+    if custom > 0 { if k.map.lookup(whole) is .Some(id) { return id } }
+    k.skin.lookup(whole) ?? spare
+}
+
+fn Kit.named(k: Kit, name: str, spare: u32) -> u32 { k.skin.lookup(name) ?? spare }
+
+@derive(Copy) struct Tone { hit: u8, more: u8, custom: u64, volume: f32 }
+
+fn Beatmap.tone(m: Beatmap, i: u64, bank: Bank, at: f64) -> Tone {
+    let pace = m.pace_at(at + 5.0)
+    let hit = if bank.hit == 0 { pace.bank } else { bank.hit }
+    let custom = if m.objects[i].custom > 0 { m.objects[i].custom } else { pace.custom }
+    Tone { hit, more: if bank.more == 0 { hit } else { bank.more }, custom, volume: pace.volume.max(0.05) }
+}
+
+fn pan_of(place: P) -> f32 { ((place.x - CENTRE.x) / 512.0 * 0.5).clamp(-0.4, 0.4) }
+
+pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
+    let o = g.map.objects[e.object]
+    let pan = pan_of(e.place)
+    if e.verdict is .SmallBonus { return }
+    if e.verdict is .LargeBonus {
+        Mac.hit(k.named("spinnerbonus", BELL), level * 0.7, 0.0, 0.0)
+        return
+    }
+    if !e.verdict.landed() { return }
+    if e.verdict is .TickHit && e.node == 0 {
+        let t = g.map.tone(e.object, o.banks[0], e.at)
+        Mac.hit(k.find(t.hit, "slidertick", t.custom, TICK), level * t.volume, pan, 0.0)
+        return
+    }
+    let gap = if o.kind is .Slider { (o.end - o.start) / o.spans.to_f64() } else { o.end - o.start }
+    let node = if o.kind is .Spinner { 0 } else { e.node }
+    let t = g.map.tone(e.object, if node < o.banks.len() { o.banks[node] } else { Bank {} }, if o.kind is .Spinner { o.end } else { o.start + gap * node.to_f64() })
+    let bits: u8 = if node < o.sounds.len() { o.sounds[node] } else { 0 }
+    Mac.hit(k.find(t.hit, NAMES[0], t.custom, TAP), level * t.volume, pan, tapped)
+    for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), level * t.volume, pan, 0.0) } }
+}
+
+pub fn hush() needs { Mac } { for slot in 0..3u32 { Mac.loop_sound(slot, SILENT, 0.0, 0.0) } }
+
+pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
+    let (slide, hum, whirl) = (false, false, false)
+    let i = g.next
+    while g.shown(i) {
+        let o = g.map.objects[i]
+        if g.fates[i].tracking && !g.fates[i].done && g.now >= o.start {
+            let bank = if o.banks.is_empty() { Bank {} } else { o.banks[0] }
+            let t = g.map.tone(i, bank, g.now)
+            if o.kind is .Slider {
+                let pan = pan_of(g.ball(i))
+                slide = true
+                Mac.loop_sound(SLIDE, k.find(t.hit, "sliderslide", t.custom, SILENT), level * t.volume, pan)
+                if o.sounds[0] & 2 != 0 {
+                    hum = true
+                    Mac.loop_sound(HUM, k.find(t.more, "sliderwhistle", t.custom, SILENT), level * t.volume, pan)
+                }
+            } else {
+                whirl = true
+                Mac.loop_sound(WHIRL, k.named("spinnerspin", SILENT), level * 0.7, 0.0)
+            }
+        }
+        i += 1
+    }
+    if !slide { Mac.loop_sound(SLIDE, SILENT, 0.0, 0.0) }
+    if !hum { Mac.loop_sound(HUM, SILENT, 0.0, 0.0) }
+    if !whirl { Mac.loop_sound(WHIRL, SILENT, 0.0, 0.0) }
+}

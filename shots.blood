@@ -1,0 +1,55 @@
+namespace bloosu
+
+fn shoot(c: Paint, path: str) needs { Mac } fails { Broken } {
+    Mac.draw(c.items, INK)
+    if Mac.png(path) == 0 { fail .NoPicture }
+}
+
+fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { Mac } fails { Broken } {
+    let first = a.play.game.map.objects[0].start
+    for time in times {
+        let at = first + (std.num.parse_f64(time) catch { std.Malformed { .. } => 0.0 }) * 1000.0
+        a.play.reach(at)
+        a.play.drain(a.kit, 0.0, 0.0)
+        for _ in 0..12u32 { a.play.settle(100.0) }
+        c.start()
+        a.play.draw(mut c, a.look, a.settings, at)
+        shoot(c, "$prefix-$time.png")?
+    }
+}
+
+pub fn take_shots(root: str, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { std.sys.IoError, realm.Error, Broken } {
+    if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
+    let library = Library.read(root)?
+    let c = Paint {}
+    let a = App { library: move library, home: "", play: Play.new(Beatmap {}), today: Mac.wall() }
+    c.start()
+    a.height = c.room.h
+    a.sift()
+    a.rank()
+    a.watch(name)?
+    a.scroll = a.centred()
+    a.draw_select(mut c)
+    shoot(c, "$out/select.png")?
+    for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
+        a.panel = panel
+        c.start()
+        a.draw_select(mut c)
+        shoot(c, "$out/$title.png")?
+    }
+    a.shoot_play(mut c, "$out/play", times)?
+    a.halt = .Menu
+    a.draw_halt(mut c)
+    shoot(c, "$out/pause.png")?
+    a.play.reach(std.f64.INFINITY)
+    a.play.drain(a.kit, 0.0, 0.0)
+    c.start()
+    a.draw_results(mut c, a.since + 10.0)
+    shoot(c, "$out/results.png")?
+    for i in 0..a.library.skins.len() {
+        a.settings.skin = a.library.skins[i].name.clone()
+        a.wear()
+        a.start()
+        a.shoot_play(mut c, "$out/skin$i", times)?
+    }
+}

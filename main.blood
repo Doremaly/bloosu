@@ -1,0 +1,54 @@
+namespace bloosu
+
+const USAGE: str = "bloosu [--library DIR] [--measure] [--watch REPLAY | --verify | --shots DIR REPLAY SECOND...]"
+
+fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+    if shown { Mac.alert(text) }
+    1
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Mac } {
+        let home = std.sys.Env.var("HOME") ?? ""
+        let root = "$home/Library/Application Support/osu"
+        let watched = ""
+        let check = false
+        let measured = false
+        let shots: Vec<str> = []
+        let args = std.os.args()
+        let i: u64 = 0
+        while i < args.len() {
+            if args[i] == "--verify" {
+                check = true
+            } else if args[i] == "--measure" {
+                measured = true
+            } else if args[i] == "--library" && i + 1 < args.len() {
+                i += 1
+                root = args[i].clone()
+            } else if args[i] == "--watch" && i + 1 < args.len() {
+                i += 1
+                watched = args[i].clone()
+            } else if args[i] == "--shots" && i + 2 < args.len() {
+                shots = args[i + 1..].to_vec()
+                break
+            } else {
+                std.sys.Stdio.eprintln(USAGE)
+                return 2
+            }
+            i += 1
+        }
+        let game = args.is_empty()
+        try {
+            if check { verify(root)? } else if !shots.is_empty() { take_shots(root, shots[0], shots[1], shots[2..])? } else { run(root, home, watched, measured)? }
+            0
+        } catch {
+            std.sys.IoError { path, .. } => give_up("cannot read $path", game),
+            Broken.NoMaps => give_up("no maps in $root", game),
+            Broken.NoScreen => give_up("cannot open the screen: Metal is not available", game),
+            Broken.NoReplay => give_up("no replay $watched, or its map is missing", game),
+            Broken.NoPicture => give_up("cannot write the pictures to ${shots[0]}", game),
+            e => give_up("cannot read the library in $root: $e", game),
+        }
+    }
+}

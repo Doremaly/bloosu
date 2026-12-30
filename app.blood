@@ -1,0 +1,596 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub enum Screen { Select, Play, Results }
+
+@derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Failed }
+
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options }
+
+@derive(std.Json) pub struct Settings {
+    offset: f64 = 0.0
+    music: f64 = 0.5
+    effects: f64 = 0.5
+    light: f64 = 0.24
+    raw: bool = true
+    sense: f64 = 1.0
+    cursor: f64 = 1.0
+    left: u32 = 6
+    right: u32 = 7
+    clicks: bool = true
+    skin: str = ""
+    map_sounds: bool = true
+    errors: bool = true
+    sort: u64 = 0
+}
+
+pub struct App {
+    library: Library
+    home: str
+    settings: Settings = Settings {}
+    screen: Screen = .Select
+    panel: Panel = .None
+    since: f64 = 0.0
+    song: u64 = 0
+    chart: u64 = 0
+    map: Option<Beatmap> = .None
+    play: Play
+    look: Look = Look {}
+    kit: Kit = Kit {}
+    mods: Mods = Mods {}
+    watching: Option<Reel> = .None
+    watched: Mods = Mods {}
+    halt: Halt = .None
+    row: u64 = 0
+    query: str = ""
+    rows: Vec<u64> = []
+    board: Vec<u64> = []
+    tops: Map<str, u64> = Map.new()
+    record: bool = false
+    waiting: u64 = 0
+    dragged: Option<u64> = .None
+    seed: u64 = 1
+    today: i64 = 0
+    pointer: P = P {}
+    scroll: f32 = 0.0
+    goal: f32 = 0.0
+    height: f32 = 800.0
+    heard: Option<u64> = .None
+    chosen: f64 = 0.0
+    said: str = ""
+    said_at: f64 = -100.0
+    awake: f64 = 0.0
+    drawn: f64 = 0.0
+}
+
+const TICKED: u32 = 1
+const TOUCHED: u32 = 2
+const CLOSED: u32 = 4
+const MOVED: u32 = 1
+const PRESSED: u32 = 2
+const RELEASED: u32 = 3
+const SCROLLED: u32 = 4
+const LOST: u32 = 5
+const TYPED: u32 = 6
+const MOUSE: u32 = 1000
+const ESCAPE: u32 = 53
+const ENTER: u32 = 36
+const KEYPAD_ENTER: u32 = 76
+const SPACE: u32 = 49
+const RETRY: u32 = 50
+const TAB: u32 = 48
+const BACKSPACE: u32 = 51
+const F1: u32 = 122
+const F2: u32 = 120
+const F3: u32 = 99
+const F4: u32 = 118
+const CLICK_RIGHT: u32 = 1001
+const MINUS: u32 = 27
+const PLUS: u32 = 24
+const COMMA: u32 = 43
+const DOT: u32 = 47
+const LEFT_ARROW: u32 = 123
+const RIGHT_ARROW: u32 = 124
+const DOWN: u32 = 125
+const UP: u32 = 126
+const LEAD_IN: f64 = 1800.0
+const SKIP_TO: f64 = 1000.0
+const OUTRO: f64 = 1200.0
+const HALTS: [str; 3] = ["Continue", "Restart", "Leave"]
+const FAILS: [str; 3] = ["Try again", "Watch it", "Leave"]
+
+fn Settings.path(home: str) -> str { "${folder(home)}/settings.json" }
+
+fn mouse_of(text: str) -> Option<(bool, f64)> fails { std.json.Bad } {
+    let handlers = std.json.Cursor.new(std.bytes.of_str(text)).field("InputHandlers")?
+    while handlers.next_elem()? is .Some(h) { if h.get_field("Sensitivity")? is .Some(v) { return .Some((h.field("UseRelativeMode")?.as_bool()?, v.as_f64()?)) } }
+    .None
+}
+
+fn Settings.read(home: str, root: str) -> Settings needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(Settings.path(home)) catch { std.sys.IoError { .. } | std.Malformed { .. } => return Settings.first(root) }
+    std.json.decode<Settings>(text) catch { std.json.Bad { .. } => Settings {} }
+}
+
+fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {
+    let s = Settings {}
+    let theirs = std.sys.Fs.read_text("$root/input.json") catch { std.sys.IoError { .. } | std.Malformed { .. } => return s }
+    let found = mouse_of(theirs) catch { std.json.Bad { .. } => .None }
+    if found is .Some(m) {
+        s.raw = m.0
+        s.sense = m.1.clamp(0.1, 6.0)
+    }
+    s
+}
+
+fn Settings.save(s: Settings, home: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write_atomic(Settings.path(home), std.bytes.of_str(std.json.encode(s)))?
+}
+
+fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catch { std.sys.IoError { .. } => a.say("cannot save settings in ${folder(a.home)}") } }
+
+pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
+    a.look = Look {}
+    a.kit.skin = Map.new()
+    Mac.pictures_clear()
+    for i in 0..a.library.skins.len() {
+        if a.library.skins[i].name != a.settings.skin { continue }
+        a.look = Look.load(a.library.root, a.library.skins[i])
+        a.kit.wear(a.library.root, a.library.skins[i].files)
+    }
+}
+
+fn App.say(mut a: App, text: str) needs { Mac } {
+    a.said = text.clone()
+    a.said_at = Mac.now()
+}
+
+fn App.catch_mouse(a: App) needs { Mac } { Mac.aim(1, if a.settings.raw { a.settings.sense.to_f32() } else { 0.0 }) }
+
+fn App.go(mut a: App, screen: Screen) needs { Mac } {
+    a.screen = screen
+    a.since = Mac.now()
+    a.halt = .None
+    a.awake = a.since + 0.7
+    if screen is .Select {
+        a.watching = .None
+        a.watched = Mods {}
+    }
+    if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
+    if !(screen is .Play) { hush() }
+}
+
+fn App.watches(a: App) -> bool { a.play.reel is .Some(_) }
+
+fn App.adjust(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
+    match code {
+        MINUS => { a.settings.offset -= 5.0 }
+        PLUS => { a.settings.offset += 5.0 }
+        COMMA => { a.settings.music = (a.settings.music - 0.05).max(0.0) }
+        DOT => { a.settings.music = (a.settings.music + 0.05).min(1.0) }
+        _ => return false,
+    }
+    if code == MINUS || code == PLUS {
+        a.say("notes ${fixed(a.settings.offset.abs(), 0)} ms ${if a.settings.offset < 0.0 { "later" } else { "earlier" }}")
+    } else {
+        a.say("music ${fixed(a.settings.music * 100.0, 0)}%")
+        Mac.song_volume(a.settings.music.to_f32())
+    }
+    a.keep()
+    true
+}
+
+fn App.rate(a: App) -> f64 { a.play.game.map.mods.rate() }
+
+fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + (if a.watches() { 0.0 } else { a.settings.offset * a.rate() }) }
+
+fn App.read_map(a: App, mods: Mods) -> Beatmap needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadMap } {
+    let hash = a.library.songs[a.song].charts[a.chart].hash
+    let map = Beatmap.modded(std.sys.Fs.read_text(a.library.path(hash))?, mods)?
+    if map.objects.is_empty() { fail BadMap.NotMap }
+    map
+}
+
+pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
+    if map.colours.is_empty() { map.colours = a.look.colours.clone() }
+    let mods = map.mods
+    let play = Play.new(move map)
+    play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.has(.Auto) { .Some(play.game.map.perform()) } else { .None }
+    if play.reel is .None { play.game.cursor = a.play.game.cursor }
+    a.play = move play
+    a.record = false
+}
+
+pub fn App.start(mut a: App) needs { Mac, std.sys.Fs } {
+    let watching = a.watching is .Some(_)
+    let map = a.read_map(if watching { a.watched } else { a.mods }) catch {
+        std.sys.IoError { path, .. } => {
+            a.say("cannot read $path")
+            return
+        }
+        std.Malformed { .. } | BadMap.NotMap => {
+            a.say("this file is not a map")
+            return
+        }
+        BadMap.Line { at } => {
+            a.say("this map is damaged at line $at")
+            return
+        }
+    }
+    let first = map.objects[0].start
+    let reel = a.watching.take()
+    a.begin(move map, reel)
+    a.watching = move reel
+    a.panel = .None
+    if a.settings.map_sounds { a.kit.open(a.library.root, a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
+    a.play_song((first - LEAD_IN * a.rate()).min(0.0), a.play.game.map.mods)
+    a.go(.Play)
+}
+
+fn App.play_song(mut a: App, from: f64, mods: Mods) needs { Mac } {
+    let song = a.library.songs[a.song]
+    Mac.song_start(if song.audio.is_empty() { "" } else { a.library.path(song.audio) }, from, mods.rate(), if mods.has(.Nightcore) { 1 } else { 0 })
+    a.heard = .Some(a.song)
+}
+
+fn App.leave(mut a: App) needs { Mac } {
+    if a.halt is .Failed || a.rate() != 1.0 { a.heard = .None }
+    if a.halt is .Menu | .Aim { Mac.song_roll(1) }
+    a.go(.Select)
+}
+
+fn App.stop(mut a: App, halt: Halt) needs { Mac } {
+    Mac.song_roll(0)
+    Mac.aim(0, 0.0)
+    hush()
+    a.halt = halt
+    a.row = 0
+    a.since = Mac.now() - 1.0
+}
+
+fn App.lose(mut a: App) needs { Mac } {
+    Mac.hit(a.kit.named("failsound", BREAK), a.settings.effects.to_f32(), 0.0, 0.0)
+    a.stop(.Failed)
+}
+
+fn App.watch_last(mut a: App) needs { Mac, std.sys.Fs } {
+    a.watched = a.play.game.map.mods
+    a.watching = .Some(Reel { frames: a.play.tape.clone(), exact: true })
+    a.start()
+}
+
+fn App.choose_halt(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.halt is .Failed {
+        match a.row {
+            0 => a.start(),
+            1 => a.watch_last(),
+            _ => a.leave(),
+        }
+        return
+    }
+    match a.row {
+        0 => {
+            if a.watches() {
+                Mac.song_roll(1)
+                a.halt = .None
+                return
+            }
+            a.halt = .Aim
+            a.catch_mouse()
+        }
+        1 => a.start(),
+        _ => a.leave(),
+    }
+}
+
+fn halt_row(r: Room, i: u64) -> Area { Area { x: r.w / 2.0 - 140.0, y: r.h / 2.0 - 60.0 + i.to_f32() * 56.0, w: 280.0, h: 48.0 } }
+
+fn App.skip(mut a: App, at: f64) needs { Mac } {
+    let map = a.play.game.map
+    let to = map.objects[0].start - map.preempt - SKIP_TO
+    if at < to - 500.0 { a.play_song(to, map.mods) }
+}
+
+fn App.bit_of(a: App, code: u32) -> u8 {
+    if code == a.settings.left { return 1 }
+    if code == a.settings.right { return 2 }
+    if code == MOUSE && a.settings.clicks { return 4 }
+    if code == CLICK_RIGHT && a.settings.clicks { return 8 }
+    0
+}
+
+fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    let f = Field.of(r)
+    let at = P { x: t.x, y: t.y }
+    if a.halt is .Menu | .Failed {
+        if t.kind == MOVED { for i in 0..3u64 { if halt_row(r, i).holds(at) { a.row = i } } }
+        if t.kind != PRESSED { return }
+        if t.code == UP { a.row = (a.row + 2) % 3 }
+        if t.code == DOWN { a.row = (a.row + 1) % 3 }
+        if t.code == ESCAPE {
+            a.row = 2
+            a.choose_halt()
+            return
+        }
+        if t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == MOUSE && halt_row(r, a.row).holds(at)) { a.choose_halt() }
+        return
+    }
+    let bit = a.bit_of(t.code)
+    let order = t.kind == PRESSED && bit == 0
+    if order && t.code == RETRY {
+        a.start()
+        return
+    }
+    if (t.kind == PRESSED && t.code == ESCAPE) || (t.kind == LOST && !a.watches()) {
+        a.stop(.Menu)
+        return
+    }
+    if order && a.adjust(t.code) { return }
+    let when = a.song_time(t.at)
+    if order && t.code == SPACE {
+        a.skip(when)
+        return
+    }
+    let level = a.settings.effects.to_f32()
+    if a.watches() { return }
+    if a.halt is .Aim {
+        if t.kind == PRESSED && bit != 0 && a.pointer.far(f.on(a.play.game.cursor)) < 24.0 {
+            a.play.resume(bit)
+            Mac.song_roll(1)
+            a.halt = .None
+        }
+        return
+    }
+    if t.kind == MOVED || t.code >= MOUSE { a.play.aim(when, f.under(at)) }
+    if bit != 0 && (t.kind == PRESSED || t.kind == RELEASED) { a.play.press(when, bit, t.kind == PRESSED) }
+    a.play.drain(a.kit, level, if t.kind == PRESSED { t.at } else { 0.0 })
+    if a.play.game.health.failed { a.lose() }
+}
+
+pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == MOVED || t.code >= MOUSE { a.pointer = P { x: t.x, y: t.y } }
+    match a.screen {
+        .Select => a.touch_select(t, r),
+        .Play => a.touch_play(t, r),
+        .Results => {
+            if t.kind != PRESSED { return }
+            if t.code == RETRY || t.code == SPACE { a.start() } else if t.code == 13 && !a.watches() { a.watch_last() } else if t.code == ESCAPE || t.code == ENTER || t.code == MOUSE { a.leave() }
+        }
+    }
+}
+
+fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
+    if a.halt is .None { return }
+    let r = c.room
+    if a.halt is .Aim {
+        let at = Field.of(r).on(a.play.game.cursor)
+        c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0x66000000)
+        c.ring(at, 24.0, 3.0, WARN)
+        c.write("click here to continue", P { x: at.x.clamp(120.0, r.w - 120.0), y: if at.y > r.h - 80.0 { at.y - 44.0 } else { at.y + 44.0 } }, 14.0, .Bold, WHITE, 0.5)
+        return
+    }
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xB8000000)
+    let words = if a.halt is .Failed { FAILS } else { HALTS }
+    c.write(if a.halt is .Failed { "Failed" } else { "Paused" }, P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 34.0, .Bold, WHITE, 0.5)
+    for i in 0..3u64 {
+        let area = halt_row(r, i)
+        let on = i == a.row
+        c.plate(area, 12.0, if on { WHITE } else { 0x1AFFFFFF })
+        c.write(words[i], P { x: r.w / 2.0, y: area.y + 24.0 }, 16.0, .Bold, if on { INK } else { WHITE }, 0.5)
+    }
+}
+
+fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.sys.Fs } {
+    let (live, seen) = (a.song_time(now), a.song_time(due))
+    let level = a.settings.effects.to_f32()
+    let still = !(a.halt is .None)
+    let passed = (now - a.drawn) * 1000.0
+    a.drawn = now
+    if !still {
+        a.play.reach(live)
+        a.play.drain(a.kit, level, 0.0)
+        a.play.game.hum(a.kit, level)
+        a.play.settle(passed)
+        if a.play.game.health.failed && !a.watches() { a.lose() }
+    }
+    let at = if still { a.play.game.now } else { seen.max(a.play.game.now) }
+    a.play.draw(mut c, a.look, a.settings, at)
+    let map = a.play.game.map
+    let first = map.objects[0].start - map.preempt - SKIP_TO
+    if !still && at < first - 500.0 { c.write("space to skip", P { x: c.room.w - 28.0, y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }
+    if a.watches() { c.write("replay", P { x: c.room.w / 2.0, y: 34.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
+    a.draw_halt(mut c)
+    if a.halt is .None && a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + OUTRO * a.rate() {
+        if !a.watches() { a.store() }
+        a.go(.Results)
+    }
+}
+
+fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
+    a.today = Mac.wall()
+    let g = a.play.game
+    let chart = a.library.songs[a.song].charts[a.chart]
+    let past = Past {
+        chart: chart.hash.clone(),
+        total: g.total(),
+        best: g.score.best,
+        accuracy: g.score.accuracy(),
+        date: a.today,
+        mods: g.map.mods.names(),
+        grade: g.score.grade(),
+        replay: "${a.today}-${chart.hash[..8]}-${g.total()}",
+        own: true,
+    }
+    a.record = if a.tops.lookup(chart.hash) is .Some(i) { a.library.pasts[i].total < past.total } else { true }
+    keep_own(a.home, a.library.pasts, past, a.play.tape) catch { std.sys.IoError { .. } => a.say("cannot save the score in ${folder(a.home)}") }
+    a.library.pasts.push(move past)
+    a.rank()
+}
+
+pub fn spread(slips: Vec<Slip>) -> (f64, f64) {
+    if slips.is_empty() { return (0.0, 0.0) }
+    let n = slips.len().to_f64()
+    let sum: f64 = 0.0
+    for s in slips { sum += s.late }
+    let mean = sum / n
+    let wide: f64 = 0.0
+    for s in slips { wide += (s.late - mean) * (s.late - mean) }
+    (mean, (wide / n).sqrt())
+}
+
+fn draw_spread(mut c: Paint, p: Play, a: Area) needs { Mac } {
+    let bins: Vec<f32> = Vec.filled(41, 0.0)
+    let reach = p.game.windows.meh
+    for s in p.slips { bins[((s.late / reach + 1.0) * 20.0).round().clamp(0.0, 40.0).to_u64()] += 1.0 }
+    let most: f32 = 1.0
+    for b in bins { most = most.max(b) }
+    let step = a.w / 41.0
+    for i in 0..41u64 {
+        let off = (i.to_f64() - 20.0).abs() / 20.0 * reach
+        let tone = if off <= p.game.windows.great { WHITE } else if off <= p.game.windows.ok { GOOD } else { WARN }
+        let h = (bins[i] / most * a.h).max(2.0)
+        c.plate(Area { x: a.x + i.to_f32() * step + 1.0, y: a.y + a.h - h, w: step - 2.0, h }, 1.5, faded(tone, if bins[i] > 0.0 { 0.9 } else { 0.2 }))
+    }
+    c.write("early", P { x: a.x, y: a.y + a.h + 16.0 }, 12.0, .Plain, faded(WHITE, 0.5), 0.0)
+    c.write("late", P { x: a.x + a.w, y: a.y + a.h + 16.0 }, 12.0, .Plain, faded(WHITE, 0.5), 1.0)
+}
+
+fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
+    let r = c.room
+    let song = a.library.songs[a.song]
+    c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 1.0, 0.3)
+    let p = a.play
+    let s = p.game.score
+    let mods = p.game.map.mods
+    let rate = mods.rate()
+    let t = s.tally
+    let k = ((now - a.since) / 0.9).clamp(0.0, 1.0)
+    let grown = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k)
+    let x = r.w / 2.0 - 380.0
+    let y = r.h / 2.0 - 190.0
+    c.write(fitted(song.title, 30.0, .Bold, 760.0), P { x, y }, 30.0, .Bold, WHITE, 0.0)
+    c.write(fitted("${song.artist}  ·  ${song.charts[a.chart].name}", 15.0, .Plain, 760.0), P { x, y: y + 32.0 }, 15.0, .Plain, faded(WHITE, 0.65), 0.0)
+    c.write(s.grade(), P { x: x + 110.0, y: y + 170.0 }, if s.grade().len() > 1 { 120.0 } else { 170.0 }, .Round, if mods.has(.Hidden) || mods.has(.Flashlight) { 0xFFC9D3E0 } else { WHITE }, 0.5)
+    let note = if a.watches() { "replay" } else if a.record { "new best" } else { "" }
+    c.write("${mods.names()}${if !note.is_empty() && mods.bits != 0 { "   " } else { "" }}$note", P { x: x + 270.0, y: y + 228.0 }, 16.0, .Bold, GOOD, 0.0)
+    c.write(grouped((p.game.total().to_f64() * grown).round().to_u64()), P { x: x + 270.0, y: y + 128.0 }, 60.0, .Bold, WHITE, 0.0)
+    c.write("${fixed(s.accuracy() * 100.0, 2)}%", P { x: x + 270.0, y: y + 190.0 }, 24.0, .Bold, faded(WHITE, 0.85), 0.0)
+    c.write("${s.best}× of ${p.game.full.best}×", P { x: x + 400.0, y: y + 190.0 }, 24.0, .Bold, faded(WHITE, 0.6), 0.0)
+    let cells: [(str, u64, u32); 4] = [("300", t.great, WHITE), ("100", t.ok, GOOD), ("50", t.meh, WARN), ("miss", t.miss, BAD)]
+    for i in 0..4u64 {
+        let left = x + i.to_f32() * 90.0
+        c.write(cells[i].0, P { x: left, y: y + 300.0 }, 13.0, .Bold, faded(cells[i].2, 0.8), 0.0)
+        c.write("${cells[i].1}", P { x: left, y: y + 326.0 }, 26.0, .Bold, WHITE, 0.0)
+    }
+    c.write("slider ticks ${t.ticks}/${t.ticks + t.ticks_lost}   ends ${t.tails}/${t.tails + t.tails_lost}", P { x, y: y + 362.0 }, 13.0, .Plain, faded(WHITE, 0.5), 0.0)
+    draw_spread(mut c, p, Area { x: x + 400.0, y: y + 290.0, w: 360.0, h: 70.0 })
+    let told = spread(p.slips)
+    let (mean, wide) = (told.0 / rate, told.1 / rate)
+    c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(wide, 1)}", P { x: x + 580.0, y: y + 376.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.5)
+    c.write(if a.watches() { "enter to go back      space to watch again" } else { "enter to go back      space to play again      W to watch" }, P { x: r.w / 2.0, y: r.h - 40.0 }, 13.0, .Plain, faded(WHITE, 0.5), 0.5)
+}
+
+pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.sys.Fs } {
+    c.start()
+    a.height = c.room.h
+    let quiet = !(a.screen is .Play) && now > a.awake
+    match a.screen {
+        .Select => a.tick_select(mut c, now),
+        .Play => a.tick_play(mut c, now, due),
+        .Results => a.draw_results(mut c, now),
+    }
+    if quiet { return }
+    let shade = 1.0 - ((now - a.since) / 0.22).clamp(0.0, 1.0)
+    if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
+    let told = now - a.said_at
+    if told < 1.4 {
+        let alpha = ((1.4 - told) / 0.3).min(1.0).to_f32()
+        let wide = measure(a.said, 15.0, .Bold) + 40.0
+        c.plate(Area { x: (c.room.w - wide) / 2.0, y: 64.0, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, alpha))
+        c.write(a.said, P { x: c.room.w / 2.0, y: 84.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
+    }
+    Mac.draw(c.items, INK)
+}
+
+fn App.watch(mut a: App, name: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    for i in 0..a.library.pasts.len() {
+        if name.is_empty() || !a.library.pasts[i].replay.starts_with(name) { continue }
+        if a.open_past(i) { return }
+    }
+    fail .NoReplay
+}
+
+pub fn App.open_past(mut a: App, i: u64) -> bool needs { Mac, std.sys.Fs } {
+    let past = a.library.pasts[i].clone()
+    let .Some(found) = a.library.chart_of(past.chart) else { return false }
+    if past.replay.is_empty() {
+        a.say("this score has no replay")
+        return false
+    }
+    let (reel, mods) = a.fetch(past) catch {
+        std.sys.IoError { .. } | BadReplay.Truncated | BadReplay.Malformed => {
+            a.say("this replay cannot be read")
+            return false
+        }
+        Broken.NoReplay | Broken.NoMaps | Broken.NoScreen | Broken.NoPicture => {
+            a.say("this replay uses mods that are not here: ${past.mods}")
+            return false
+        }
+    }
+    a.choose(found.0, found.1)
+    a.watched = mods
+    a.watching = .Some(move reel)
+    a.start()
+    true
+}
+
+fn App.fetch(a: App, past: Past) -> (Reel, Mods) needs { std.sys.Fs } fails { std.sys.IoError, BadReplay, Broken } {
+    let names: Vec<str> = []
+    for k in 0..past.mods.len() / 2 { names.push(past.mods[k * 2..k * 2 + 2].clone()) }
+    let known = Mods.named(names)
+    let .Some(mods) = known else { fail Broken.NoReplay }
+    if past.own { return (read_play(a.home, past.replay)?, mods) }
+    let replay = Replay.parse(std.sys.Fs.read(a.library.path(past.replay))?)?
+    (Reel { frames: replay.frames.clone(), pauses: replay.pauses.clone() }, mods)
+}
+
+fn report() -> str needs { Mac } {
+    let r = Report {}
+    Mac.report(mut r)
+    "frames ${r.frames}, gpu ${fixed(r.gpu_ms, 2)} ms, handed to the screen in ${fixed(r.lead_ms, 1)} ms, audio gaps ${r.stalls}; press to frame ${fixed(r.photon_ms, 1)} ms (${r.photons}), press to sound ${fixed(r.sound_ms, 1)} ms (${r.sounds})"
+}
+
+@derive(Copy, Eq, Show) pub enum Broken { NoMaps, NoScreen, NoReplay, NoPicture }
+
+pub fn run(root: str, home: str, watched: str, measured: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } fails { Broken, std.sys.IoError, realm.Error } {
+    let library = Library.read(root)?
+    if library.songs.is_empty() { fail .NoMaps }
+    if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
+    if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
+    load_sounds()
+    let a = App { library: move library, home: home.clone(), settings: Settings.read(home, root), play: Play.new(Beatmap {}), today: Mac.wall(), seed: (Mac.now() * 1000000.0).to_u64() | 1 }
+    let own = read_own(home) catch {
+        std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
+            a.say("your saved scores cannot be read")
+            []
+        }
+    }
+    for p in own { a.library.pasts.push(p.clone()) }
+    a.wear()
+    a.sift()
+    a.rank()
+    Mac.song_volume(a.settings.music.to_f32())
+    if watched.is_empty() { a.choose(a.rows[0], 0) } else { a.watch(watched)? }
+    let c = Paint {}
+    let t = Touch {}
+    loop {
+        let flags = Mac.wait()
+        if flags & CLOSED != 0 { break }
+        if flags & TOUCHED != 0 { a.awake = Mac.now() + 0.7 }
+        Mac.size(mut c.room)
+        while Mac.event(mut t) != 0 { a.touch(t, c.room) }
+        if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }
+    }
+    Mac.audio_close()
+    if measured { std.sys.Stdio.eprintln(report()) }
+}

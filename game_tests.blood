@@ -1,0 +1,347 @@
+namespace bloosu
+
+const HEAD: str = "osu file format v14\n\n[General]\nStackLeniency: 0.7\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n"
+const CIRCLE: str = "100,100,2000,1,0"
+const SLIDER: str = "100,100,2000,2,0,L|300:100,1,200"
+
+fn parsed(text: str) -> Beatmap fails { BadMap } { Beatmap.modded(text, Mods {})? }
+
+fn game(objects: str) -> Game fails { BadMap } { Game.new(parsed("$HEAD$objects\n")?) }
+
+fn Game.tap(mut g: Game, at: f64, spot: P) {
+    g.step(at, spot, 0)
+    g.step(at, spot, LEFT)
+}
+
+fn Game.run(mut g: Game, to: f64) { while g.now + 1.0 <= to { g.wait(g.now + 1.0) } }
+
+fn at(x: f32, y: f32) -> P { P { x, y } }
+
+test "a straight slider path is cut at the length the map asks for" {
+    let c = Curve.build([Knot { at: at(0.0, 0.0), shape: .Some(.Linear) }, Knot { at: at(300.0, 0.0) }], .Some(200.0))
+    assert c.distance() == 200.0
+    assert c.at(0.5) == at(100.0, 0.0)
+    assert c.at(1.0) == at(200.0, 0.0)
+}
+
+test "a path shorter than the map asks for is stretched past its last point" {
+    let c = Curve.build([Knot { at: at(0.0, 0.0), shape: .Some(.Linear) }, Knot { at: at(100.0, 0.0) }], .Some(250.0))
+    assert c.at(1.0) == at(250.0, 0.0)
+}
+
+test "an arc goes through its middle point" {
+    let c = Curve.build([Knot { at: at(0.0, 0.0), shape: .Some(.Arc) }, Knot { at: at(50.0, 50.0) }, Knot { at: at(100.0, 0.0) }], .None)
+    assert c.at(0.5).far(at(50.0, 50.0)) < 0.2
+    assert (c.distance() - 50.0 * std.f64.PI).abs() < 0.5
+}
+
+test "text that is not a map is refused" {
+    assert (try parsed("hello")) is .Err(_)
+    assert (try parsed("${HEAD}1,2\n")) is .Err(_)
+}
+
+test "numbers restart and the colour moves on at a new combo" {
+    let m = parsed("${HEAD}100,100,1000,1,0\n200,100,1500,1,0\n300,100,2000,5,0\n")?
+    assert m.objects[0].number == 1 && m.objects[1].number == 2 && m.objects[2].number == 1
+    assert m.objects[2].colour == m.objects[1].colour + 1
+}
+
+test "circles on the same spot are stacked, the first one furthest" {
+    let m = parsed("${HEAD}100,100,1000,1,0\n100,100,1200,1,0\n100,100,1400,1,0\n")?
+    assert m.objects[0].stack == 2 && m.objects[1].stack == 1 && m.objects[2].stack == 0
+    assert m.spot(0).x < m.spot(2).x
+}
+
+test "hits are judged by how far they are from the note" {
+    for (late, want) in [(0.0f64, Verdict.Great), (49.0, Verdict.Great), (50.0, Verdict.Ok), (-99.0, Verdict.Ok), (100.0, Verdict.Meh), (149.0, Verdict.Meh), (-151.0, Verdict.Miss)] {
+        let g = game(CIRCLE)?
+        g.tap(2000.0 + late, at(100.0, 100.0))
+        assert g.fates[0].head == want
+        assert g.finished()
+    }
+}
+
+test "a press far too early only shakes the circle" {
+    let g = game(CIRCLE)?
+    g.tap(1500.0, at(100.0, 100.0))
+    assert g.fates[0].head is .None
+    assert g.fates[0].shaken_at == 1500.0
+}
+
+test "a press beside the circle does nothing and the circle is missed in time" {
+    let g = game(CIRCLE)?
+    g.tap(2000.0, at(180.0, 100.0))
+    assert g.fates[0].head is .None
+    g.run(2151.0)
+    assert g.fates[0].head is .Miss
+    assert g.score.combo == 0
+}
+
+test "the next note cannot be hit before the time of the one before it" {
+    let g = game("100,100,2000,1,0\n300,100,2100,1,0")?
+    g.tap(1990.0, at(300.0, 100.0))
+    assert g.fates[1].head is .None
+    g.tap(2010.0, at(300.0, 100.0))
+    assert g.fates[1].head is .Great | .Ok
+    assert g.fates[0].head is .Miss
+}
+
+test "holding a key hits one note, not two" {
+    let g = game("100,100,2000,1,0\n100,100,2100,1,0")?
+    g.tap(2000.0, g.map.spot(0))
+    g.run(2100.0)
+    assert g.fates[1].head is .None
+}
+
+test "a slider followed to the end gives everything" {
+    let g = game(SLIDER)?
+    g.tap(2000.0, at(100.0, 100.0))
+    while g.now < 3100.0 { g.step(g.now + 1.0, g.ball(0), LEFT) }
+    assert g.finished()
+    assert g.score.tally == Tally { great: 1, ticks: 1, tails: 1 }
+    assert g.total() == 1000000
+    assert g.score.grade() == "SS"
+}
+
+test "letting go just before the slider ends keeps the end, letting go earlier loses it" {
+    for (left, tails) in [(2970.0f64, 1u64), (2950.0, 0u64)] {
+        let g = game(SLIDER)?
+        g.tap(2000.0, at(100.0, 100.0))
+        while g.now < 3100.0 { g.step(g.now + 1.0, g.ball(0), if g.now < left { LEFT } else { 0 }) }
+        assert g.score.tally.tails == tails
+        assert g.score.combo == 2 + tails
+    }
+}
+
+test "a slider whose start was missed can still be picked up" {
+    let g = game(SLIDER)?
+    g.step(1900.0, at(0.0, 300.0), 0)
+    g.run(2200.0)
+    assert g.fates[0].head is .Miss
+    while g.now < 3100.0 { g.step(g.now + 1.0, g.ball(0), LEFT) }
+    assert g.score.tally == Tally { miss: 1, ticks: 1, tails: 1 }
+}
+
+test "a spinner counts turns only while a key is held" {
+    for (keys, want) in [(LEFT, Verdict.Great), (0u8, Verdict.Miss)] {
+        let g = game("256,192,1000,12,0,3000")?
+        let t: f64 = 900.0
+        while t < 3010.0 {
+            let turn = t / 1000.0 * 5.0 * std.f64.TAU
+            g.step(t, at(256.0 + (turn.cos() * 80.0).to_f32(), 192.0 + (turn.sin() * 80.0).to_f32()), keys)
+            t += 5.0
+        }
+        assert g.fates[0].head == want
+    }
+}
+
+test "the press that ends a pause does not hit a note" {
+    let g = game(CIRCLE)?
+    g.step(1990.0, at(100.0, 100.0), 0)
+    g.hold(LEFT)
+    g.step(1995.0, at(100.0, 100.0), LEFT)
+    assert g.fates[0].head is .None
+    g.tap(2005.0, at(100.0, 100.0))
+    assert g.fates[0].head is .Great
+}
+
+test "a miss breaks the combo and costs the S" {
+    let s = Score {}
+    for _ in 0..99 { s.add(.Great) }
+    assert s.combo == 99
+    s.add(.Miss)
+    assert s.combo == 0 && s.best == 99
+    assert s.grade() == "A"
+}
+
+test "a missed slider end does not break the combo" {
+    let s = Score {}
+    s.add(.Great)
+    s.add(.TailMiss)
+    assert s.combo == 1
+}
+
+test "a packed replay unpacks to the same bytes" {
+    let packed: Vec<u8> = [93, 0, 0, 128, 0, 255, 255, 255, 255, 255, 255, 255, 255, 0, 49, 27, 10, 87, 42, 69, 79, 53, 170, 36, 192, 94, 7, 199, 109, 67, 136, 174, 4, 29, 43, 255, 255, 242, 69, 64, 0]
+    assert lzma.unpack(packed)?.to_str()? == "blood circles blood circles blood circles!"
+    assert (try lzma.unpack(packed[..20])) is .Err(_)
+}
+
+test "both a key and a mouse button on one side count as one press" {
+    let p = Play.new(parsed("$HEAD$CIRCLE\n")?)
+    p.aim(1990.0, at(400.0, 300.0))
+    p.press(1995.0, 1, true)
+    p.aim(1998.0, at(100.0, 100.0))
+    p.press(2000.0, 4, true)
+    assert p.game.fates[0].head is .None
+    p.press(2005.0, 2, true)
+    assert p.game.fates[0].head is .Great
+}
+
+test "a point on the screen maps back to the same point on the field" {
+    let f = Field.of(Room { w: 1280.0, h: 800.0 })
+    assert f.under(f.on(at(100.0, 50.0))).far(at(100.0, 50.0)) < 0.001
+}
+
+test "numbers are written the way people read them" {
+    assert grouped(1000000) == "1 000 000"
+    assert grouped(999) == "999"
+    assert fixed(98.456, 2) == "98.46"
+    assert fixed(-0.04, 1) == "0.0"
+    assert fixed(-3.05, 0) == "-3"
+    assert clock(125400.0) == "2:05"
+}
+
+test "the mean and the width of the hit errors" {
+    let (mean, wide) = spread([Slip { at: 0.0, late: -10.0 }, Slip { at: 0.0, late: 20.0 }])
+    assert mean == 5.0 && wide == 15.0
+    assert spread([]).0 == 0.0
+}
+
+test "a missing or broken settings file gives the defaults" {
+    provide { std.sys.MemFs } {
+        assert Settings.read("/me", "/osu").offset == 0.0
+        let s = Settings { offset: -15.0, music: 0.2, effects: 0.3 }
+        s.save("/me")?
+        assert Settings.read("/me", "/osu").offset == -15.0 && Settings.read("/me", "/osu").music == 0.2
+        std.sys.write_text(Settings.path("/me"), "{oops")?
+        assert Settings.read("/me", "/osu").music == 0.5
+    }
+}
+
+test "the first start takes the mouse settings from osu!, later ones do not" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/osu")?
+        std.sys.write_text("/osu/input.json", "{\"InputHandlers\":[{\"Enabled\":true},{\"UseRelativeMode\":false,\"Sensitivity\":1.13}]}")?
+        let s = Settings.read("/me", "/osu")
+        assert !s.raw && s.sense == 1.13
+        s.sense = 2.0
+        s.save("/me")?
+        assert Settings.read("/me", "/osu").sense == 2.0
+    }
+}
+
+test "mods that contradict each other switch each other off" {
+    let m = Mods {}.toggled(.HardRock).toggled(.Hidden).toggled(.Easy)
+    assert m.has(.Easy) && m.has(.Hidden) && !m.has(.HardRock)
+    assert m.toggled(.NoFail).toggled(.SuddenDeath).names() == "EZSDHD"
+    assert m.toggled(.DoubleTime).toggled(.HalfTime).rate() == 0.75
+    let back = Mods.named(["HD", "EZ"])
+    assert back is .Some(_) && back == .Some(m)
+    assert Mods.named(["HD", "ZZ"]) is .None
+}
+
+test "hard rock turns the map upside down and makes it harder" {
+    let m = Beatmap.modded("$HEAD$SLIDER\n", Mods {}.toggled(.HardRock))?
+    assert m.objects[0].at == at(100.0, 284.0) && m.objects[0].tip == at(300.0, 284.0)
+    assert (m.hard - 7.0).abs() < 0.001 && (m.size - 5.2).abs() < 0.001 && (m.drain - 7.0).abs() < 0.001
+}
+
+const ROW: str = "100,100,2000,1,0\n200,100,2500,1,0\n300,100,3000,1,0\n400,100,3500,1,0\n100,200,4000,1,0\n200,200,4500,1,0\n300,200,5000,1,0\n400,200,5500,1,0\n100,300,6000,1,0\n200,300,6500,1,0\n300,300,7000,1,0\n400,300,7500,1,0"
+
+fn idle(mods: Mods) -> Game fails { BadMap } {
+    let g = Game.new(Beatmap.modded("$HEAD$ROW\n", mods)?)
+    g.run(9000.0)
+    g
+}
+
+test "doing nothing fails the map, unless no fail is on" {
+    assert idle(Mods {})?.health.failed
+    let g = idle(Mods {}.toggled(.NoFail))?
+    assert !g.health.failed && g.health.level < 0.1 && g.score.tally.miss == 12
+}
+
+test "easy gives two more lives" {
+    let g = idle(Mods {}.toggled(.Easy))?
+    assert g.health.lives < 2
+}
+
+test "sudden death ends at the first miss, perfect at the first 100" {
+    let g = Game.new(Beatmap.modded("$HEAD$ROW\n", Mods {}.toggled(.SuddenDeath))?)
+    g.tap(2060.0, at(100.0, 100.0))
+    assert g.fates[0].head is .Ok && !g.health.failed
+    g.run(2700.0)
+    assert g.health.failed
+    let p = Game.new(Beatmap.modded("$HEAD$ROW\n", Mods {}.toggled(.Perfect))?)
+    p.tap(2060.0, at(100.0, 100.0))
+    assert p.health.failed
+}
+
+test "autoplay plays circles, sliders and spinners perfectly" {
+    let m = Beatmap.modded("$HEAD$SLIDER\n300,300,4000,1,0\n256,192,5000,12,0,8000\n100,100,8300,5,0\n", Mods {}.toggled(.DoubleTime))?
+    let g = Game.new(move m)
+    let reel = g.map.perform()
+    g.follow(mut reel, std.f64.INFINITY)
+    assert g.finished() && g.score.accuracy() == 1.0 && g.score.best == g.full.best
+    assert !g.health.failed
+}
+
+test "a recorded play gives the same score when it is packed, unpacked and watched" {
+    let p = Play.new(parsed("$HEAD$SLIDER\n300,300,4000,1,0\n256,192,5000,12,0,8000\n")?)
+    let now: f64 = 0.37
+    let n: u64 = 0
+    while now < 8400.0 {
+        now += 3.71
+        n += 1
+        let angle = now / 97.3
+        p.aim(now, if now > 4500.0 { at(256.0 + (60.0 * angle.sin()).to_f32(), 192.0 + (60.0 * angle.cos()).to_f32()) } else if now > 3500.0 { at(301.7, 299.3) } else { at(100.0 + ((now - 1990.0) / 5.0).clamp(0.0, 200.0).to_f32(), 103.1) })
+        if n % 40 == 0 { p.press(now, 1, true) }
+        if n % 40 == 37 { p.press(now, 1, false) }
+        if n % 5 == 0 { p.reach(now + 1.9) }
+    }
+    let reel = Reel { frames: unpack_reel(pack_reel(p.tape))?, exact: true }
+    let g = Game.new(parsed("$HEAD$SLIDER\n300,300,4000,1,0\n256,192,5000,12,0,8000\n")?)
+    g.follow(mut reel, std.f64.INFINITY)
+    assert p.game.score.tally.great + p.game.score.tally.small > 0
+    assert g.score.tally == p.game.score.tally && g.total() == p.game.total() && g.health.level == p.game.health.level
+}
+
+test "a damaged recording is refused" {
+    assert (try unpack_reel([200u8, 200])) is .Err(_)
+}
+
+test "own scores are kept next to the old ones and osu! scores are left out" {
+    provide { std.sys.MemFs } {
+        let theirs = Past { chart: "abc", total: 5 }
+        let mine = Past { chart: "abc", total: 7, replay: "one", own: true }
+        keep_own("/me", [theirs.clone()], mine, [Frame { at: 1.0, spot: CENTRE, keys: 1 }])?
+        keep_own("/me", [theirs, mine], Past { chart: "abc", total: 9, replay: "two", own: true }, [])?
+        let back = read_own("/me")?
+        assert back.len() == 2 && back[0].total == 7 && back[1].total == 9
+        assert read_play("/me", "one")?.frames.len() == 1
+    }
+}
+
+test "search looks at titles, artists and difficulties, and understands stars" {
+    let s = Song { title: "Get Lucky", artist: "Daft Punk", mapper: "someone", preview: 0.0, audio: "", back: "", charts: [Chart { name: "Insane", stars: 4.6, length: 0.0, bpm: 0.0, hash: "", md5: "" }] }
+    assert s.suits(["daft", "ins"]) && s.suits(["stars>4"]) && s.suits([""])
+    assert !s.suits(["queen"]) && !s.suits(["stars>5"]) && s.suits(["stars<5"])
+}
+
+test "hit sounds take the bank of the note first, then of the timing point" {
+    let m = parsed("$HEAD\n100,100,2000,1,2,3:0:4:0:\n100,100,2600,1,2\n")?
+    let t = m.tone(0, m.objects[0].banks[0], 2000.0)
+    assert t.hit == 3 && t.more == 3 && t.custom == 4
+    let u = m.tone(1, m.objects[1].banks[0], 2600.0)
+    assert u.hit == 2 && u.custom == 0
+    let k = Kit {}
+    k.skin.insert("drum-hitwhistle", 20)
+    k.map.insert("drum-hitwhistle4", 21)
+    assert k.find(3, "hitwhistle", 4, 1) == 21 && k.find(3, "hitwhistle", 5, 1) == 20 && k.find(2, "hitwhistle", 4, 1) == 1
+}
+
+test "a skin's settings are read" {
+    let k = Look {}
+    let told = k.read("[General]\nCursorExpand: 0\n[Colours]\nCombo2: 1,2,3\nCombo1: 255,0,0\nSliderBorder: 9,9,9\n[Fonts]\nHitCirclePrefix: numbers\nHitCircleOverlap: 6\n")
+    assert told.0 == "numbers" && told.1 == "score" && !k.grows && k.digits_lap == 6.0
+    assert k.colours == [0xFFFF0000u32, 0xFF010203] && k.border == .Some(0xFF090909)
+}
+
+test "skin settings saved in an old encoding are still read" {
+    let bytes = std.bytes.of_str("[General]\nAuthor: ?\nCursorExpand: 0\n")
+    bytes[18] = 0xE9
+    assert (try bytes.to_str()) is .Err(_)
+    let k = Look {}
+    k.read(latin(bytes))
+    assert !k.grows
+}

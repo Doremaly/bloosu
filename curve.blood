@@ -1,0 +1,220 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub struct P { x: f32 = 0.0, y: f32 = 0.0 }
+
+pub fn P.plus(a: P, b: P) -> P { P { x: a.x + b.x, y: a.y + b.y } }
+
+pub fn P.minus(a: P, b: P) -> P { P { x: a.x - b.x, y: a.y - b.y } }
+
+pub fn P.times(a: P, k: f32) -> P { P { x: a.x * k, y: a.y * k } }
+
+pub fn P.square(a: P) -> f32 { a.x * a.x + a.y * a.y }
+
+pub fn P.length(a: P) -> f32 { a.square().to_f64().sqrt().to_f32() }
+
+pub fn P.far(a: P, b: P) -> f32 { a.minus(b).length() }
+
+@derive(Copy, Eq) pub enum Shape { Linear, Arc, Catmull, Bezier }
+
+@derive(Copy) pub struct Knot { at: P, shape: Option<Shape> = .None }
+
+pub struct Curve { points: Vec<P> = [], lengths: Vec<f64> = [] }
+
+const FLAT: f32 = 0.25
+const ARC_SLACK: f32 = 0.1
+const ARC_LIMIT: f64 = 1000.0
+const CATMULL_STEPS: u64 = 50
+const CATMULL_GAP: f32 = 6.0
+
+fn is_flat(c: Vec<P>) -> bool {
+    for i in 1..c.len() - 1 {
+        let bend = P { x: c[i - 1].x - 2.0 * c[i].x + c[i + 1].x, y: c[i - 1].y - 2.0 * c[i].y + c[i + 1].y }
+        if bend.square() > FLAT * FLAT * 4.0 { return false }
+    }
+    true
+}
+
+fn halve(c: Vec<P>) -> (Vec<P>, Vec<P>) {
+    let n = c.len()
+    let mid = c.clone()
+    let left: Vec<P> = Vec.with_capacity(n)
+    let right = c.clone()
+    for i in 0..n {
+        left.push(mid[0])
+        right[n - i - 1] = mid[n - i - 1]
+        for j in 0..n - i - 1 { mid[j] = P { x: (mid[j].x + mid[j + 1].x) / 2.0, y: (mid[j].y + mid[j + 1].y) / 2.0 } }
+    }
+    (left, right)
+}
+
+fn bezier(c: Vec<P>) -> Vec<P> {
+    let out: Vec<P> = []
+    let todo: Vec<Vec<P>> = [c.clone()]
+    while (try todo.pop()).ok() is .Some(part) {
+        let (left, right) = halve(part)
+        if !is_flat(part) {
+            todo.push(move right)
+            todo.push(move left)
+            continue
+        }
+        let n = part.len()
+        let all = left.clone()
+        for i in 1..n { all.push(right[i]) }
+        out.push(part[0])
+        for i in 1..n - 1 {
+            let k = 2 * i
+            out.push(P { x: 0.25 * (all[k - 1].x + 2.0 * all[k].x + all[k + 1].x), y: 0.25 * (all[k - 1].y + 2.0 * all[k].y + all[k + 1].y) })
+        }
+    }
+    out.push(c[c.len() - 1])
+    out
+}
+
+pub fn in_line(a: P, b: P, c: P) -> bool { ((b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y)).abs() <= 0.001 }
+
+fn arc(c: Vec<P>) -> Option<Vec<P>> {
+    if c.len() != 3 || in_line(c[0], c[1], c[2]) { return .None }
+    let (a, b, e) = (c[0], c[1], c[2])
+    let d = 2.0 * (a.x * (b.y - e.y) + b.x * (e.y - a.y) + e.x * (a.y - b.y))
+    let (aa, bb, ee) = (a.square(), b.square(), e.square())
+    let hub = P { x: (aa * (b.y - e.y) + bb * (e.y - a.y) + ee * (a.y - b.y)) / d, y: (aa * (e.x - b.x) + bb * (a.x - e.x) + ee * (b.x - a.x)) / d }
+    let from = a.minus(hub)
+    let to = e.minus(hub)
+    let radius = from.length()
+    let start = from.y.to_f64().atan2(from.x.to_f64())
+    let end = to.y.to_f64().atan2(to.x.to_f64())
+    while end < start { end += std.f64.TAU }
+    let sweep = end - start
+    let way: f64 = 1.0
+    let side = e.minus(a)
+    let hand = b.minus(a)
+    if side.y * hand.x - side.x * hand.y < 0.0 {
+        way = -1.0
+        sweep = std.f64.TAU - sweep
+    }
+    let slack: f32 = 1.0 - ARC_SLACK / radius
+    let count = if 2.0 * radius <= ARC_SLACK { 2.0 } else { (sweep / (2.0 * slack.to_f64().acos())).ceil().max(2.0) }
+    if !(count < ARC_LIMIT) { return .None }
+    let out: Vec<P> = []
+    for i in 0..count.to_u64() {
+        let turn = start + way * (i.to_f64() / (count - 1.0)) * sweep
+        out.push(hub.plus(P { x: turn.cos().to_f32() * radius, y: turn.sin().to_f32() * radius }))
+    }
+    .Some(out)
+}
+
+fn catmull_axis(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    let t2 = t * t
+    let t3 = t * t2
+    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (3.0 * b - a - 3.0 * c + d) * t3)
+}
+
+fn catmull(c: Vec<P>, mut spare: f64) -> Vec<P> {
+    let all: Vec<P> = []
+    for i in 0..c.len() - 1 {
+        let b = c[i]
+        let a = if i > 0 { c[i - 1] } else { b }
+        let e = c[i + 1]
+        let f = if i + 2 < c.len() { c[i + 2] } else { e.plus(e).minus(b) }
+        for s in 0..CATMULL_STEPS {
+            for k in 0..2u64 {
+                let t = (s + k).to_f32() / CATMULL_STEPS.to_f32()
+                all.push(P { x: catmull_axis(a.x, b.x, e.x, f.x, t), y: catmull_axis(a.y, b.y, e.y, f.y, t) })
+            }
+        }
+    }
+    let out: Vec<P> = []
+    let from: Option<P> = .None
+    let walked: f64 = 0.0
+    for i in 0..all.len() {
+        let .Some(base) = from else {
+            out.push(all[i])
+            from = .Some(all[i])
+            continue
+        }
+        let gap = base.far(all[i])
+        walked += all[i - 1].far(all[i]).to_f64()
+        if gap > CATMULL_GAP || (i + 1) % (CATMULL_STEPS * 2) == 0 || i == all.len() - 1 {
+            out.push(all[i])
+            spare += walked - gap.to_f64()
+            from = .None
+            walked = 0.0
+        }
+    }
+    out
+}
+
+pub fn Curve.build(knots: Vec<Knot>, wanted: Option<f64>) -> Curve {
+    let points: Vec<P> = []
+    let spare: f64 = 0.0
+    let start: u64 = 0
+    for i in 0..knots.len() {
+        if knots[i].shape is .None && i < knots.len() - 1 { continue }
+        let part: Vec<P> = []
+        for k in start..i + 1 { part.push(knots[k].at) }
+        let run = if part.len() == 1 { part.clone() } else {
+            match knots[start].shape ?? .Linear {
+                .Linear => part.clone(),
+                .Arc => arc(part) ?? bezier(part),
+                .Catmull => catmull(part, mut spare),
+                .Bezier => bezier(part),
+            }
+        }
+        for k in 0..run.len() {
+            if k == 0 && !points.is_empty() && points[points.len() - 1] == run[0] { continue }
+            points.push(run[k])
+        }
+        start = i
+    }
+    let lengths: Vec<f64> = [0.0]
+    let total = spare
+    for i in 1..points.len() {
+        total += points[i].far(points[i - 1]).to_f64()
+        lengths.push(total)
+    }
+    if wanted is .Some(goal) && goal != total { fit(mut points, mut lengths, total, goal) }
+    Curve { points, lengths }
+}
+
+fn fit(mut points: Vec<P>, mut lengths: Vec<f64>, total: f64, goal: f64) {
+    let n = points.len()
+    if n >= 2 && points[n - 1] == points[n - 2] && goal > total {
+        lengths.push(total)
+        return
+    }
+    lengths.truncate(lengths.len() - 1)
+    if total > goal {
+        while !lengths.is_empty() && lengths[lengths.len() - 1] >= goal {
+            lengths.truncate(lengths.len() - 1)
+            points.truncate(points.len() - 1)
+        }
+    }
+    if points.len() <= 1 {
+        lengths.push(0.0)
+        return
+    }
+    let last = points.len() - 1
+    let step = points[last].minus(points[last - 1])
+    let unit = step.times(1.0 / step.length())
+    points[last] = points[last - 1].plus(unit.times((goal - lengths[lengths.len() - 1]).to_f32()))
+    lengths.push(goal)
+}
+
+pub fn Curve.distance(c: Curve) -> f64 { if c.lengths.is_empty() { 0.0 } else { c.lengths[c.lengths.len() - 1] } }
+
+pub fn Curve.at(c: Curve, progress: f64) -> P {
+    if c.points.is_empty() { return P {} }
+    let d = progress.clamp(0.0, 1.0) * c.distance()
+    let lo: u64 = 0
+    let hi = c.lengths.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if c.lengths[mid] < d { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == 0 { return c.points[0] }
+    if lo >= c.points.len() { return c.points[c.points.len() - 1] }
+    let (d0, d1) = (c.lengths[lo - 1], c.lengths[lo])
+    if (d1 - d0).abs() <= 0.0000001 { return c.points[lo - 1] }
+    let w = ((d - d0) / (d1 - d0)).to_f32()
+    c.points[lo - 1].plus(c.points[lo].minus(c.points[lo - 1]).times(w))
+}

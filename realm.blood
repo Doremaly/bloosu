@@ -1,0 +1,196 @@
+namespace bloosu.realm
+
+@derive(Eq, Show, Copy) pub enum Error { NotRealm, Damaged { at: u64 }, NoTable, NoColumn }
+
+pub struct Db { bytes: Vec<u8>, tables: Map<str, u64> }
+
+@derive(Copy) struct Node { at: u64, count: u64, width: u64, bytes_wide: bool, inner: bool, refs: bool, context: bool }
+
+struct Leaf { keys: Vec<u64>, slot: u64 }
+
+fn node(b: [u8], at: u64) -> Node fails { Error } {
+    if at % 8 != 0 || at + 8 > b.len() || b.load_u32_le(at) != 0x4141_4141 { fail .Damaged { at } }
+    let flags = b[at + 4].to_u64()
+    let count = (b[at + 5].to_u64() << 16) | (b[at + 6].to_u64() << 8) | b[at + 7].to_u64()
+    let width = (1u64 << (flags & 7)) >> 1
+    let bytes_wide = (flags >> 3) & 3 == 1
+    let size = if (flags >> 3) & 3 == 2 { count } else if bytes_wide { count * width } else { (count * width + 7) / 8 }
+    if at + 8 + size > b.len() { fail .Damaged { at } }
+    Node { at: at + 8, count, width, bytes_wide, inner: flags & 128 != 0, refs: flags & 64 != 0, context: flags & 32 != 0 }
+}
+
+fn Node.get(n: Node, b: [u8], i: u64) -> i64 fails { Error } {
+    if i >= n.count { fail .Damaged { at: n.at } }
+    match n.width {
+        0 => 0,
+        1 | 2 | 4 => (b[n.at + i * n.width / 8].to_i64() >> (i * n.width % 8).to_i64()) & ((1i64 << n.width.to_i64()) - 1),
+        8 => b[n.at + i].to_i8().to_i64(),
+        16 => (b[n.at + i * 2].to_u16() | (b[n.at + i * 2 + 1].to_u16() << 8)).to_i16().to_i64(),
+        32 => b.load_u32_le(n.at + i * 4).to_i32().to_i64(),
+        _ => b.load_u64_le(n.at + i * 8).to_i64(),
+    }
+}
+
+fn ints(b: [u8], at: u64) -> Vec<i64> fails { Error } {
+    let n = node(b, at)?
+    let out: Vec<i64> = Vec.with_capacity(n.count)
+    for i in 0..n.count { out.push(n.get(b, i)?) }
+    out
+}
+
+fn keys_at(b: [u8], at: u64) -> Vec<u64> fails { Error } {
+    let n = node(b, at)?
+    let mask = if n.width >= 64 { std.u64.MAX } else { (1u64 << n.width) - 1 }
+    let out: Vec<u64> = Vec.with_capacity(n.count)
+    for i in 0..n.count { out.push(n.get(b, i)?.to_u64() & mask) }
+    out
+}
+
+fn text(b: [u8], from: u64, to: u64) -> str fails { Error } {
+    if from > to || to > b.len() { fail .Damaged { at: from } }
+    std.text.from_utf8_slice(b[from..to]) catch { _ => fail .Damaged { at: from } }
+}
+
+fn texts(b: [u8], at: u64) -> Vec<str> fails { Error } {
+    let n = node(b, at)?
+    let out: Vec<str> = Vec.with_capacity(n.count)
+    if !n.refs {
+        for i in 0..n.count {
+            if n.width == 0 {
+                out.push("")
+                continue
+            }
+            let from = n.at + i * n.width
+            let spare = b[from + n.width - 1].to_u64()
+            out.push(if spare >= n.width { "" } else { text(b, from, from + n.width - 1 - spare)? })
+        }
+        return out
+    }
+    let parts = ints(b, at)?
+    if n.context {
+        for r in parts {
+            if r == 0 { out.push("") } else {
+                let blob = node(b, r.to_u64())?
+                out.push(if blob.count == 0 { "" } else { text(b, blob.at, blob.at + blob.count - 1)? })
+            }
+        }
+        return out
+    }
+    if parts.len() < 2 { fail .Damaged { at } }
+    let blob = node(b, parts[1].to_u64())?
+    let from: u64 = 0
+    for end in ints(b, parts[0].to_u64())? {
+        let to = end.to_u64()
+        out.push(if to <= from { "" } else { text(b, blob.at + from, blob.at + to - 1)? })
+        from = to
+    }
+    out
+}
+
+pub fn open(move bytes: Vec<u8>) -> Db fails { Error } {
+    let tables: Map<str, u64> = Map.new()
+    if bytes.len() < 24 || std.bytes.load_u32_le(bytes, 16) != 0x4244_2d54 { fail .NotRealm }
+    let top = ints(bytes, std.bytes.load_u64_le(bytes, if bytes[23] & 1 == 0 { 0 } else { 8 }))?
+    if top.len() < 2 { fail .NotRealm }
+    let names = texts(bytes, top[0].to_u64())?
+    let refs = ints(bytes, top[1].to_u64())?
+    for i in 0..std.num.min(names.len(), refs.len()) { tables.insert(names[i].clone(), refs[i].to_u64()) }
+    Db { bytes: move bytes, tables }
+}
+
+fn gather(b: [u8], at: u64, base: u64, slot: u64, mut out: Vec<Leaf>) fails { Error } {
+    let n = node(b, at)?
+    let v = ints(b, at)?
+    if v.is_empty() { return }
+    let packed = v[0] & 1 == 1
+    if n.inner {
+        let offsets: Vec<u64> = if packed { [] } else { keys_at(b, v[0].to_u64())? }
+        for i in 3..v.len() {
+            let k = i - 3
+            gather(b, v[i].to_u64(), base + (if packed { k * (v[0] >> 1).to_u64() } else { offsets[k] }), slot, mut out)?
+        }
+        return
+    }
+    if slot + 1 >= v.len() { fail .Damaged { at } }
+    let keys: Vec<u64> = []
+    if packed { for k in 0..(v[0] >> 1).to_u64() { keys.push(base + k) } } else {
+        for k in keys_at(b, v[0].to_u64())? { keys.push(base + k) }
+    }
+    out.push(Leaf { keys, slot: v[slot + 1].to_u64() })
+}
+
+fn Db.leaves(d: Db, table: str, column: str) -> Vec<Leaf> fails { Error } {
+    let at = d.tables.get(table) catch { NotFound => fail .NoTable }
+    let top = ints(d.bytes, at)?
+    let spec = ints(d.bytes, top[0].to_u64())?
+    let names = texts(d.bytes, spec[1].to_u64())?
+    let keys = ints(d.bytes, spec[5].to_u64())?
+    for i in 0..names.len() {
+        if names[i] != column { continue }
+        let out: Vec<Leaf> = []
+        gather(d.bytes, top[2].to_u64(), 0, keys[i].to_u64() & 0xffff, mut out)?
+        return out
+    }
+    fail .NoColumn
+}
+
+pub fn Db.texts(d: Db, table: str, column: str) -> Map<u64, str> fails { Error } {
+    let out: Map<u64, str> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let v = texts(d.bytes, leaf.slot)?
+        for i in 0..std.num.min(v.len(), leaf.keys.len()) { out.insert(leaf.keys[i], v[i].clone()) }
+    }
+    out
+}
+
+pub fn Db.ints(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } {
+    let out: Map<u64, i64> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let v = ints(d.bytes, leaf.slot)?
+        for i in 0..std.num.min(v.len(), leaf.keys.len()) { out.insert(leaf.keys[i], v[i]) }
+    }
+    out
+}
+
+pub fn Db.times(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } {
+    let out: Map<u64, i64> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let parts = ints(d.bytes, leaf.slot)?
+        if parts.len() < 2 { fail .Damaged { at: leaf.slot } }
+        let v = ints(d.bytes, parts[0].to_u64())?
+        for i in 1..std.num.min(v.len(), leaf.keys.len() + 1) { if v[i] != v[0] { out.insert(leaf.keys[i - 1], v[i]) } }
+    }
+    out
+}
+
+pub fn Db.reals(d: Db, table: str, column: str) -> Map<u64, f64> fails { Error } {
+    let out: Map<u64, f64> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let n = node(d.bytes, leaf.slot)?
+        for i in 0..std.num.min(n.count, leaf.keys.len()) { out.insert(leaf.keys[i], std.f64.from_bits(std.bytes.load_u64_le(d.bytes, n.at + i * 8))) }
+    }
+    out
+}
+
+fn spread(b: [u8], at: u64, mut out: Vec<u64>) fails { Error } {
+    let n = node(b, at)?
+    let v = ints(b, at)?
+    if !n.inner {
+        for x in v { out.push(x.to_u64()) }
+        return
+    }
+    for i in 1..v.len() - 1 { spread(b, v[i].to_u64(), mut out)? }
+}
+
+pub fn Db.lists(d: Db, table: str, column: str) -> Map<u64, Vec<u64>> fails { Error } {
+    let out: Map<u64, Vec<u64>> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let v = ints(d.bytes, leaf.slot)?
+        for i in 0..std.num.min(v.len(), leaf.keys.len()) {
+            let row: Vec<u64> = []
+            if v[i] != 0 { spread(d.bytes, v[i].to_u64(), mut row)? }
+            out.insert(leaf.keys[i], move row)
+        }
+    }
+    out
+}

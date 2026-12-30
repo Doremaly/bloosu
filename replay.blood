@@ -1,0 +1,194 @@
+namespace bloosu
+
+@derive(Eq, Show, Copy) pub enum BadReplay { Truncated, Malformed }
+
+@derive(Copy) pub struct Frame { at: f64, spot: P, keys: u8 }
+
+pub struct Replay {
+    mode: u8
+    version: u32
+    map: str
+    legacy: Tally
+    total: u64
+    best: u64
+    mods: Vec<str> = []
+    tally: Tally = Tally {}
+    detailed: bool = false
+    pauses: Vec<f64> = []
+    frames: Vec<Frame> = []
+}
+
+const LAZER_REPLAY: u32 = 30_000_001
+const IDLE: P = P { x: 256.0, y: -500.0 }
+
+@derive(Copy) struct Tape { bytes: [u8], at: u64 = 0 }
+
+fn Tape.take(mut t: Tape, n: u64) -> [u8] fails { BadReplay } {
+    if n > t.bytes.len() - t.at { fail .Truncated }
+    let from = t.at
+    t.at += n
+    t.bytes[from..from + n]
+}
+
+fn Tape.text(mut t: Tape) -> str fails { BadReplay } {
+    if t.take(1)?[0] == 0 { return "" }
+    let n: u64 = 0
+    let shift: u64 = 0
+    while shift < 35 {
+        let b = t.take(1)?[0].to_u64()
+        n |= (b & 127) << shift
+        shift += 7
+        if b < 128 { return std.text.from_utf8_slice(t.take(n)?) catch { _ => fail .Malformed } }
+    }
+    fail .Malformed
+}
+
+fn Tape.short(mut t: Tape) -> u64 fails { BadReplay } {
+    let b = t.take(2)?
+    b[0].to_u64() | (b[1].to_u64() << 8)
+}
+
+fn Tape.int(mut t: Tape) -> u32 fails { BadReplay } { t.take(4)?.load_u32_le(0) }
+
+fn Tape.blob(mut t: Tape) -> [u8] fails { BadReplay } {
+    let n = t.int()?.to_i32()
+    if n <= 0 { return t.take(0)? }
+    t.take(n.to_u64())?
+}
+
+pub fn is_replay(bytes: [u8]) -> bool { bytes.len() > 40 && bytes[0] < 4 && bytes[5] == 11 && bytes[6] == 32 }
+
+pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
+    let t = Tape { bytes }
+    let mode = t.take(1)?[0]
+    let version = t.int()?
+    let map = t.text()?
+    let _ = t.text()?
+    let _ = t.text()?
+    let great = t.short()?
+    let ok = t.short()?
+    let meh = t.short()?
+    let _ = t.take(4)?
+    let miss = t.short()?
+    let total = t.int()?.to_u64()
+    let best = t.short()?
+    let _ = t.take(5)?
+    let _ = t.text()?
+    let _ = t.take(8)?
+    let packed = t.blob()?
+    let _ = t.take(8)?
+    let r = Replay { mode, version, map, legacy: Tally { great, ok, meh, miss }, total, best }
+    if version >= LAZER_REPLAY {
+        let info = lzma.unpack(t.blob()?) catch { _ => fail .Malformed }
+        r.read_info(info) catch { _ => fail .Malformed }
+    }
+    let text = lzma.unpack(packed) catch { _ => fail .Malformed }
+    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed })?
+    r
+}
+
+fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
+    let info = std.json.Cursor.new(json)
+    let mods = info.field("mods")?
+    while mods.next_elem()? is .Some(m) { r.mods.push(m.field("acronym")?.as_str()?) }
+    if info.get_field("pauses")? is .Some(list) {
+        let pauses = list
+        while pauses.next_elem()? is .Some(p) { r.pauses.push(p.as_f64()?) }
+    }
+    let s = info.field("statistics")?
+    r.tally = Tally {
+        great: s.u64_or("great", 0)?,
+        ok: s.u64_or("ok", 0)?,
+        meh: s.u64_or("meh", 0)?,
+        miss: s.u64_or("miss", 0)?,
+        ticks: s.u64_or("large_tick_hit", 0)?,
+        ticks_lost: s.u64_or("large_tick_miss", 0)?,
+        tails: s.u64_or("slider_tail_hit", 0)?,
+        small: s.u64_or("small_bonus", 0)?,
+        large: s.u64_or("large_bonus", 0)?,
+    }
+    r.detailed = true
+}
+
+fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
+    let all: Vec<Frame> = []
+    let at: f64 = 0.0
+    for cell in text.split(",") {
+        let part = cell.split("|")
+        if part.len() < 4 || part[0] == "-12345" { continue }
+        let numbers: Vec<f64> = []
+        for p in part { numbers.push(std.num.parse_f64(p) catch { _ => fail .Malformed }) }
+        at += numbers[0].round_ties_even()
+        let bits = numbers[3].to_u64()
+        let left: u8 = if bits & 5 != 0 { LEFT } else { 0 }
+        let right: u8 = if bits & 10 != 0 { RIGHT } else { 0 }
+        all.push(Frame { at, spot: P { x: numbers[1].to_f32(), y: numbers[2].to_f32() }, keys: left | right })
+    }
+    if all.len() >= 2 && all[1].at < all[0].at {
+        all[1].at = all[0].at
+        all[0].at = 0.0
+    }
+    if all.len() >= 3 && all[0].at > all[2].at {
+        all[0].at = all[2].at
+        all[1].at = all[2].at
+    }
+    let out: Vec<Frame> = []
+    for i in 0..all.len() {
+        if i < 2 && all[i].spot == IDLE { continue }
+        if !out.is_empty() && all[i].at < out[out.len() - 1].at { continue }
+        out.push(all[i])
+    }
+    out
+}
+
+const STEP: f64 = 2.0
+const LATEST: f64 = 5000.0
+
+pub fn Game.wait(mut g: Game, at: f64) {
+    let (cursor, keys) = (g.cursor, g.keys)
+    g.step(at, cursor, keys)
+}
+
+pub fn Game.reach(mut g: Game, to: f64) {
+    if g.now < to - LATEST { g.wait(to - LATEST) }
+    while g.now + STEP < to { g.wait(g.now + STEP) }
+    if g.now < to { g.wait(to) }
+}
+
+pub struct Reel { frames: Vec<Frame>, pauses: Vec<f64> = [], next: u64 = 0, exact: bool = false }
+
+fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
+    while r.next < r.frames.len() && r.frames[r.next].at <= to {
+        let f = r.frames[r.next]
+        r.next += 1
+        g.reach(f.at)
+        if f.keys & HELD != 0 { g.hold(f.keys & 3) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys) }
+    }
+}
+
+pub fn Game.follow(mut g: Game, mut r: Reel, to: f64) {
+    if r.exact {
+        g.repeat(mut r, to)
+        return
+    }
+    while !g.finished() {
+        let at = g.now + STEP
+        if r.next == r.frames.len() {
+            if at > to { return }
+            g.wait(at)
+            continue
+        }
+        let f = r.frames[r.next]
+        if r.next == 0 || at >= f.at {
+            if f.at > to { return }
+            if r.pauses.contains(f.at) { g.hold(f.keys) }
+            g.step(f.at, f.spot, f.keys)
+            r.next += 1
+            continue
+        }
+        if at > to { return }
+        let from = r.frames[r.next - 1]
+        let k = ((at - from.at) / (f.at - from.at)).to_f32()
+        g.step(at, from.spot.plus(f.spot.minus(from.spot).times(k)), from.keys)
+    }
+}

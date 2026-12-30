@@ -1,0 +1,457 @@
+namespace bloosu
+
+const SONG: f32 = 60.0
+const CHART: f32 = 40.0
+const GAP: f32 = 10.0
+const TOP: f32 = 96.0
+const FOOT: f32 = 92.0
+const LINE: f32 = 32.0
+const SORTS: [str; 6] = ["title", "artist", "stars", "length", "bpm", "newest"]
+
+fn list_width(r: Room) -> f32 { (r.w * 0.42).clamp(380.0, 620.0) }
+
+fn App.row_of(a: App) -> u64 {
+    for i in 0..a.rows.len() { if a.rows[i] == a.song { return i } }
+    0
+}
+
+fn App.unfolded(a: App) -> bool { !a.rows.is_empty() && a.rows[a.row_of()] == a.song }
+
+fn App.open_height(a: App) -> f32 { a.library.songs[a.song].charts.len().to_f32() * CHART + GAP }
+
+fn App.song_y(a: App, i: u64) -> f32 { i.to_f32() * SONG + (if a.unfolded() && i > a.row_of() { a.open_height() } else { 0.0 }) }
+
+fn App.chart_y(a: App, k: u64) -> f32 { a.song_y(a.row_of()) + SONG + k.to_f32() * CHART }
+
+fn App.centred(a: App) -> f32 { a.chart_y(a.chart) + CHART / 2.0 - (a.height - TOP) / 2.0 }
+
+pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
+    let before = a.song_y(a.place_of(song))
+    let moved = song != a.song
+    a.song = song
+    a.chart = std.num.min(chart, a.library.songs[song].charts.len() - 1)
+    a.scroll += a.song_y(a.row_of()) - before
+    a.goal = a.centred()
+    a.awake = a.awake.max(Mac.now() + 0.7)
+    a.peek()
+    if !moved && a.heard is .Some(_) { return }
+    a.chosen = Mac.now()
+    let back = a.library.songs[song].back
+    if !back.is_empty() { Mac.cover(a.library.path(back)) }
+}
+
+fn App.place_of(a: App, song: u64) -> u64 {
+    for i in 0..a.rows.len() { if a.rows[i] == song { return i } }
+    0
+}
+
+fn App.peek(mut a: App) needs { std.sys.Fs } {
+    a.map = (try a.read_map(a.mods)).ok()
+    let hash = a.library.songs[a.song].charts[a.chart].hash
+    let found: Vec<(u64, u64)> = []
+    for i in 0..a.library.pasts.len() { if a.library.pasts[i].chart == hash { found.push((a.library.pasts[i].total, i)) } }
+    found.sort_by { x, y => y.0.cmp(x.0) }
+    a.board = [f.1 for f in found]
+}
+
+pub fn App.rank(mut a: App) needs { std.sys.Fs } {
+    a.tops = Map.new()
+    for i in 0..a.library.pasts.len() {
+        let hash = a.library.pasts[i].chart.clone()
+        let better = if a.tops.lookup(hash) is .Some(k) { a.library.pasts[k].total < a.library.pasts[i].total } else { true }
+        if better { a.tops.insert(hash, i) }
+    }
+    a.peek()
+}
+
+fn Song.suits(s: Song, words: Vec<str>) -> bool {
+    let all = std.text.ascii_lower_str("${s.title} ${s.artist} ${s.mapper}")
+    for w in words {
+        if w.is_empty() { continue }
+        let more = w.starts_with("stars>")
+        if more || w.starts_with("stars<") {
+            let level = std.num.parse_f64(w[6..]) catch { std.Malformed { .. } => continue }
+            let found = false
+            for c in s.charts { if (more && c.stars >= level) || (!more && c.stars <= level) { found = true } }
+            if !found { return false }
+            continue
+        }
+        let named = false
+        for c in s.charts { if std.text.ascii_lower_str(c.name).contains(w) { named = true } }
+        if !named && !all.contains(w) { return false }
+    }
+    true
+}
+
+fn Song.weight(s: Song, sort: u64) -> f64 {
+    let last = s.charts[s.charts.len() - 1]
+    match sort {
+        2 => last.stars,
+        3 => last.length,
+        4 => last.bpm,
+        _ => -s.added.to_f64(),
+    }
+}
+
+pub fn App.sift(mut a: App) {
+    let words = std.text.ascii_lower_str(a.query).split(" ")
+    let rows = [i for i in 0..a.library.songs.len() if a.library.songs[i].suits(words)]
+    let sort = a.settings.sort
+    if sort == 1 { rows.sort_by { x, y => std.text.ascii_lower_str(a.library.songs[x].artist).cmp(std.text.ascii_lower_str(a.library.songs[y].artist)) } }
+    if sort > 1 { rows.sort_by { x, y => order(a.library.songs[x].weight(sort), a.library.songs[y].weight(sort)) } }
+    a.rows = move rows
+}
+
+fn App.resift(mut a: App) needs { Mac, std.sys.Fs } {
+    a.sift()
+    a.awake = Mac.now() + 0.7
+    if a.rows.is_empty() { return }
+    if a.unfolded() { a.goal = a.centred() } else {
+        let first = a.rows[0]
+        a.choose(first, 0)
+    }
+    a.scroll = a.goal
+}
+
+fn App.beside(a: App, down: bool) -> u64 {
+    let n = a.rows.len()
+    a.rows[(a.row_of() + (if down { 1 } else { n - 1 })) % n]
+}
+
+fn App.move_song(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    if a.rows.is_empty() { return }
+    let to = a.beside(down)
+    a.choose(to, 0)
+}
+
+fn App.move_chart(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    if a.rows.is_empty() { return }
+    let to = a.beside(down)
+    let (song, chart) = (a.song, a.chart)
+    if down {
+        if chart + 1 < a.library.songs[song].charts.len() { a.choose(song, chart + 1) } else { a.choose(to, 0) }
+    } else if chart > 0 { a.choose(song, chart - 1) } else {
+        let last = a.library.songs[to].charts.len() - 1
+        a.choose(to, last)
+    }
+}
+
+fn App.draw_lot(mut a: App) -> u64 {
+    a.seed = a.seed ^ (a.seed << 13)
+    a.seed = a.seed ^ (a.seed >> 7)
+    a.seed = a.seed ^ (a.seed << 17)
+    a.seed >> 11
+}
+
+fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.rows.is_empty() { return }
+    let song = a.rows[a.draw_lot() % a.rows.len()]
+    let chart = a.draw_lot() % a.library.songs[song].charts.len()
+    a.choose(song, chart)
+}
+
+fn App.turn_sort(mut a: App) needs { Mac, std.sys.Fs } {
+    a.settings.sort = (a.settings.sort + 1) % 6
+    a.keep()
+    a.resift()
+}
+
+fn play_button(r: Room) -> Area { Area { x: r.w - 40.0 - 150.0, y: r.h - 40.0 - 52.0, w: 150.0, h: 52.0 } }
+
+fn tool(r: Room, i: u64) -> Area {
+    let x = list_width(r) + 40.0
+    let w = ((r.w - x - 40.0 - 150.0 - 40.0) / 3.0).min(112.0)
+    Area { x: x + i.to_f32() * (w + 10.0), y: r.h - 40.0 - 48.0, w, h: 44.0 }
+}
+
+fn search_box(r: Room) -> Area { Area { x: 14.0, y: 38.0, w: list_width(r) - 28.0 - 118.0, h: 38.0 } }
+
+fn sort_box(r: Room) -> Area { Area { x: list_width(r) - 14.0 - 110.0, y: 38.0, w: 110.0, h: 38.0 } }
+
+fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
+    a.panel = if a.panel == panel { .None } else { panel }
+    a.row = 0
+    a.waiting = 0
+    a.awake = Mac.now() + 0.7
+}
+
+fn App.cover_height(r: Room, wide: f32) -> f32 { (wide * 0.42).min(r.h * 0.32) }
+
+fn App.board_top(a: App, r: Room) -> f32 {
+    let wide = r.w - list_width(r) - 80.0
+    52.0 + App.cover_height(r, wide) + (if wide < 560.0 { 186.0 } else { 142.0 })
+}
+
+fn App.board_row(a: App, r: Room, i: u64) -> Area {
+    let x = list_width(r) + 40.0
+    Area { x: x - 10.0, y: a.board_top(r) + i.to_f32() * LINE, w: r.w - x - 40.0 + 20.0, h: LINE - 2.0 }
+}
+
+fn App.board_room(a: App, r: Room) -> u64 { std.num.min(((r.h - FOOT - 24.0 - a.board_top(r)) / LINE).max(0.0).to_u64(), a.board.len()) }
+
+fn App.click(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    let at = a.pointer
+    if play_button(r).holds(at) {
+        a.start()
+        return
+    }
+    if tool(r, 0).holds(at) {
+        a.toggle_panel(.Mods)
+        return
+    }
+    if tool(r, 1).holds(at) {
+        a.surprise()
+        return
+    }
+    if tool(r, 2).holds(at) {
+        a.toggle_panel(.Options)
+        return
+    }
+    if at.x > list_width(r) {
+        if a.panel is .Mods { a.click_mods(r) }
+        if a.panel is .Options { a.click_options(r) }
+        if !(a.panel is .None) { return }
+        for i in 0..a.board_room(r) {
+            if !a.board_row(r, i).holds(at) { continue }
+            let past = a.board[i]
+            let _ = a.open_past(past)
+            return
+        }
+        return
+    }
+    if sort_box(r).holds(at) {
+        a.turn_sort()
+        return
+    }
+    if at.y < TOP - 10.0 { return }
+    let y = at.y - TOP + a.scroll
+    if a.unfolded() {
+        for k in 0..a.library.songs[a.song].charts.len() {
+            if y < a.chart_y(k) || y >= a.chart_y(k) + CHART { continue }
+            let song = a.song
+            if k == a.chart { a.start() } else { a.choose(song, k) }
+            return
+        }
+    }
+    for i in 0..a.rows.len() {
+        if y >= a.song_y(i) && y < a.song_y(i) + SONG && a.rows[i] != a.song {
+            let song = a.rows[i]
+            a.choose(song, 0)
+            return
+        }
+    }
+}
+
+fn App.type_in(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
+    if code == 32 && a.query.is_empty() { return }
+    std.text.push_scalar(mut a.query, code)
+    a.resift()
+}
+
+fn App.erase(mut a: App) needs { Mac, std.sys.Fs } {
+    let end: u64 = 0
+    for (at, _) in a.query.char_indices() { end = at }
+    a.query = a.query[..end].clone()
+    a.resift()
+}
+
+fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == SCROLLED && a.pointer.x < list_width(r) {
+        let most = a.song_y(a.rows.len()) - (r.h - TOP) / 2.0
+        a.goal = (a.goal - t.y).clamp(-(r.h - TOP) / 2.0, most.max(0.0))
+        a.scroll = a.goal
+    }
+    if !(a.panel is .None) && a.touch_panel(t, r) { return }
+    if t.kind == TYPED { a.type_in(t.code) }
+    if t.kind != PRESSED { return }
+    match t.code {
+        ENTER | KEYPAD_ENTER => a.start(),
+        SPACE => { if a.query.is_empty() { a.start() } }
+        UP => a.move_chart(false),
+        DOWN => a.move_chart(true),
+        LEFT_ARROW => a.move_song(false),
+        RIGHT_ARROW => a.move_song(true),
+        BACKSPACE => a.erase(),
+        ESCAPE => {
+            a.query = ""
+            a.resift()
+        }
+        TAB | F1 => a.toggle_panel(.Mods),
+        F2 => a.surprise(),
+        F3 => a.turn_sort(),
+        F4 => a.toggle_panel(.Options),
+        MOUSE => a.click(r),
+        _ => {}
+    }
+}
+
+fn heat(stars: f64) -> u32 {
+    let steps = [0xFF6FC3FFu32, 0xFF7BE3B0, 0xFFF6E27A, 0xFFFF9F5A, 0xFFFF5F6D, 0xFFC77DFF, 0xFFB9A8FF]
+    let k = (stars - 1.0).clamp(0.0, 5.999)
+    let i = k.to_u64()
+    mixed(steps[i], steps[i + 1], (k - k.floor()).to_f32())
+}
+
+fn medal(grade: str) -> u32 {
+    match grade {
+        "SS" | "S" => 0xFFFFD35A,
+        "A" => 0xFF7BE3B0,
+        "B" => 0xFF6FC3FF,
+        "C" => 0xFFC77DFF,
+        _ => 0xFFFF5F6D,
+    }
+}
+
+pub fn clock(ms: f64) -> str {
+    let s = (ms.max(0.0) / 1000.0).round().to_u64()
+    "${s / 60}:${if s % 60 < 10 { "0" } else { "" }}${s % 60}"
+}
+
+fn edge(y: f32) -> f32 { ((y - TOP + 26.0) / 26.0).clamp(0.0, 1.0) }
+
+fn App.draw_list(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let wide = list_width(r)
+    let room = wide - 64.0
+    c.plate(Area { x: 0.0, y: 0.0, w: wide, h: r.h }, 0.0, 0x70000000)
+    if a.unfolded() {
+        let y = a.song_y(a.row_of()) - a.scroll + TOP
+        let (from, to) = ((y + 2.0).max(TOP - 12.0), y + SONG + a.open_height() - 4.0)
+        if to > from + 20.0 { c.plate(Area { x: 12.0, y: from, w: wide - 24.0, h: to - from }, 14.0, 0x1CFFFFFF) }
+    }
+    for i in 0..a.rows.len() {
+        let song = a.library.songs[a.rows[i]]
+        let y = a.song_y(i) - a.scroll + TOP
+        if y < TOP - 26.0 || y > r.h { continue }
+        let on = a.rows[i] == a.song
+        let over = !on && a.pointer.x < wide && a.pointer.y >= y.max(TOP - 10.0) && a.pointer.y < y + SONG
+        if over { c.plate(Area { x: 12.0, y: y + 2.0, w: wide - 24.0, h: SONG - 4.0 }, 12.0, 0x10FFFFFF) }
+        c.write(fitted(song.title, 15.0, .Bold, room), P { x: 32.0, y: y + 22.0 }, 15.0, .Bold, faded(WHITE, (if on || over { 1.0 } else { 0.82 }) * edge(y)), 0.0)
+        c.write(fitted(song.artist, 12.5, .Plain, room), P { x: 32.0, y: y + 41.0 }, 12.5, .Plain, faded(WHITE, 0.52 * edge(y)), 0.0)
+    }
+    let song = a.library.songs[a.song]
+    if a.unfolded() {
+        for k in 0..song.charts.len() {
+            let chart = song.charts[k]
+            let y = a.chart_y(k) - a.scroll + TOP
+            if y < TOP - 16.0 || y > r.h { continue }
+            let on = k == a.chart
+            let area = Area { x: 20.0, y: y + 2.0, w: wide - 40.0, h: CHART - 4.0 }
+            if on { c.plate(area, 9.0, WHITE) } else if area.holds(a.pointer) { c.plate(area, 9.0, 0x18FFFFFF) }
+            let tone = heat(chart.stars)
+            c.disc(P { x: 38.0, y: y + CHART / 2.0 }, 5.0, tone)
+            c.write(fixed(chart.stars, 2), P { x: 52.0, y: y + CHART / 2.0 }, 13.0, .Bold, if on { INK } else { tone }, 0.0)
+            c.write(fitted(chart.name, 13.5, .Bold, room - 112.0), P { x: 92.0, y: y + CHART / 2.0 }, 13.5, .Bold, if on { INK } else { faded(WHITE, 0.85) }, 0.0)
+            if a.tops.lookup(chart.hash) is .Some(i) {
+                let grade = a.library.pasts[i].grade
+                c.write(grade, P { x: wide - 34.0, y: y + CHART / 2.0 }, 15.0, .Round, if on { mixed(medal(grade), INK, 0.45) } else { medal(grade) }, 1.0)
+            }
+        }
+    }
+    let box = search_box(r)
+    c.plate(box, 11.0, 0x1EFFFFFF)
+    if a.query.is_empty() { c.write("type to search", P { x: box.x + 16.0, y: box.y + 19.0 }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else {
+        c.write(fitted(a.query, 14.0, .Bold, box.w - 80.0), P { x: box.x + 16.0, y: box.y + 19.0 }, 14.0, .Bold, WHITE, 0.0)
+        c.write("${a.rows.len()}", P { x: box.x + box.w - 14.0, y: box.y + 19.0 }, 13.0, .Plain, faded(WHITE, 0.5), 1.0)
+    }
+    let by = sort_box(r)
+    c.plate(by, 11.0, if by.holds(a.pointer) { 0x30FFFFFF } else { 0x1EFFFFFF })
+    c.write("by ${SORTS[a.settings.sort % 6]}", P { x: by.x + by.w / 2.0, y: by.y + 19.0 }, 13.0, .Bold, faded(WHITE, 0.85), 0.5)
+    if a.rows.is_empty() { c.write("nothing found", P { x: wide / 2.0, y: TOP + 60.0 }, 15.0, .Bold, faded(WHITE, 0.6), 0.5) }
+}
+
+fn quick_level(m: Beatmap) -> (f64, f64) {
+    let rate = m.mods.rate()
+    let wait = m.preempt / rate
+    let great = (80.0 - 6.0 * m.hard.to_f64()) / rate
+    (if wait > 1200.0 { (1800.0 - wait) / 120.0 } else { 5.0 + (1200.0 - wait) / 150.0 }, (80.0 - great) / 6.0)
+}
+
+fn App.draw_facts(a: App, mut c: Paint, x: f32, y: f32, wide: f32) needs { Mac } {
+    let chart = a.library.songs[a.song].charts[a.chart]
+    let rate = a.mods.rate()
+    let changed = rate != 1.0 || a.mods.has(.HardRock) || a.mods.has(.Easy)
+    let facts: Vec<(str, str)> = [(if changed { "stars, no mods" } else { "stars" }, fixed(chart.stars, 2)), ("length", clock(chart.length / rate)), ("bpm", fixed(chart.bpm * rate, 0))]
+    if a.map is .Some(m) {
+        let (approach, hard) = quick_level(m)
+        facts.push(("circle size", fixed(m.size.to_f64(), 1)))
+        facts.push(("approach", fixed(approach, 1)))
+        facts.push(("accuracy", fixed(hard, 1)))
+        facts.push(("health", fixed(m.drain.to_f64(), 1)))
+        facts.push(("notes", "${m.objects.len()}"))
+    }
+    let per: u64 = if wide < 560.0 { 4 } else { 8 }
+    let step = (wide / per.to_f32()).min(112.0)
+    for i in 0..facts.len() {
+        let at = P { x: x + (i % per).to_f32() * step, y: y + (i / per).to_f32() * 44.0 }
+        c.write(facts[i].0, at, 11.0, .Plain, faded(WHITE, 0.5), 0.0)
+        c.write(facts[i].1, P { x: at.x, y: at.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
+    }
+}
+
+fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let shown = a.board_room(r)
+    for i in 0..shown {
+        let past = a.library.pasts[a.board[i]]
+        let row = a.board_row(r, i)
+        if row.holds(a.pointer) && !past.replay.is_empty() { c.plate(row, 8.0, 0x16FFFFFF) }
+        let (x, y) = (row.x + 10.0, row.y + LINE / 2.0 - 1.0)
+        c.write(past.grade, P { x: x + 11.0, y }, 16.0, .Round, medal(past.grade), 0.5)
+        c.write(grouped(past.total), P { x: x + 40.0, y }, 15.0, .Bold, WHITE, 0.0)
+        c.write("${fixed(past.accuracy * 100.0, 2)}%", P { x: x + 194.0, y }, 13.0, .Plain, faded(WHITE, 0.75), 1.0)
+        c.write("${past.best}×", P { x: x + 250.0, y }, 13.0, .Plain, faded(WHITE, 0.75), 1.0)
+        c.write(past.mods, P { x: x + 266.0, y }, 13.0, .Bold, GOOD, 0.0)
+        c.write("${ago(past.date, a.today)}${if past.own { "" } else { "  ·  osu!" }}", P { x: row.x + row.w - 10.0, y }, 12.0, .Plain, faded(WHITE, 0.45), 1.0)
+    }
+    if a.board.is_empty() { c.write("no scores yet", P { x: list_width(r) + 40.0, y: a.board_top(r) + 14.0 }, 13.0, .Plain, faded(WHITE, 0.4), 0.0) }
+}
+
+fn App.draw_details(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let song = a.library.songs[a.song]
+    let x = list_width(r) + 40.0
+    let wide = r.w - x - 40.0
+    if a.panel is .None {
+        let high = App.cover_height(r, wide)
+        if song.back.is_empty() { c.plate(Area { x, y: 52.0, w: wide, h: high }, 16.0, 0x14FFFFFF) } else { c.cover(Area { x, y: 52.0, w: wide, h: high }, 16.0, 0.0, 1.0) }
+        let y = 52.0 + high + 34.0
+        c.write(fitted(song.title, 27.0, .Bold, wide), P { x, y }, 27.0, .Bold, WHITE, 0.0)
+        c.write(fitted("${song.artist}  ·  mapped by ${song.mapper}", 14.0, .Plain, wide), P { x, y: y + 28.0 }, 14.0, .Plain, faded(WHITE, 0.65), 0.0)
+        a.draw_facts(mut c, x, y + 60.0, wide)
+        a.draw_board(mut c)
+    }
+    if a.panel is .Mods { a.draw_mods(mut c) }
+    if a.panel is .Options { a.draw_options(mut c) }
+    let names = a.mods.names()
+    let labels: [str; 3] = [if names.is_empty() { "Mods" } else { names.clone() }, "Random", "Settings"]
+    for i in 0..3u64 {
+        let area = tool(r, i)
+        let on = (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options)
+        c.plate(area, 22.0, if on { WHITE } else if area.holds(a.pointer) { 0x38FFFFFF } else { 0x22FFFFFF })
+        c.write(fitted(labels[i], 14.0, .Bold, area.w - 14.0), P { x: area.x + area.w / 2.0, y: area.y + 22.0 }, 14.0, .Bold, if on { INK } else if i == 0 && !names.is_empty() { GOOD } else { WHITE }, 0.5)
+    }
+    let button = play_button(r)
+    c.plate(button, 26.0, if button.holds(a.pointer) { WHITE } else { faded(WHITE, 0.92) })
+    c.write(if a.mods.has(.Auto) { "Watch" } else { "Play" }, P { x: button.x + 75.0, y: button.y + 26.0 }, 17.0, .Bold, INK, 0.5)
+}
+
+fn App.tick_select(mut a: App, mut c: Paint, now: f64) needs { Mac } {
+    let k = 1.0 - (-(now - a.drawn).clamp(0.0, 0.05) / 0.055).exp()
+    a.drawn = now
+    a.scroll += (a.goal - a.scroll) * k.to_f32()
+    if (a.goal - a.scroll).abs() > 0.3 || now - a.since < 0.5 { a.awake = a.awake.max(now + 0.1) } else { a.scroll = a.goal }
+    let stale = if a.heard is .Some(i) { i != a.song } else { true }
+    let song = a.library.songs[a.song]
+    if (stale && now - a.chosen > 0.18) || (!stale && Mac.song_over() != 0) {
+        let from = if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }
+        a.play_song(from, Mods {})
+    }
+    if now <= a.awake { a.draw_select(mut c) }
+}
+
+fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
+    c.cover(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, 1.0, 0.36)
+    a.draw_list(mut c)
+    a.draw_details(mut c)
+}

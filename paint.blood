@@ -1,0 +1,201 @@
+namespace bloosu
+
+@repr(C) @derive(Copy) pub struct Inst {
+    x: f32 = 0.0
+    y: f32 = 0.0
+    w: f32 = 0.0
+    h: f32 = 0.0
+    a: f32 = 0.0
+    b: f32 = 0.0
+    c: f32 = 0.0
+    d: f32 = 0.0
+    fill: u32 = 0
+    edge: u32 = 0
+    kind: u32 = 0
+    q: f32 = 0.0
+}
+
+@repr(C) @derive(Copy) pub struct Touch { at: f64 = 0.0, x: f32 = 0.0, y: f32 = 0.0, kind: u32 = 0, code: u32 = 0 }
+
+@repr(C) @derive(Copy) pub struct Slot { u: f32 = 0.0, v: f32 = 0.0, w: f32 = 0.0, h: f32 = 0.0, dx: f32 = 0.0, dy: f32 = 0.0, step: f32 = 0.0, pad: f32 = 0.0 }
+
+@repr(C) @derive(Copy) pub struct Room { w: f32 = 0.0, h: f32 = 0.0, scale: f32 = 1.0, pad: f32 = 0.0 }
+
+@repr(C) @derive(Copy) pub struct Report {
+    photon_ms: f64 = 0.0
+    sound_ms: f64 = 0.0
+    gpu_ms: f64 = 0.0
+    lead_ms: f64 = 0.0
+    photons: u32 = 0
+    sounds: u32 = 0
+    frames: u32 = 0
+    stalls: u32 = 0
+}
+
+extern service Mac {
+    fn now() -> f64 = "bc_now";
+    fn wall() -> i64 = "bc_wall";
+    fn open(w: f32, h: f32) -> u32 = "bc_open";
+    fn open_offscreen(w: u32, h: u32, scale: f32) -> u32 = "bc_open_offscreen";
+    fn alert(text: [u8]) = "bc_alert";
+    fn size(mut out: Room) = "bc_size";
+    fn aim(on: u32, sense: f32) = "bc_aim";
+    fn wait() -> u32 = "bc_wait";
+    fn event(mut out: Touch) -> u32 = "bc_event";
+    fn due() -> f64 = "bc_due";
+    fn draw(items: [Inst], clear: u32) = "bc_draw";
+    fn cover(path: [u8]) = "bc_cover";
+    fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";
+    fn picture(path: [u8], most: u32, mut out: Room) -> u32 = "bc_picture";
+    fn pictures_clear() = "bc_pictures_clear";
+    fn png(path: [u8]) -> u32 = "bc_png";
+    fn audio_open() -> u32 = "bc_audio_open";
+    fn audio_rate() -> f64 = "bc_audio_rate";
+    fn audio_close() = "bc_audio_close";
+    fn song_start(path: [u8], from: f64, speed: f64, pitch: u32) = "bc_song_start";
+    fn song_roll(on: u32) = "bc_song_roll";
+    fn song_over() -> u32 = "bc_song_over";
+    fn song_at(host: f64) -> f64 = "bc_song_at";
+    fn song_volume(v: f32) = "bc_song_volume";
+    fn sample(id: u32, data: [f32]) = "bc_sample";
+    fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
+    fn loop_sound(slot: u32, id: u32, gain: f32, pan: f32) = "bc_loop";
+    fn hit(id: u32, gain: f32, pan: f32, at: f64) = "bc_hit";
+    fn report(mut out: Report) = "bc_report";
+}
+
+const BOX: u32 = 0
+const GLYPH: u32 = 2
+const COVER: u32 = 3
+const ARC: u32 = 4
+const CHEVRON: u32 = 5
+const RAMP: u32 = 6
+const PICTURE: u32 = 7
+const TORCH: u32 = 8
+const CAPSULE: u32 = 20
+const BODY: u32 = 21
+
+const INK: u32 = 0xFF0B0B0E
+const WHITE: u32 = 0xFFFFFFFF
+const CAP: f32 = 0.352
+const PICTURES: u32 = 2048
+
+@derive(Copy, Eq) pub enum Weight { Plain, Bold, Round }
+
+@derive(Copy) pub struct Area { x: f32, y: f32, w: f32, h: f32 }
+
+pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0 }
+
+pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
+
+pub fn Area.inset(a: Area, by: f32) -> Area { Area { x: a.x + by, y: a.y + by, w: a.w - by * 2.0, h: a.h - by * 2.0 } }
+
+pub fn faded(colour: u32, alpha: f32) -> u32 {
+    let a = ((colour >> 24).to_f32() * alpha.clamp(0.0, 1.0)).round().to_u32()
+    (a << 24) | (colour & 0xFFFFFF)
+}
+
+pub fn mixed(a: u32, b: u32, k: f32) -> u32 {
+    let out: u32 = 0
+    for s in [0u32, 8, 16, 24] {
+        let (x, y) = (((a >> s) & 255).to_f32(), ((b >> s) & 255).to_f32())
+        out |= (x + (y - x) * k.clamp(0.0, 1.0)).round().to_u32() << s
+    }
+    out
+}
+
+pub fn Paint.start(mut p: Paint) needs { Mac } {
+    p.items.clear()
+    p.veil = 1.0
+    Mac.size(mut p.room)
+}
+
+fn Paint.put(mut p: Paint, i: Inst) {
+    let inst = i
+    inst.fill = faded(i.fill, p.veil)
+    inst.edge = faded(i.edge, p.veil)
+    p.items.push(inst)
+}
+
+pub fn Paint.plate(mut p: Paint, a: Area, radius: f32, fill: u32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, fill, kind: BOX }) }
+
+pub fn Paint.frame(mut p: Paint, a: Area, radius: f32, fill: u32, edge: u32, width: f32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, b: width, fill, edge, kind: BOX }) }
+
+pub fn Paint.ramp(mut p: Paint, a: Area, from: u32, to: u32, across: bool) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: if across { 1.0 } else { 0.0 }, fill: from, edge: to, kind: RAMP }) }
+
+pub fn Paint.cover(mut p: Paint, a: Area, radius: f32, soft: f32, light: f32) {
+    let tone = (light.clamp(0.0, 1.0) * 255.0).round().to_u32()
+    p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, b: soft, fill: 0xFF000000 | (tone << 16) | (tone << 8) | tone, kind: COVER })
+}
+
+pub fn Paint.disc(mut p: Paint, at: P, r: f32, fill: u32) { p.plate(Area { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0 }, r, fill) }
+
+pub fn Paint.ring(mut p: Paint, at: P, r: f32, width: f32, edge: u32) { p.frame(Area { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0 }, r, 0, edge, width) }
+
+pub fn Paint.glow(mut p: Paint, at: P, r: f32, soft: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: r, c: soft, fill, kind: BOX }) }
+
+pub fn Paint.arc(mut p: Paint, at: P, r: f32, width: f32, from: f32, part: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: from, b: part, c: width, fill, kind: ARC }) }
+
+pub fn Paint.chevron(mut p: Paint, at: P, r: f32, width: f32, angle: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: angle, b: width, fill, kind: CHEVRON }) }
+
+pub fn Paint.picture(mut p: Paint, pic: Pic, at: P, k: f32, angle: f32, tint: u32, add: bool) {
+    let (w, h) = (pic.w * k, pic.h * k)
+    p.put(Inst { x: at.x - w / 2.0, y: at.y - h / 2.0, w, h, a: angle, b: if add { 0.0 } else { 1.0 }, fill: tint, kind: PICTURE, q: pic.id.to_f32() })
+}
+
+pub fn Paint.torch(mut p: Paint, at: P, r: f32, dim: f32) { p.put(Inst { w: p.room.w, h: p.room.h, a: at.x, b: at.y, c: r, d: dim, kind: TORCH }) }
+
+pub fn Paint.tube(mut p: Paint, points: Vec<P>, r: f32, fill: u32, edge: u32, width: f32, alpha: f32) {
+    if points.is_empty() { return }
+    let (lo, hi) = (points[0], points[0])
+    for i in 0..points.len() {
+        let (a, b) = (points[if i == 0 { 0 } else { i - 1 }], points[i])
+        lo = P { x: lo.x.min(b.x), y: lo.y.min(b.y) }
+        hi = P { x: hi.x.max(b.x), y: hi.y.max(b.y) }
+        if i > 0 || points.len() == 1 { p.items.push(Inst { x: a.x, y: a.y, w: b.x, h: b.y, q: r, kind: CAPSULE }) }
+    }
+    let pad = r + 4.0
+    p.items.push(Inst { x: lo.x - pad, y: lo.y - pad, w: hi.x - lo.x + pad * 2.0, h: hi.y - lo.y + pad * 2.0, a: r, b: width, fill, edge, kind: BODY, q: alpha * p.veil })
+}
+
+pub fn measure(text: str, size: f32, weight: Weight) -> f32 needs { Mac } {
+    let slot = Slot {}
+    let w: f32 = 0.0
+    for code in text.chars() {
+        Mac.glyph(code, weight.number(), size, mut slot)
+        w += slot.step
+    }
+    w
+}
+
+fn Weight.number(w: Weight) -> u32 {
+    match w {
+        .Plain => 0,
+        .Bold => 1,
+        .Round => 2,
+    }
+}
+
+pub fn fitted(text: str, size: f32, weight: Weight, wide: f32) -> str needs { Mac } {
+    if measure(text, size, weight) <= wide { return text.clone() }
+    let left = wide - measure("…", size, weight)
+    let slot = Slot {}
+    for (at, code) in text.char_indices() {
+        Mac.glyph(code, weight.number(), size, mut slot)
+        left -= slot.step
+        if left < 0.0 { return "${text[..at].trim()}…" }
+    }
+    text.clone()
+}
+
+pub fn Paint.write(mut p: Paint, text: str, at: P, size: f32, weight: Weight, fill: u32, align: f32) needs { Mac } {
+    let s = p.room.scale
+    let pen = ((at.x - (if align > 0.0 { measure(text, size, weight) * align } else { 0.0 })) * s).round() / s
+    let base = ((at.y + size * CAP) * s).round() / s
+    let slot = Slot {}
+    for code in text.chars() {
+        Mac.glyph(code, weight.number(), size, mut slot)
+        if slot.w > 0.0 { p.put(Inst { x: (pen * s).round() / s + slot.dx, y: base + slot.dy, w: slot.w / s, h: slot.h / s, a: slot.u, b: slot.v, c: slot.w, d: slot.h, fill, kind: GLYPH }) }
+        pen += slot.step
+    }
+}

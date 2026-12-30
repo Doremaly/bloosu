@@ -1,0 +1,275 @@
+namespace bloosu
+
+@derive(Copy) pub struct Windows { great: f64, ok: f64, meh: f64 }
+
+pub const LEFT: u8 = 1
+pub const RIGHT: u8 = 2
+const EARLIEST: f64 = 400.0
+const FOLLOW: f32 = 2.4
+const DEGREES: f32 = 180.0 / std.f32.PI
+
+pub fn Windows.of(hard: f32) -> Windows {
+    let level = hard.to_f64()
+    Windows {
+        great: ranged(level, 80.0, 50.0, 20.0).floor() - 0.5,
+        ok: ranged(level, 140.0, 100.0, 60.0).floor() - 0.5,
+        meh: ranged(level, 200.0, 150.0, 100.0).floor() - 0.5,
+    }
+}
+
+pub fn Windows.judge(w: Windows, offset: f64) -> Verdict {
+    let d = offset.abs()
+    if d <= w.great { .Great } else if d <= w.ok { .Ok } else if d <= w.meh { .Meh } else if d <= EARLIEST { .Miss } else { .None }
+}
+
+@derive(Copy) pub struct Spin { angle: Option<f32> = .None, sum: f32 = 0.0, base: f32 = 0.0, top: f32 = 0.0, laps: u64 = 0, paid: u64 = 0 }
+
+pub fn Spin.turned(s: Spin) -> f32 { 360.0 * s.laps.to_f32() + s.top }
+
+pub struct Fate {
+    head: Verdict = .None
+    head_at: f64 = 0.0
+    parts: Vec<Verdict> = []
+    done: bool = false
+    done_at: f64 = 0.0
+    tracking: bool = false
+    key: u8 = 0
+    held: u8 = 0
+    any_after: Option<f64> = .None
+    spin: Spin = Spin {}
+    shaken_at: f64 = -1000000.0
+}
+
+@derive(Copy) pub struct Event { at: f64, object: u64, verdict: Verdict, place: P, offset: f64 = 0.0, node: u64 = 0 }
+
+pub struct Game {
+    map: Beatmap
+    windows: Windows
+    fates: Vec<Fate>
+    score: Score = Score {}
+    full: Score
+    health: Health
+    next: u64 = 0
+    now: f64 = -1000000.0
+    cursor: P = CENTRE
+    keys: u8 = 0
+    events: Vec<Event> = []
+}
+
+pub fn Game.new(move map: Beatmap) -> Game {
+    let fates: Vec<Fate> = []
+    for o in map.objects { fates.push(Fate { parts: Vec.filled(o.parts.len(), .None) }) }
+    let windows = Windows.of(map.hard)
+    let full = Score.flawless(map)
+    let health = Health.of(map)
+    Game { map: move map, windows, fates, full, health }
+}
+
+pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(false)) }
+
+pub fn Game.finished(g: Game) -> bool { g.next == g.map.objects.len() }
+
+pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.objects[i].start - g.map.preempt <= g.now }
+
+pub fn Game.lateness(g: Game, e: Event) -> Option<f64> {
+    if e.node > 0 || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }
+}
+
+pub fn Game.hold(mut g: Game, keys: u8) { g.keys = g.keys | keys }
+
+pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
+    let before = g.now
+    g.health.pass(before, now)
+    g.now = now
+    g.cursor = cursor
+    g.keys = g.keys & keys
+    for key in [LEFT, RIGHT] {
+        if keys & key != 0 && g.keys & key == 0 {
+            g.keys = g.keys | key
+            g.press(key)
+        }
+    }
+    let i = g.next
+    while g.shown(i) {
+        if !g.fates[i].done {
+            match g.map.objects[i].kind {
+                .Circle => g.tick_circle(i),
+                .Slider => g.tick_slider(i),
+                .Spinner => g.tick_spinner(i),
+            }
+        }
+        i += 1
+    }
+    while g.next < g.fates.len() && g.fates[g.next].done { g.next += 1 }
+}
+
+fn Game.note(mut g: Game, i: u64, verdict: Verdict, place: P, offset: f64, node: u64, stop: Option<Stop>) {
+    g.score.add(verdict)
+    g.feel(i, verdict, stop)
+    g.events.push(Event { at: g.now, object: i, verdict, place, offset, node })
+}
+
+fn Game.press(mut g: Game, key: u8) {
+    let i = g.next
+    while g.shown(i) {
+        let open = !(g.map.objects[i].kind is .Spinner) && g.fates[i].head is .None
+        if open && g.cursor.minus(g.map.spot(i)).square() <= g.map.radius() * g.map.radius() {
+            g.strike(i)
+            if g.fates[i].key == 0 { g.fates[i].key = key }
+            return
+        }
+        i += 1
+    }
+}
+
+fn Game.strike(mut g: Game, i: u64) {
+    let start = g.map.objects[i].start
+    let verdict = g.windows.judge(g.now - start)
+    let blocker: Option<u64> = .None
+    for j in g.next..i {
+        if g.map.objects[j].start < start && !(g.map.objects[j].kind is .Spinner) { blocker = .Some(j) }
+    }
+    let locked = if blocker is .Some(j) { g.fates[j].head is .None && g.now < g.map.objects[j].start } else { false }
+    if locked || verdict is .None {
+        g.fates[i].shaken_at = g.now
+        return
+    }
+    g.settle_head(i, verdict)
+    if g.map.objects[i].kind is .Slider && !(verdict is .Miss) { g.catch_up(i) }
+}
+
+fn Game.settle_head(mut g: Game, i: u64, verdict: Verdict) {
+    let start = g.map.objects[i].start
+    for j in g.next..i {
+        if g.map.objects[j].start < start && !(g.map.objects[j].kind is .Spinner) && g.fates[j].head is .None { g.close_head(j, .Miss) }
+    }
+    g.close_head(i, verdict)
+}
+
+fn Game.close_head(mut g: Game, i: u64, verdict: Verdict) {
+    g.fates[i].head = verdict
+    g.fates[i].head_at = g.now
+    if g.map.objects[i].kind is .Circle {
+        g.fates[i].done = true
+        g.fates[i].done_at = g.now
+    }
+    g.note(i, verdict, g.map.spot(i), g.now - g.map.objects[i].start, 0, .None)
+}
+
+fn Game.tick_circle(mut g: Game, i: u64) {
+    if g.now - g.map.objects[i].start > g.windows.meh { g.settle_head(i, .Miss) }
+}
+
+pub fn Game.progress(g: Game, i: u64) -> f64 {
+    let o = g.map.objects[i]
+    if o.end <= o.start { 1.0 } else { ((g.now - o.start) / (o.end - o.start)).clamp(0.0, 1.0) }
+}
+
+pub fn Game.ball(g: Game, i: u64) -> P { g.map.spot(i).plus(g.map.objects[i].along(g.progress(i))) }
+
+fn Game.reaches(g: Game, i: u64, spot: P, wide: bool) -> bool {
+    let r = g.map.radius() * (if wide { FOLLOW } else { 1.0 })
+    g.cursor.minus(spot).square() <= r * r
+}
+
+fn Game.track(mut g: Game, i: u64, near: bool) {
+    let key = g.fates[i].key
+    if key == 0 { g.fates[i].any_after = .None }
+    if key != 0 && g.fates[i].any_after is .None && g.fates[i].held & (LEFT + RIGHT - key) == 0 { g.fates[i].any_after = .Some(g.now) }
+    g.fates[i].held = g.keys
+    let bound = key != 0 && (if g.fates[i].any_after is .Some(from) { g.now <= from } else { true })
+    let pressed = if bound { g.keys & key != 0 } else { g.keys != 0 }
+    g.fates[i].tracking = near && pressed
+}
+
+fn Game.catch_up(mut g: Game, i: u64) {
+    if !g.reaches(i, g.ball(i), true) { return }
+    let whole = true
+    let shift = g.map.shift(i)
+    for k in 0..g.fates[i].parts.len() {
+        let part = g.map.objects[i].parts[k]
+        if part.at > g.now { break }
+        if g.fates[i].parts[k] is .None && !g.reaches(i, part.place.plus(shift), true) {
+            whole = false
+            break
+        }
+    }
+    for k in 0..g.fates[i].parts.len() {
+        if g.map.objects[i].parts[k].at > g.now { break }
+        if g.fates[i].parts[k] is .None { g.close_part(i, k, whole) }
+    }
+    g.track(i, whole || g.reaches(i, g.ball(i), false))
+}
+
+fn Game.close_part(mut g: Game, i: u64, k: u64, hit: bool) {
+    let part = g.map.objects[i].parts[k]
+    let verdict: Verdict = if part.stop is .Tail {
+        if hit { .TailHit } else { .TailMiss }
+    } else if hit { .TickHit } else { .TickMiss }
+    g.fates[i].parts[k] = verdict
+    let node: u64 = 0
+    if !(part.stop is .Tick) { for n in 0..k + 1 { if !(g.map.objects[i].parts[n].stop is .Tick) { node += 1 } } }
+    g.note(i, verdict, part.place.plus(g.map.shift(i)), g.now - part.at, node, .Some(part.stop))
+}
+
+fn Game.tick_slider(mut g: Game, i: u64) {
+    g.track(i, g.reaches(i, g.ball(i), g.fates[i].tracking))
+    let last = g.fates[i].parts.len() - 1
+    if !(g.fates[i].head is .None) {
+        for k in 0..last + 1 {
+            if !(g.fates[i].parts[k] is .None) { continue }
+            let offset = g.now - g.map.objects[i].parts[k].at
+            if offset < (if k == last { -TAIL_GRACE } else { 0.0 }) { break }
+            if k == last && k > 0 && g.fates[i].parts[k - 1] is .None { break }
+            if g.fates[i].tracking { g.close_part(i, k, true) } else if offset >= 0.0 { g.close_part(i, k, false) }
+        }
+    }
+    if g.fates[i].head is .None && g.now - g.map.objects[i].start > g.windows.meh { g.settle_head(i, .Miss) }
+    if !(g.fates[i].parts[last] is .None) && g.now >= g.map.objects[i].end {
+        g.fates[i].done = true
+        g.fates[i].done_at = g.now
+        g.fates[i].tracking = false
+        g.feel_slider(i)
+    }
+}
+
+fn Spin.turn(mut s: Spin, delta: f32) {
+    s.sum += delta
+    s.top = s.top.max((s.sum - s.base).abs())
+    while s.top >= 360.0 {
+        s.laps += 1
+        s.base += if s.sum > s.base { 360.0 } else { -360.0 }
+        s.top = (s.sum - s.base).abs()
+    }
+}
+
+pub fn Game.spun(g: Game, i: u64) -> f32 {
+    let turns = g.map.objects[i].turns
+    if turns == 0 { 1.0 } else { g.fates[i].spin.turned() / 360.0 / turns.to_f32() }
+}
+
+fn Game.tick_spinner(mut g: Game, i: u64) {
+    let (start, end) = (g.map.objects[i].start, g.map.objects[i].end)
+    let arm = g.cursor.minus(CENTRE)
+    let angle = -arm.x.atan2(arm.y) * DEGREES
+    let delta = if g.fates[i].spin.angle is .Some(last) { angle - last } else { 0.0 }
+    if delta > 180.0 { delta -= 360.0 }
+    if delta < -180.0 { delta += 360.0 }
+    g.fates[i].spin.angle = .Some(angle)
+    let live = start <= g.now && g.now < end && g.keys != 0
+    g.fates[i].tracking = live
+    if live && delta != 0.0 { g.fates[i].spin.turn(delta * g.map.mods.rate().to_f32()) }
+    let slots = g.map.objects[i].minor() + g.map.objects[i].extra
+    while g.fates[i].spin.paid < g.fates[i].spin.laps && g.fates[i].spin.paid < slots {
+        g.note(i, if g.fates[i].spin.paid < g.map.objects[i].minor() { .SmallBonus } else { .LargeBonus }, CENTRE, 0.0, 0, .None)
+        g.fates[i].spin.paid += 1
+    }
+    if g.now < end { return }
+    let part = g.spun(i)
+    let verdict: Verdict = if part >= 1.0 { .Great } else if part > 0.9 { .Ok } else if part > 0.75 { .Meh } else { .Miss }
+    g.fates[i].head = verdict
+    g.fates[i].head_at = g.now
+    g.fates[i].done = true
+    g.fates[i].done_at = g.now
+    g.note(i, verdict, CENTRE, 0.0, 0, .None)
+}

@@ -1,0 +1,207 @@
+namespace bloosu
+
+@derive(Copy) pub struct Pic { id: u32, w: f32, h: f32 }
+
+pub struct Look {
+    circle: Vec<Pic> = []
+    over: Vec<Pic> = []
+    head: Vec<Pic> = []
+    head_over: Vec<Pic> = []
+    tail: Vec<Pic> = []
+    tail_over: Vec<Pic> = []
+    approach: Vec<Pic> = []
+    ball: Vec<Pic> = []
+    follow: Vec<Pic> = []
+    arrow: Vec<Pic> = []
+    tick: Vec<Pic> = []
+    path: Vec<Pic> = []
+    cursor: Vec<Pic> = []
+    middle: Vec<Pic> = []
+    trail: Vec<Pic> = []
+    miss: Vec<Pic> = []
+    meh: Vec<Pic> = []
+    ok: Vec<Pic> = []
+    great: Vec<Pic> = []
+    spin_back: Vec<Pic> = []
+    spin_disc: Vec<Pic> = []
+    spin_bottom: Vec<Pic> = []
+    spin_top: Vec<Pic> = []
+    spin_middle: Vec<Pic> = []
+    spin_nut: Vec<Pic> = []
+    spin_glow: Vec<Pic> = []
+    spin_ring: Vec<Pic> = []
+    spin_clear: Vec<Pic> = []
+    digits: Vec<Pic> = []
+    score: Vec<Pic> = []
+    combo: Vec<Pic> = []
+    digits_lap: f32 = -2.0
+    score_lap: f32 = 0.0
+    combo_lap: f32 = 0.0
+    border: Option<u32> = .None
+    track: Option<u32> = .None
+    colours: Vec<u32> = []
+    tint_ball: bool = false
+    over_number: bool = false
+    grows: bool = true
+    turns: bool = true
+    rate: f64 = 0.0
+}
+
+const SMALL: u32 = 160
+const MIDDLE: u32 = 512
+const LARGE: u32 = 1024
+const FRAMES: u64 = 120
+
+struct Shelf { root: str, files: Map<str, str> }
+
+fn Shelf.load(s: Shelf, name: str, most: u32) -> Option<Pic> needs { Mac } {
+    let size = Room {}
+    for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
+        let .Some(hash) = s.files.lookup("$name$tail") else { continue }
+        let id = Mac.picture(stored(s.root, hash), most, mut size)
+        if id < PICTURES { return .Some(Pic { id, w: size.w * shrink, h: size.h * shrink }) }
+    }
+    .None
+}
+
+fn Shelf.one(s: Shelf, name: str, most: u32) -> Vec<Pic> needs { Mac } { if s.load(name, most) is .Some(p) { [p] } else { [] } }
+
+fn Shelf.reel(s: Shelf, name: str, dash: str, most: u32) -> Vec<Pic> needs { Mac } {
+    let out: Vec<Pic> = []
+    for i in 0..FRAMES {
+        let .Some(p) = s.load("$name$dash$i", most) else { break }
+        out.push(p)
+    }
+    if out.is_empty() { s.one(name, MIDDLE) } else { out }
+}
+
+fn Shelf.font(s: Shelf, prefix: str, marks: [str]) -> Vec<Pic> needs { Mac } {
+    let out: Vec<Pic> = []
+    let folder = plain(prefix)
+    for i in 0..10u64 {
+        let .Some(p) = s.load("$folder-$i", MIDDLE) else { return [] }
+        out.push(p)
+    }
+    for m in marks {
+        let .Some(p) = s.load("$folder-$m", MIDDLE) else { return [] }
+        out.push(p)
+    }
+    out
+}
+
+fn latin(bytes: Vec<u8>) -> str {
+    let out = ""
+    for b in bytes { std.text.push_scalar(mut out, b.to_u32()) }
+    out
+}
+
+fn colour_of(text: str) -> Option<u32> {
+    let out: u32 = 0xFF
+    let cells = text.split(",")
+    if cells.len() < 3 { return .None }
+    for cell in cells[..3] { out = (out << 8) | std.num.min(std.num.parse_u64(cell.trim()) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }, 255).to_u32() }
+    .Some(out)
+}
+
+fn Look.read(mut k: Look, text: str) -> (str, str, str) {
+    let (digits, score, combo) = ("default", "score", "score")
+    let combos: Vec<(str, u32)> = []
+    for line in text.lines() {
+        if line.trim().starts_with("//") { continue }
+        let (key, value) = pair(line)
+        let on = value.starts_with("1")
+        match std.text.ascii_lower_str(key) {
+            "hitcircleprefix" => { digits = value.clone() }
+            "scoreprefix" => { score = value.clone() }
+            "comboprefix" => { combo = value.clone() }
+            "hitcircleoverlap" => { k.digits_lap = (real(value) ?? -2.0).to_f32() }
+            "scoreoverlap" => { k.score_lap = (real(value) ?? 0.0).to_f32() }
+            "combooverlap" => { k.combo_lap = (real(value) ?? 0.0).to_f32() }
+            "sliderborder" => { k.border = colour_of(value) }
+            "slidertrackoverride" => { k.track = colour_of(value) }
+            "allowsliderballtint" => { k.tint_ball = on }
+            "hitcircleoverlayabovenumber" | "hitcircleoverlayabovenumer" => { k.over_number = on }
+            "cursorexpand" => { k.grows = on }
+            "cursorrotate" => { k.turns = on }
+            "animationframerate" => { k.rate = real(value) ?? 0.0 }
+            name => { if name.starts_with("combo") && name.len() == 6 && colour_of(value) is .Some(c) { combos.push((name.clone(), c)) } }
+        }
+    }
+    combos.sort_by { a, b => a.0.cmp(b.0) }
+    for (_, c) in combos { k.colours.push(c) }
+    (digits, score, combo)
+}
+
+pub fn Look.load(root: str, skin: Skin) -> Look needs { Mac, std.sys.Fs } {
+    Mac.pictures_clear()
+    let s = Shelf { root: root.clone(), files: skin.files.clone() }
+    let k = Look { over_number: true }
+    let told = ("default", "score", "score")
+    if s.files.lookup("skin.ini") is .Some(hash) {
+        let bytes = std.sys.Fs.read(stored(root, hash)) catch { std.sys.IoError { .. } => [] }
+        told = k.read(bytes.to_str() catch { std.Malformed { .. } => latin(bytes) })
+    }
+    k.circle = s.one("hitcircle", MIDDLE)
+    k.over = s.reel("hitcircleoverlay", "-", MIDDLE)
+    k.head = s.one("sliderstartcircle", MIDDLE)
+    k.head_over = s.reel("sliderstartcircleoverlay", "-", MIDDLE)
+    k.tail = s.one("sliderendcircle", MIDDLE)
+    k.tail_over = s.reel("sliderendcircleoverlay", "-", MIDDLE)
+    k.approach = s.one("approachcircle", MIDDLE)
+    k.ball = s.reel("sliderb", "", MIDDLE)
+    k.follow = s.reel("sliderfollowcircle", "-", MIDDLE)
+    k.arrow = s.one("reversearrow", MIDDLE)
+    k.tick = s.one("sliderscorepoint", SMALL)
+    k.path = s.reel("followpoint", "-", SMALL)
+    k.cursor = s.one("cursor", MIDDLE)
+    k.middle = s.one("cursormiddle", MIDDLE)
+    k.trail = s.one("cursortrail", SMALL)
+    k.miss = s.reel("hit0", "-", SMALL)
+    k.meh = s.reel("hit50", "-", SMALL)
+    k.ok = s.reel("hit100", "-", SMALL)
+    k.great = s.reel("hit300", "-", SMALL)
+    k.spin_back = s.one("spinner-background", LARGE)
+    k.spin_disc = s.one("spinner-circle", LARGE)
+    k.spin_bottom = s.one("spinner-bottom", LARGE)
+    k.spin_top = s.one("spinner-top", LARGE)
+    k.spin_middle = s.one("spinner-middle2", MIDDLE)
+    k.spin_nut = s.one("spinner-middle", MIDDLE)
+    k.spin_glow = s.one("spinner-glow", LARGE)
+    k.spin_ring = s.one("spinner-approachcircle", LARGE)
+    k.spin_clear = s.one("spinner-clear", LARGE)
+    k.digits = s.font(told.0, [])
+    k.score = s.font(told.1, ["dot", "percent"])
+    k.combo = s.font(told.2, ["x"])
+    k
+}
+
+pub fn Look.frame(k: Look, frames: Vec<Pic>, at: f64) -> Pic {
+    let beat = if k.rate > 0.0 { 1000.0 / k.rate } else { 1000.0 / frames.len().to_f64() }
+    frames[(at.max(0.0) / beat).to_u64() % frames.len()]
+}
+
+pub fn wide(font: Vec<Pic>, marks: Vec<u64>, lap: f32) -> f32 {
+    let out: f32 = 0.0
+    for m in marks { out += font[m].w - lap }
+    out + lap
+}
+
+pub fn marks_of(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for c in std.bytes.of_str(text) {
+        if c >= '0' && c <= '9' { out.push((c - '0').to_u64()) }
+        if c == '.' || c == 'x' { out.push(10) }
+        if c == '%' { out.push(11) }
+    }
+    out
+}
+
+pub fn Paint.figures(mut c: Paint, font: Vec<Pic>, text: str, lap: f32, at: P, k: f32, align: f32, tint: u32) {
+    let marks = marks_of(text)
+    let x = at.x - wide(font, marks, lap) * k * align
+    for m in marks {
+        let p = font[m]
+        c.picture(p, P { x: x + p.w * k / 2.0, y: at.y }, k, 0.0, tint, false)
+        x += (p.w - lap) * k
+    }
+}

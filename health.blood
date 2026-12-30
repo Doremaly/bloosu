@@ -1,0 +1,141 @@
+namespace bloosu
+
+pub struct Health {
+    level: f64 = 1.0
+    rate: f64 = 0.0
+    from: f64 = 0.0
+    to: f64 = 0.0
+    calm: Vec<Rest> = []
+    streak: u64 = 2
+    lives: u64 = 0
+    failed: bool = false
+}
+
+const TOLERANCE: f64 = 0.01
+const EMPTY: f64 = 0.0000001
+const FULL_STREAK: u64 = 2
+const REWARDS: [f64; 3] = [0.03, 0.05, 0.07]
+
+fn Verdict.heals(v: Verdict, stop: Option<Stop>, drain: f64) -> f64 {
+    match v {
+        .Great => 0.03,
+        .Ok => 0.011,
+        .Meh => 0.002,
+        .Miss => ranged(drain, -0.03, -0.125, -0.2),
+        .TickMiss => ranged(drain, -0.02, -0.075, -0.14),
+        .TickHit | .TailHit => if stop is .Some(s) && s is .Tick { 0.015 } else { 0.02 },
+        .SmallBonus => 0.0085,
+        .LargeBonus => 0.01,
+        .None | .TailMiss => 0.0,
+    }
+}
+
+fn Beatmap.calm(m: Beatmap) -> Vec<Rest> {
+    let out: Vec<Rest> = []
+    for r in m.rests {
+        let from = -std.f64.INFINITY
+        let to = std.f64.INFINITY
+        for o in m.objects {
+            if o.end <= r.from { from = o.end }
+            if o.start >= r.to && to == std.f64.INFINITY { to = o.start }
+        }
+        out.push(Rest { from, to })
+    }
+    out
+}
+
+fn Beatmap.drain_rate(m: Beatmap) -> f64 {
+    let drain = m.drain.to_f64()
+    let gains: Vec<(f64, f64)> = []
+    for o in m.objects {
+        if o.kind is .Slider { gains.push((o.start, 0.03)) }
+        for p in o.parts { gains.push((p.at, if p.stop is .Tick { 0.015 } else { 0.02 })) }
+        gains.push((o.end, if o.kind is .Slider { 0.0 } else { 0.03 }))
+    }
+    if gains.len() <= 1 { return 0.0 }
+    let target = ranged(drain, 0.99, 0.9, 0.4)
+    let rate: f64 = 1.0
+    let step: f64 = 1.0
+    for _ in 0..31u64 {
+        let level: f64 = 1.0
+        let lowest: f64 = 1.0
+        let rest: u64 = 0
+        let last = m.objects[0].start
+        for gain in gains {
+            let (at, amount) = gain
+            while rest < m.rests.len() && m.rests[rest].to <= at {
+                last = at
+                rest += 1
+            }
+            level -= (at - last) * rate
+            lowest = lowest.min(level)
+            level = (level + amount).min(1.0)
+            last = at
+            if lowest < 0.0 { break }
+        }
+        if (lowest - target).abs() <= TOLERANCE { break }
+        step /= 2.0
+        rate += if lowest > target { step } else { -step }
+    }
+    rate
+}
+
+pub fn Health.of(m: Beatmap) -> Health {
+    if m.objects.is_empty() { return Health {} }
+    Health { rate: m.drain_rate(), from: m.objects[0].start, to: m.objects[m.objects.len() - 1].end, calm: m.calm(), lives: if m.mods.has(.Easy) { 2 } else { 0 } }
+}
+
+pub fn Health.pass(mut h: Health, before: f64, now: f64) {
+    if h.failed { return }
+    for r in h.calm { if r.from <= now && now <= r.to { return } }
+    h.level = (h.level - h.rate * (now.clamp(h.from, h.to) - before.clamp(h.from, h.to))).clamp(0.0, 1.0)
+}
+
+fn Health.break_streak(mut h: Health, v: Verdict) {
+    let most: u64 = match v {
+        .TickMiss | .Ok | .TailMiss => 1,
+        .Meh | .Miss => 0,
+        _ => FULL_STREAK,
+    }
+    h.streak = std.num.min(h.streak, most)
+}
+
+fn Mods.forbids(m: Mods, v: Verdict) -> bool {
+    if m.has(.SuddenDeath) { return v is .Miss | .TickMiss }
+    m.has(.Perfect) && v is .Ok | .Meh | .Miss | .TickMiss | .TailMiss
+}
+
+fn Health.end(mut h: Health, mods: Mods, broken: bool) {
+    if h.failed || !(broken || h.level <= EMPTY) || mods.has(.NoFail) { return }
+    if h.lives > 0 {
+        h.lives -= 1
+        h.level = 1.0
+        return
+    }
+    h.failed = true
+}
+
+fn Game.feel(mut g: Game, i: u64, verdict: Verdict, stop: Option<Stop>) {
+    if g.health.failed { return }
+    let whole = !(g.map.objects[i].kind is .Slider) && !(verdict is .SmallBonus | .LargeBonus)
+    if whole && g.map.objects[i].fresh { g.health.streak = FULL_STREAK }
+    g.health.break_streak(verdict)
+    let gain = verdict.heals(stop, g.map.drain.to_f64())
+    if whole && g.closes(i) && !(verdict is .Miss) { gain += REWARDS[g.health.streak] }
+    g.health.level = (g.health.level + gain).clamp(0.0, 1.0)
+    if !(verdict is .SmallBonus | .LargeBonus) { g.health.end(g.map.mods, g.map.mods.forbids(verdict)) }
+}
+
+fn Game.closes(g: Game, i: u64) -> bool { i + 1 == g.map.objects.len() || g.map.objects[i + 1].fresh }
+
+fn Game.feel_slider(mut g: Game, i: u64) {
+    if g.health.failed { return }
+    if g.map.objects[i].fresh { g.health.streak = FULL_STREAK }
+    let hit = g.fates[i].head.landed()
+    for v in g.fates[i].parts { if v.landed() { hit = true } }
+    if !hit {
+        g.health.end(g.map.mods, false)
+        return
+    }
+    if g.closes(i) { g.health.level = (g.health.level + REWARDS[g.health.streak]).min(1.0) }
+}

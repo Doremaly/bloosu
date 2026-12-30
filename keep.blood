@@ -1,0 +1,96 @@
+namespace bloosu
+
+const FINE: f64 = 32.0
+const HELD: u8 = 128
+const IDLE_KEYS: u8 = 64
+
+pub fn fine(v: f64) -> f64 { (v * FINE).round() / FINE }
+
+pub fn fine_spot(p: P) -> P { P { x: fine(p.x.to_f64()).to_f32(), y: fine(p.y.to_f64()).to_f32() } }
+
+fn push_whole(mut out: Vec<u8>, v: i64) {
+    let left = if v < 0 { (-(v + 1)).to_u64() * 2 + 1 } else { v.to_u64() * 2 }
+    while left >= 128 {
+        out.push(((left & 127) | 128).to_u8())
+        left = left >> 7
+    }
+    out.push(left.to_u8())
+}
+
+fn take_whole(b: [u8], mut at: u64) -> i64 fails { BadReplay } {
+    let v: u64 = 0
+    let shift: u64 = 0
+    loop {
+        if at >= b.len() || shift > 56 { fail .Truncated }
+        let c = b[at].to_u64()
+        at += 1
+        v |= (c & 127) << shift
+        shift += 7
+        if c < 128 { break }
+    }
+    if v & 1 == 1 { -(v >> 1).to_i64() - 1 } else { (v >> 1).to_i64() }
+}
+
+fn steps_of(v: f64) -> i64 { (v * FINE).round().to_i64() }
+
+pub fn pack_reel(frames: Vec<Frame>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let (at, x, y): (i64, i64, i64) = (0, 0, 0)
+    for f in frames {
+        let (t, u, v) = (steps_of(f.at), steps_of(f.spot.x.to_f64()), steps_of(f.spot.y.to_f64()))
+        push_whole(mut out, t - at)
+        push_whole(mut out, u - x)
+        push_whole(mut out, v - y)
+        out.push(f.keys)
+        at = t
+        x = u
+        y = v
+    }
+    out
+}
+
+pub fn unpack_reel(b: [u8]) -> Vec<Frame> fails { BadReplay } {
+    let out: Vec<Frame> = []
+    let at: u64 = 0
+    let (t, x, y): (i64, i64, i64) = (0, 0, 0)
+    while at < b.len() {
+        t += take_whole(b, mut at)?
+        x += take_whole(b, mut at)?
+        y += take_whole(b, mut at)?
+        if at >= b.len() { fail .Truncated }
+        out.push(Frame { at: t.to_f64() / FINE, spot: P { x: (x.to_f64() / FINE).to_f32(), y: (y.to_f64() / FINE).to_f32() }, keys: b[at] })
+        at += 1
+    }
+    out
+}
+
+pub fn folder(home: str) -> str { "$home/Library/Application Support/Bloosu" }
+
+pub fn read_own(home: str) -> Vec<Past> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let path = "${folder(home)}/scores.json"
+    if !std.sys.Fs.exists(path)? { return [] }
+    std.json.decode<Vec<Past>>(std.sys.Fs.read_text(path)?)?
+}
+
+pub fn keep_own(home: str, pasts: Vec<Past>, p: Past, frames: Vec<Frame>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("${folder(home)}/plays")?
+    std.sys.Fs.write_atomic("${folder(home)}/plays/${p.replay}", std.compress.gzip.compress(pack_reel(frames)))?
+    let own = [q.clone() for q in pasts if q.own]
+    own.push(p.clone())
+    std.sys.Fs.write_atomic("${folder(home)}/scores.json", std.bytes.of_str(std.json.encode(own)))?
+}
+
+pub fn read_play(home: str, name: str) -> Reel needs { std.sys.Fs } fails { std.sys.IoError, BadReplay } {
+    let bytes = std.sys.Fs.read("${folder(home)}/plays/$name")?
+    let plain = std.compress.gzip.decompress(bytes, 256 * 1024 * 1024) catch { _ => fail BadReplay.Malformed }
+    Reel { frames: unpack_reel(plain)?, exact: true }
+}
+
+pub fn ago(date: i64, now: i64) -> str {
+    let days = std.num.max(now - date, 0) / 86400
+    if days == 0 { return "today" }
+    if days == 1 { return "yesterday" }
+    if days < 60 { return "$days days ago" }
+    if days < 730 { return "${days / 30} months ago" }
+    "${days / 365} years ago"
+}
