@@ -450,12 +450,13 @@ void bc_aim(uint32_t on, float sense) {
     if (!on || !g.window.isKeyWindow) return;
     g.aiming = true;
     [NSCursor hide];
-    if (sense <= 0.0f) return;
     g.spot = pointer_spot();
     if (!NSPointInRect(g.spot, NSInsetRect(g.view.bounds, 3, 3))) {
         g.spot = NSMakePoint(NSMidX(g.view.bounds), NSMidY(g.view.bounds));
         put_pointer(g.spot);
     }
+    push((Touch){ bc_now(), (float)g.spot.x, (float)g.spot.y, MOVED, 0 });
+    if (sense <= 0.0f) return;
     g.sense = sense;
     g.grabbed = true;
     CGAssociateMouseAndMouseCursorPosition(false);
