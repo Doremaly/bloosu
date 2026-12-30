@@ -11,8 +11,12 @@ already have in osu!lazer, with your skins. It only reads the osu! folder and ne
 
 ## Run
 
-You need a Mac with Apple silicon and macOS 15 or later, osu!lazer with some maps, Xcode Command Line Tools and
-[Blood](https://github.com/anomalyco/blood) 0.0.28.
+You need a Mac with Apple silicon and macOS 15 or later, and osu!lazer with some maps.
+
+[Download Bloosu](https://github.com/blazee5/bloosu/releases/latest), unzip it and open `Bloosu.app`. It is not notarized
+by Apple, so macOS blocks the first launch: open System Settings → Privacy & Security and click Open Anyway.
+
+To build it yourself, install Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood) 0.0.28, then run:
 
 ```sh
 ./bundle.sh
