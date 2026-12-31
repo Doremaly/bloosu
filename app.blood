@@ -105,6 +105,7 @@ const LEAD_IN: f64 = 1800.0
 const LONG_PATH: u64 = 4096
 const SKIP_TO: f64 = 1000.0
 const OUTRO: f64 = 1200.0
+const RESUME: f32 = 28.0
 
 fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catch { std.sys.IoError { .. } => a.say("cannot save settings in ${folder(a.home)}") } }
 
@@ -342,7 +343,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let level = a.settings.level()
     if a.watches() { return }
     if a.halt is .Aim {
-        if t.kind == PRESSED && bit != 0 && a.pointer.far(f.on(a.play.game.cursor)) < 24.0 {
+        if t.kind == PRESSED && (bit != 0 || t.code == MOUSE) && a.pointer.far(f.on(a.play.game.cursor)) < RESUME {
             a.play.resume(bit)
             Mac.song_roll(1)
             a.halt = .None
@@ -382,6 +383,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     }
     let at = if still { a.play.game.now } else { seen.max(a.play.game.now) }
     a.play.draw(mut c, a.look, a.settings, at)
+    if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.look, a.settings, at) }
     let map = a.play.game.map
     let first = map.objects[0].start - map.preempt - SKIP_TO
     if !still && at < first - 500.0 && a.settings.skip != NO_KEY { c.write("${std.text.ascii_lower_str(key_name(a.settings.skip))} to skip", P { x: c.room.w - (if a.settings.fps { 124.0 } else { 28.0 }), y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }

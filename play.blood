@@ -585,7 +585,7 @@ fn draw_border(mut c: Paint, f: Field, kind: u64) {
 fn Play.draw_danger(p: Play, mut c: Paint) {
     if p.life >= LOW_LIFE || p.game.map.mods.has(.NoFail) { return }
     let r = c.room
-    let tone = faded(0xFFE0102A, (1.0 - p.life / LOW_LIFE) * 0.6)
+    let tone = faded(0xFFE0102A, (1.0 - p.life / LOW_LIFE) * 0.4)
     let deep = r.h * 0.2
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: deep }, 0.0, tone, faded(tone, 0.0), false, 0.0)
     c.ramp(Area { x: 0.0, y: r.h - deep, w: r.w, h: deep }, 0.0, faded(tone, 0.0), tone, false, 0.0)
@@ -601,23 +601,11 @@ fn Play.calm(p: Play, at: f64) -> f32 {
 
 pub fn Play.light(p: Play, at: f64, base: f32) -> f32 { base + (0.54 - base).max(0.0) * p.calm(at) }
 
-fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f64) {
-    let size = s.cursor.to_f32() * (if s.fit_cursor { 1.0 - 0.7 * (p.game.map.size - 4.0) / 5.0 } else { 1.0 })
-    if s.ripples {
-        for t in p.taps {
-            let part = part_of(at, t.at, RIPPLE)
-            if part < 1.0 { c.ring(f.on(t.place), f.k * size * (12.0 + 60.0 * soften(part)), 2.0 * f.k * (1.0 - part) + 0.5, faded(WHITE, 0.6 * (1.0 - part))) }
-        }
-    }
-    let place = f.on(p.game.cursor)
-    let k = 0.625 * f.k * size
-    let last: f64 = -std.f64.INFINITY
-    for t in if s.trail { p.trail.view_of() } else { p.trail[..0] } {
-        let age = part_of(at, t.at, TRAIL)
-        if age >= 1.0 || t.at < last + (if l.trail.is_empty() { 0.0 } else { 12.0 }) { continue }
-        last = t.at
-        if !l.trail.is_empty() { c.picture(l.trail[0], f.on(t.place), k, 0.0, faded(WHITE, 1.0 - age), !l.middle.is_empty()) } else if l.cursor.is_empty() { c.disc(f.on(t.place), 5.0 * size * (1.0 - age * 0.7), faded(WHITE, 0.22 * (1.0 - age))) }
-    }
+fn Play.pointer_size(p: Play, s: Settings) -> f32 { s.cursor.to_f32() * (if s.fit_cursor { 1.0 - 0.7 * (p.game.map.size - 4.0) / 5.0 } else { 1.0 }) }
+
+pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, at: f64) {
+    let size = p.pointer_size(s)
+    let k = 0.625 * Field.of(c.room).k * size
     let grown = 1.0 + (if l.grows && p.game.keys != 0 { 0.2 * part_of(at, p.pressed, 100.0) } else { 0.0 })
     if !l.cursor.is_empty() {
         c.picture(l.cursor[0], place, k * grown, if l.turns { ((at / 10000.0).fract() * std.f64.TAU).to_f32() } else { 0.0 }, WHITE, false)
@@ -628,6 +616,25 @@ fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f
     c.glow(place, r, r, faded(WHITE, 0.3))
     c.frame(Area { x: place.x - r, y: place.y - r, w: r * 2.0, h: r * 2.0 }, r, 0x90000000, WHITE, 2.5 * size)
     c.disc(place, 3.5 * size, WHITE)
+}
+
+pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
+    let f = Field.of(c.room)
+    let size = p.pointer_size(s)
+    if s.ripples {
+        for t in p.taps {
+            let part = part_of(at, t.at, RIPPLE)
+            if part < 1.0 { c.ring(f.on(t.place), f.k * size * (12.0 + 60.0 * soften(part)), 2.0 * f.k * (1.0 - part) + 0.5, faded(WHITE, 0.6 * (1.0 - part))) }
+        }
+    }
+    let last: f64 = -std.f64.INFINITY
+    for t in if s.trail { p.trail.view_of() } else { p.trail[..0] } {
+        let age = part_of(at, t.at, TRAIL)
+        if age >= 1.0 || t.at < last + (if l.trail.is_empty() { 0.0 } else { 12.0 }) { continue }
+        last = t.at
+        if !l.trail.is_empty() { c.picture(l.trail[0], f.on(t.place), 0.625 * f.k * size, 0.0, faded(WHITE, 1.0 - age), !l.middle.is_empty()) } else if l.cursor.is_empty() { c.disc(f.on(t.place), 5.0 * size * (1.0 - age * 0.7), faded(WHITE, 0.22 * (1.0 - age))) }
+    }
+    p.draw_pointer(mut c, l, s, f.on(p.game.cursor), at)
 }
 
 pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
@@ -670,5 +677,4 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         if s.keys { p.draw_keys(mut c) }
     }
     c.veil = 1.0
-    p.draw_cursor(mut c, l, s, f, at)
 }

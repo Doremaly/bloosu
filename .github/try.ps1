@@ -29,7 +29,7 @@ function Picture($name) {
     [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
     $p.Save("$Out\$name.png")
 }
-function Click($x, $y) {
+function Click([double]$x, [double]$y) {
     $r = New-Object Hand+Rect; [void][Hand]::GetClientRect($window, [ref]$r); $w = $r.r; $h = $r.b
     $r.l = 0; $r.t = 0; [void][Hand]::ClientToScreen($window, [ref]$r)
     $k = [Math]::Min($w / 1280, $h / 800)
@@ -59,6 +59,7 @@ Press 0x01; Start-Sleep 1; Picture "4-pause"; Press 0x01; Start-Sleep 1
 Press 0x0F; Click 344 -150; Press 0x0F; Press 0x1C; Start-Sleep -Milliseconds 3300
 foreach ($n in 1..40) { [Hand]::Move((($n % 5) * 40 - 80), (($n % 3) * 40 - 40)); $k = if ($n % 2) { 0x2C } else { 0x2D }; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 60 }
 Picture "5-hand"
+Press 0x01; Press 0x1C; [Hand]::Move(120, -60); Start-Sleep -Milliseconds 300; Picture "5-resume"; Press 0x01
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57
 Close-Game "log"
 
