@@ -44,7 +44,8 @@ pub struct Fate {
     spin: Spin = Spin {}
     shaken_at: f64 = -1000000.0
     place: P = P {}
-    lean: f64 = 0.0
+    lean: f32 = 0.0
+    used: Vec<bool> = []
 }
 
 @derive(Copy) pub struct Event { at: f64, object: u64, verdict: Verdict, place: P, offset: f64 = 0.0, node: u64 = 0, whole: bool = false }
@@ -69,7 +70,8 @@ pub struct Game {
     goal: f64 = 1.0
     recent: Vec<f64> = []
     born: u64 = 0
-    lean: f64 = 0.0
+    lean: f32 = 0.0
+    spare: [Vec<bool>; 2] = [[], []]
     gentle: bool = true
 }
 
@@ -130,8 +132,8 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
 
 fn Game.note(mut g: Game, i: u64, verdict: Verdict, place: P, offset: f64, node: u64, stop: Option<Stop>, whole: bool) {
     g.score.add(verdict)
-    if whole { g.lean_on(i, g.map.objects[i].pieces() - g.fates[i].spin.paid) }
-    if verdict is .SmallBonus | .LargeBonus { g.lean_on(i, 1) }
+    if whole { g.leave(i) }
+    if verdict is .SmallBonus | .LargeBonus { g.lean_on(i, 2) }
     g.feel(i, verdict, stop, whole)
     g.events.push(Event { at: g.now, object: i, verdict, place, offset, node, whole: whole && g.map.objects[i].kind is .Slider })
 }
@@ -342,7 +344,8 @@ fn Game.tick_spinner(mut g: Game, i: u64, before: f64) {
     let live = start <= g.now && g.now < end && (alone || g.keys != 0)
     g.fates[i].tracking = live
     if live && alone { g.fates[i].spin.turn((EASILY * g.map.objects[i].turns.to_f64() * 360.0 * (g.now - before.max(start - LONGEST_FRAME)) / (end - start)).to_f32()) } else if live && delta != 0.0 { g.fates[i].spin.turn(delta * g.rate.to_f32()) }
-    let slots = g.map.objects[i].minor() + g.map.objects[i].extra
+    if g.now >= start { g.wake(i) }
+    let slots = g.map.objects[i].laps()
     while g.fates[i].spin.paid < g.fates[i].spin.laps && g.fates[i].spin.paid < slots {
         g.note(i, if g.fates[i].spin.paid < g.map.objects[i].minor() { .SmallBonus } else { .LargeBonus }, CENTRE, 0.0, 0, .None, false)
         g.fates[i].spin.paid += 1

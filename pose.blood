@@ -85,8 +85,9 @@ pub fn Game.pose(g: Game, i: u64, at: f64) -> Stance {
     if !g.bends { return out }
     if m.has(.Transform) {
         let angle = g.fates[i].lean
-        let far = (o.preempt - o.fade) / 2.0 * (1.0 - eased(SETTLED, ((at - o.start + o.preempt + 1.0) / (o.preempt + 1.0)).clamp(0.0, 1.0)))
-        out.at = out.at.plus(P { x: (far * angle.cos()).to_f32(), y: (far * angle.sin()).to_f32() })
+        let far = (o.preempt - o.fade).to_f32() / 2.0
+        let left = 1.0 - eased(SETTLED, ((at - o.start + o.preempt + 1.0) / (o.preempt + 1.0)).clamp(0.0, 1.0)).to_f32()
+        out.at = out.at.plus(P { x: angle.cos() * far * left, y: angle.sin() * far * left })
     }
     if m.has(.Wiggle) { out.at = out.at.plus(g.sways[i].body(o, at)) }
     if o.kind is .Spinner { return out }
@@ -125,14 +126,31 @@ pub fn Game.head(g: Game, i: u64, at: f64) -> Stance {
     out
 }
 
-fn Object.pieces(o: Object) -> u64 { if o.kind is .Spinner { 1 + o.minor() + o.extra } else { 1 } }
+fn Object.laps(o: Object) -> u64 { if o.kind is .Spinner { o.minor() + o.extra } else { 0 } }
 
-fn Game.lean_on(mut g: Game, i: u64, times: u64) { g.lean += times.to_f64() * g.map.objects[i].fade / 1000.0 }
+fn Game.wake(mut g: Game, i: u64) {
+    let k = g.fates[i].spin.paid
+    if k < g.fates[i].used.len() && !std.mem.replace(mut g.fates[i].used[k], true) { g.lean_on(i, 2) }
+}
+
+fn Game.leave(mut g: Game, i: u64) {
+    let o = g.map.objects[i]
+    g.lean_on(i, 2 * (o.laps() - g.fates[i].spin.paid) + 1)
+    let used = std.mem.take(mut g.fates[i].used)
+    for k in 0..used.len() { g.spare[if k < o.minor() { 0 } else { 1 }].push(used[k]) }
+}
+
+fn Game.lean_on(mut g: Game, i: u64, times: u64) { for _ in 0..times { g.lean += g.map.objects[i].fade.to_f32() / 1000.0 } }
 
 fn Game.bear(mut g: Game) {
     while g.shown(g.born) {
         let i = g.born
-        g.lean_on(i, g.map.objects[i].pieces() - 1)
+        let (laps, minor) = (g.map.objects[i].laps(), g.map.objects[i].minor())
+        for k in 0..laps {
+            let known = g.spare[if k < minor { 0 } else { 1 }].pop() catch { NotFound => false }
+            if known { g.lean_on(i, 1) }
+            g.fates[i].used.push(known)
+        }
         g.fates[i].lean = g.lean
         g.lean_on(i, 1)
         g.born += 1
