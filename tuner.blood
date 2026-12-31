@@ -1,0 +1,207 @@
+namespace bloosu
+
+@derive(Copy) struct Turn { at: u64, y: f32, h: f32, opens: bool }
+
+const TUNER: f32 = 430.0
+const TUNER_HEAD: f32 = 40.0
+const DRAG_TWIST: u64 = 200
+const FRINGE: f32 = 16.0
+const MOST_SEED: f64 = 2147483647.0
+const WIDEST_OWN: f64 = 11.0
+
+pub fn Mods.tunable(m: Mods) -> bool {
+    for t in TWISTS { if m.has(t.of) { return true } }
+    false
+}
+
+fn Mods.turns(m: Mods) -> Vec<Turn> {
+    let out: Vec<Turn> = []
+    let y: f32 = 10.0
+    let last: Option<Mod> = .None
+    for i in 0..TWISTS.len() {
+        if !m.has(TWISTS[i].of) { continue }
+        let opens = last != .Some(TWISTS[i].of)
+        last = .Some(TWISTS[i].of)
+        if opens { y += TUNER_HEAD }
+        let h: f32 = if m.span(i) is .Some(_) { 58.0 } else { 42.0 }
+        out.push(Turn { at: i, y, h, opens })
+        y += h + 4.0
+    }
+    out
+}
+
+fn Mods.span(m: Mods, twist: u64) -> Option<(f64, f64)> {
+    match TWISTS[twist].dial {
+        .Slide(low, high, _, _) => .Some((low, high)),
+        .Own(low) => .Some(if m.on(DA_MORE) { (low, WIDEST_OWN) } else { (0.0, 10.0) }),
+        _ => .None,
+    }
+}
+
+fn Mods.tall(m: Mods) -> f32 {
+    let all = m.turns()
+    if all.is_empty() { return 0.0 }
+    let last = all[all.len() - 1]
+    last.y + last.h + 14.0
+}
+
+fn App.tuner_area(a: App, r: Room) -> Area {
+    let clear = clear_area(r)
+    let y = clear.y + clear.h + 10.0
+    Area { x: (clear.x + clear.w - TUNER).max(8.0), y, w: TUNER, h: a.mods.tall().min(r.h - 200.0 - y) }
+}
+
+fn App.turn_area(a: App, r: Room, t: Turn) -> Area {
+    let box = a.tuner_area(r)
+    Area { x: box.x + 32.0, y: box.y + t.y - a.tuned, w: box.w - 46.0, h: t.h }
+}
+
+fn App.own_of(a: App, twist: u64) -> f64 {
+    let own = if a.map is .Some(m) { m.own } else { Level {} }
+    (match twist {
+        DA_SIZE => own.size,
+        DA_DRAIN => own.drain,
+        DA_HARD => own.hard,
+        _ => own.approach,
+    }).to_f64()
+}
+
+fn App.turned(a: App, twist: u64) -> f64 { if TWISTS[twist].dial is .Own(_) && a.mods.dials[twist] == OWN { a.own_of(twist) } else { a.mods.dials[twist] } }
+
+fn App.turn_text(a: App, twist: u64) -> str {
+    let v = a.turned(twist)
+    let own = a.mods.dials[twist] == OWN
+    match TWISTS[twist].dial {
+        .Slide(_, _, _, unit) => told(v, unit),
+        .Own(_) => if own { "${fixed(v, 1)}, as in the map" } else { fixed(v, 1) },
+        .Words(words) => word_of(words, v.to_u64()),
+        .Seed => if !own { fixed(v, 0) } else if a.typing == .Some(twist) { "type a number" } else { "random" },
+        _ => "",
+    }
+}
+
+fn App.twist(mut a: App, twist: u64, v: f64) {
+    let .Some((low, high)) = a.mods.span(twist) else {
+        a.mods = a.mods.with(twist, v)
+        return
+    }
+    let step = if TWISTS[twist].dial is .Slide(_, _, s, _) { s } else { 0.1 }
+    let whole = (1.0 / step).round()
+    let near = if step < 1.0 { (v * whole).round() / whole } else { (v / step).round() * step }
+    a.mods = a.mods.with(twist, near.clamp(low, high))
+}
+
+fn App.drag_twist(mut a: App, r: Room, twist: u64) {
+    let .Some((low, high)) = a.mods.span(twist) else { return }
+    for t in a.mods.turns() {
+        if t.at != twist { continue }
+        let s = slider_area(a.turn_area(r, t))
+        a.twist(twist, low + ((a.pointer.x - s.x) / s.w).to_f64().clamp(0.0, 1.0) * (high - low))
+    }
+}
+
+fn App.press_twist(mut a: App, twist: u64) {
+    let v = a.mods.dials[twist]
+    match TWISTS[twist].dial {
+        .Flag => a.twist(twist, 1.0 - v),
+        .Words(words) => a.twist(twist, (v + 1.0) % words.split("|").len().to_f64()),
+        .Seed => {
+            a.typing = .Some(twist)
+            a.mods.dials[twist] = OWN
+        }
+        _ => {}
+    }
+}
+
+pub fn App.type_seed(mut a: App, twist: u64, code: u32) {
+    if code < 48 || code > 57 { return }
+    let v = a.mods.dials[twist]
+    let next = (if v == OWN { 0.0 } else { v }) * 10.0 + (code - 48).to_f64()
+    if next <= MOST_SEED { a.mods.dials[twist] = next }
+}
+
+fn App.click_tuner(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    for t in a.mods.turns() {
+        let area = a.turn_area(r, t)
+        if revert_area(area).holds(a.pointer) && a.mods.dials[t.at] != PLAIN[t.at] {
+            a.mods = a.mods.with(t.at, PLAIN[t.at])
+            a.peek()
+            return
+        }
+        if !area.holds(a.pointer) { continue }
+        if a.mods.span(t.at) is .None {
+            a.press_twist(t.at)
+            a.peek()
+        } else if a.pointer.y >= area.y + 22.0 {
+            a.dragged = .Some(DRAG_TWIST + t.at)
+            a.drag_twist(r, t.at)
+        }
+        return
+    }
+}
+
+fn App.touch_tuner(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if a.dragged is .Some(i) && i >= DRAG_TWIST {
+        if t.kind == MOVED || t.kind == RELEASED { a.drag_twist(r, i - DRAG_TWIST) }
+        if t.kind == RELEASED {
+            a.dragged = .None
+            a.peek()
+        }
+        return true
+    }
+    if !a.tuning { return false }
+    if a.typing is .Some(twist) {
+        if t.kind == TYPED { a.type_seed(twist, t.code) }
+        if t.kind == PRESSED && t.code < MOUSE {
+            let v = a.mods.dials[twist]
+            if t.code == BACKSPACE { a.mods.dials[twist] = if v < 10.0 { OWN } else { (v / 10.0).floor() } }
+            if t.code == ESCAPE || t.code == ENTER || t.code == KEYPAD_ENTER {
+                a.typing = .None
+                a.peek()
+            }
+            return true
+        }
+        if t.kind == PRESSED { a.typing = .None }
+    }
+    let area = a.tuner_area(r)
+    if t.kind == SCROLLED { a.tuned_to = (a.tuned_to - t.y).clamp(0.0, a.mods.tall() - area.h) }
+    if t.kind == PRESSED && t.code == ESCAPE {
+        a.tuning = false
+        return true
+    }
+    if t.kind != PRESSED || t.code != MOUSE || !area.holds(a.pointer) { return false }
+    a.click_tuner(r)
+    true
+}
+
+fn App.draw_tuner(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.tune * a.flow.mods
+    if k <= 0.01 { return }
+    let veil = c.veil
+    c.veil = veil * k
+    c.slide = P { y: (k - 1.0) * 24.0 }
+    let box = a.tuner_area(c.room)
+    c.shadow(box, 12.0, 22.0, 0xB0000000, 0.0)
+    c.frame(box, 12.0, BASE, BRIGHT, 1.5)
+    for t in a.mods.turns() {
+        let area = a.turn_area(c.room, t)
+        let twist = TWISTS[t.at]
+        if t.opens && area.y - TUNER_HEAD >= box.y - 4.0 && area.y - 10.0 < box.y + box.h {
+            let card = MODS[twist.of.place()]
+            let y = area.y - TUNER_HEAD / 2.0
+            c.write(card.short, P { x: area.x + 14.0, y }, 14.0, .Round, PACKS[pack_of(twist.of.place())].tone, 0.0)
+            c.write(card.title, P { x: area.x + 46.0, y }, 16.0, .Bold, WHITE, 0.0)
+        }
+        let over = (box.y + 4.0 - area.y).max(area.y + area.h - box.y - box.h + 4.0)
+        if over > FRINGE { continue }
+        c.veil = veil * k * (1.0 - over.max(0.0) / FRINGE)
+        if a.mods.dials[t.at] != PLAIN[t.at] { c.draw_revert(area, a.pointer) }
+        let span = a.mods.span(t.at)
+        let share: Option<f32> = .None
+        if span is .Some((low, high)) { share = .Some(((a.turned(t.at) - low) / (high - low)).clamp(0.0, 1.0).to_f32()) }
+        let yes: Option<bool> = if twist.dial is .Flag { .Some(a.mods.on(t.at)) } else { .None }
+        c.draw_dial(area, Face { name: twist.name.clone(), text: a.turn_text(t.at), sliding: span is .Some(_), share, yes, over: area.holds(a.pointer), lit: a.typing == .Some(t.at), held: a.dragged == .Some(DRAG_TWIST + t.at) })
+    }
+    c.slide = P {}
+    c.veil = veil
+}

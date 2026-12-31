@@ -326,7 +326,9 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.peek()
         }
         SPOT_SORT => { a.sorting = !sorting }
+        SPOT_TUNE => { a.tuning = !a.tuning && a.mods.tunable() }
         SPOT_CLEAR => {
+            a.tuning = false
             a.mods = Mods {}
             a.peek()
         }

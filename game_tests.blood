@@ -436,3 +436,22 @@ test "a score remembers the settings of its mods" {
     assert p.played() == .Some(m) && m.dials[RD_SEED] == 77.0 && p.mods == "DTRD 1.30×"
     assert (Past { mods: "HDDT" }).played() == .Some(Mods {}.toggled(.Hidden).toggled(.DoubleTime))
 }
+
+test "mod keys work by place or as in osu!stable" {
+    let (q, d, k) = (12u32, 2u32, 40u32)
+    assert keyed_mods(0, q) == [0u64] && MODS[keyed_mods(0, d)[0]].short == "PF" && MODS[keyed_mods(0, k)[0]].short == "FL"
+    assert [MODS[i].short.clone() for i in keyed_mods(1, d)] == ["DT", "NC"] && keyed_mods(1, k).is_empty()
+    for i in 0..MODS.len() { assert MODS[i].id.place() == i && i >= PACKS[pack_of(i)].first && i < PACKS[pack_of(i)].last }
+}
+
+test "every mod setting starts inside its own limits" {
+    let m = Mods {}
+    let (sliding, outside): (u64, u64) = (0, 0)
+    for i in 0..TWISTS.len() {
+        let (low, high) = m.span(i) ?? (0.0, 0.0)
+        if high == low || PLAIN[i] == OWN { continue }
+        sliding += 1
+        if PLAIN[i] < low || PLAIN[i] > high { outside += 1 }
+    }
+    assert sliding > 20 && outside == 0
+}

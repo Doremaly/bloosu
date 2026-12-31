@@ -26,6 +26,7 @@ namespace bloosu
     skip: u32 = SPACE
     pause: u32 = NO_KEY
     hide: u32 = TAB
+    mod_keys: u64 = 0
     clicks: bool = true
     skin: str = ""
     map_sounds: bool = true
@@ -58,7 +59,7 @@ namespace bloosu
     order: u64 = 0
 }
 
-@derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Full, Small, Frames, Parallax, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -68,7 +69,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
 const PARTS: [(str, u32); 9] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 53] = [
+const KNOBS: [Knob; 54] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
     Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
@@ -116,6 +117,7 @@ const KNOBS: [Knob; 53] = [
     Knob { part: 5, id: .Skip, name: "Skip the start", dial: .Key },
     Knob { part: 5, id: .Pause, name: "Pause, besides Esc", dial: .Key },
     Knob { part: 5, id: .Hide, name: "Show or hide the interface", dial: .Key },
+    Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
     Knob { part: 6, id: .Full, name: "Full screen", dial: .Flag },
     Knob { part: 6, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 6, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
@@ -175,6 +177,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Skip => s.skip.to_f64(),
         .Pause => s.pause.to_f64(),
         .Hide => s.hide.to_f64(),
+        .ModKeys => s.mod_keys.to_f64(),
         .Full => bit(s.full),
         .Small => s.small,
         .Frames => s.frames.to_f64(),
@@ -233,6 +236,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Skip => { s.skip = v.to_u32() }
         .Pause => { s.pause = v.to_u32() }
         .Hide => { s.hide = v.to_u32() }
+        .ModKeys => { s.mod_keys = v.to_u64() }
         .Full => { s.full = on }
         .Small => { s.small = v }
         .Frames => { s.frames = v.to_u64() }

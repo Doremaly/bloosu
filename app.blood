@@ -66,6 +66,10 @@ pub struct App {
     board_push: f32 = 0.0
     slid: f32 = 0.0
     slid_to: f32 = 0.0
+    tuning: bool = false
+    tuned: f32 = 0.0
+    tuned_to: f32 = 0.0
+    typing: Option<u64> = .None
     facts: Facts = Facts {}
     warm: Vec<f32> = Vec.filled(WARMS, 0.0)
     flow: Flow = Flow {}
@@ -503,6 +507,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.move_on()
     a.scroll = glide(a.scroll, a.goal, a.passed, 0.07)
     a.slid = glide(a.slid, a.slid_to, a.passed, 0.05)
+    a.tuned = glide(a.tuned, a.tuned_to, a.passed, 0.05)
     if a.screen is .Select { a.dress(c.room) }
     match a.screen {
         .Menu | .Select | .Load => a.draw_lobby(mut c),

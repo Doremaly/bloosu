@@ -35,6 +35,7 @@ fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac } fails { Br
     a.move_on()
     a.scroll = a.goal
     a.slid = a.slid_to
+    a.tuned = a.tuned_to
     a.draw_lobby(mut c)
     shoot(c, path)?
 }
