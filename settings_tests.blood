@@ -44,7 +44,7 @@ test "a slider starts inside its range" {
         all += 1
         if low <= v && v <= high && step > 0.0 && step < high - low { good += 1 }
     }
-    assert all == 12 && good == all
+    assert all == 13 && good == all
 }
 
 test "two actions never share a key" {
@@ -71,4 +71,11 @@ test "both left keys press the left button" {
     assert keys_of(1) == LEFT && keys_of(16) == LEFT && keys_of(4) == LEFT
     assert keys_of(2) == RIGHT && keys_of(32) == RIGHT && keys_of(8) == RIGHT
     assert keys_of(17) == LEFT && keys_of(48) == LEFT | RIGHT
+}
+
+test "a background that stood still stays still" {
+    assert Settings.told("{\"parallax\":false}").lean == 0.0 && Settings.told("{\"parallax\":true}").lean == 1.0
+    let s = Settings.told("{\"parallax\":false}")
+    s.lean = 1.5
+    assert Settings.told(std.json.encode(s)).lean == 1.5
 }

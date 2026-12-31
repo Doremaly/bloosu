@@ -101,9 +101,9 @@ pub fn Play.new(move map: Beatmap) -> Play {
 pub fn Play.reach(mut p: Play, to: f64) {
     if p.reel is .Some(_) {
         let .Some(reel) = p.reel.take() else { return }
-        let from = reel.next
+        let (from, held) = (reel.next, p.game.keys)
         p.game.follow(mut reel, to)
-        p.count(reel, from)
+        p.count(reel, from, held)
         p.reel = .Some(move reel)
         p.leave(p.game.now, p.game.cursor)
         return
@@ -115,15 +115,15 @@ pub fn Play.reach(mut p: Play, to: f64) {
     p.tape.push(Frame { at, spot: p.game.cursor, keys: IDLE_KEYS })
 }
 
-fn Play.count(mut p: Play, r: Reel, from: u64) {
+fn Play.count(mut p: Play, r: Reel, from: u64, held: u8) {
     if p.game.relaxed { return }
-    let old: u8 = if from > 0 { r.frames[from - 1].keys } else { 0 }
+    let old = held
     for i in from..r.next {
         let f = r.frames[i]
         if f.keys & IDLE_KEYS != 0 { continue }
         let fresh = f.keys & (255 - old) & (LEFT | RIGHT)
         old = f.keys
-        if fresh == 0 { continue }
+        if fresh == 0 || f.keys & HELD != 0 { continue }
         if fresh & LEFT != 0 { p.counts[0] += 1 }
         if fresh & RIGHT != 0 { p.counts[1] += 1 }
         p.tap(f.at, f.spot)

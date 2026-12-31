@@ -6,29 +6,36 @@ fn long_board() -> (App, Room) {
     (move a, Room { w: 1280.0, h: 800.0, scale: 2.0 })
 }
 
+fn App.hold(mut a: App, r: Room, roll: Roll, x: f32, y: f32) {
+    a.pointer = P { x, y }
+    a.grab(r, roll, Touch { at: 1.0, kind: PRESSED, code: MOUSE })
+}
+
+fn App.pull(mut a: App, r: Room, x: f32, y: f32, at: f64) {
+    a.pointer = P { x, y }
+    a.haul(r, at)
+}
+
+fn App.last_row(a: App, r: Room) -> f32 { a.reach_of(r, .Board).most }
+
 test "a press on a list is a click until the pointer moves away" {
     let (a, r) = long_board()
-    a.pointer = P { x: 200.0, y: 500.0 }
-    a.grab(r, .Board)
-    a.pointer = P { x: 203.0, y: 497.0 }
-    a.haul(r)
-    assert a.board_at == 0 && a.let_go()
-    a.grab(r, .Board)
-    a.pointer = P { x: 203.0, y: 497.0 - 3.0 * LINE }
-    a.haul(r)
-    assert a.board_at == 3 && !a.let_go() && a.grip is .None
+    a.hold(r, .Board, 200.0, 500.0)
+    a.pull(r, 203.0, 497.0, 1.01)
+    assert a.stack.at == 0.0 && a.let_go(r, 1.02)
+    a.hold(r, .Board, 200.0, 500.0)
+    a.pull(r, 203.0, 500.0 - 3.0 * LINE, 1.01)
+    assert a.stack.at == 3.0 * LINE && !a.let_go(r, 3.0) && a.grip is .None
 }
 
 test "a list follows the pointer and stops at its ends" {
     let (a, r) = long_board()
-    a.pointer = P { x: 200.0, y: 500.0 }
-    a.grab(r, .Board)
-    a.pointer = P { x: 200.0, y: -90000.0 }
-    a.haul(r)
-    assert a.board_at == 60 - board_room(r)
-    a.pointer = P { x: 200.0, y: 90000.0 }
-    a.haul(r)
-    assert a.board_at == 0
+    a.hold(r, .Board, 200.0, 500.0)
+    a.pull(r, 200.0, -90000.0, 1.01)
+    let end = a.past_area(r, 59)
+    assert a.stack.at == a.last_row(r) && (end.y + end.h - BOARD - board_tall(r)).abs() < 1.0
+    a.pull(r, 200.0, 90000.0, 1.02)
+    assert a.stack.at == 0.0
 }
 
 test "the bar jumps to the pointer, and its thumb stays on the rail" {
@@ -36,12 +43,76 @@ test "the bar jumps to the pointer, and its thumb stays on the rail" {
     let s = a.reach_of(r, .Board)
     a.pointer = P { x: s.rail.x + 2.0, y: s.rail.y + s.rail.h - 1.0 }
     assert a.on_rail(r, .Board)
-    a.grab(r, .Board)
-    assert a.board_at == 60 - board_room(r) && !a.let_go()
+    a.hold(r, .Board, a.pointer.x, a.pointer.y)
+    assert a.stack.at == a.last_row(r) && !a.let_go(r, 1.01)
     let end = a.reach_of(r, .Board).thumb()
     assert (end.y + end.h - s.rail.y - s.rail.h).abs() < 0.01 && end.h < s.rail.h
     a.board = [0]
     assert !a.on_rail(r, .Board)
+}
+
+test "a list let go in motion rolls on, one that was held still does not" {
+    for (wait, rolls) in [(0.0f64, true), (0.3, false)] {
+        let (a, r) = long_board()
+        a.hold(r, .Board, 200.0, 700.0)
+        for i in 1..=10u64 { a.pull(r, 200.0, 700.0 - i.to_f32() * 10.0, 1.0 + i.to_f64() * 0.01) }
+        assert a.stack.at == 100.0 && !a.let_go(r, 1.1 + wait)
+        assert (a.stack.to > 300.0) == rolls && (a.stack.to == 100.0) == !rolls
+        let first = a.stack.at
+        a.stack.flow(0.01)
+        if rolls { assert (a.stack.at - first - 10.0).abs() < 1.0 }
+        for _ in 0..400u32 { a.stack.flow(0.01) }
+        assert a.stack.at == a.stack.to
+    }
+}
+
+test "a list rolls on when the frames are slow" {
+    let (a, r) = long_board()
+    a.passed = 0.05
+    a.hold(r, .Board, 200.0, 700.0)
+    for i in 1..=10u64 { a.pull(r, 200.0, 700.0 - i.to_f32() * 10.0, 1.0 + i.to_f64() * 0.01) }
+    assert !a.let_go(r, 1.15) && a.stack.to > 300.0
+}
+
+test "a roll that meets the end keeps its speed and stops there" {
+    let d = Drift { at: 900.0, to: 900.0 }
+    d.fling(3000.0, 1000.0)
+    assert d.to == 1000.0
+    d.flow(0.002)
+    assert (d.at - 906.0).abs() < 0.5
+}
+
+test "a press stops a rolling list" {
+    let (a, r) = long_board()
+    a.stack = Drift { at: 200.0, to: 900.0 }
+    a.hold(r, .Board, 200.0, 500.0)
+    a.stack.flow(0.05)
+    assert a.stack.at == 200.0 && a.let_go(r, 1.01)
+}
+
+test "a wheel moves the goal at once and the list after it, a touchpad faster" {
+    let (a, r) = long_board()
+    let b = a.stack
+    a.wheel(r, .Board, Touch { kind: SCROLLED, y: -144.0 })
+    assert a.stack.at == b.at && a.stack.to == 144.0
+    a.stack.flow(0.05)
+    let slow = a.stack.at
+    a.stack = b
+    a.wheel(r, .Board, Touch { kind: SCROLLED, y: -144.0, code: PRECISE })
+    a.stack.flow(0.05)
+    assert slow > 30.0 && slow < 100.0 && a.stack.at > 130.0
+}
+
+test "scores under the edge of the list cannot be clicked" {
+    let (a, r) = long_board()
+    a.pointer = P { x: 200.0, y: BOARD + 10.0 }
+    assert a.past_at(r) == .Some(0)
+    a.stack.jump(LINE * 2.0 + 20.0)
+    assert a.past_at(r) == .Some(2)
+    a.pointer.y = BOARD - 6.0
+    assert a.past_at(r) is .None
+    a.pointer.y = BOARD + board_tall(r) + 6.0
+    assert a.past_at(r) is .None
 }
 
 test "moving the mouse never cuts the results short" {

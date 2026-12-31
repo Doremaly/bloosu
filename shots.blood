@@ -35,9 +35,10 @@ fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs 
     a.carry_mark(c.room)
     a.warm_up(c.room)
     a.move_on()
-    a.scroll = a.goal
-    a.slid = a.slid_to
-    a.tuned = a.tuned_to
+    a.scroll.jump(a.scroll.to)
+    a.stack.jump(a.stack.to)
+    a.slid.jump(a.slid.to)
+    a.tuned.jump(a.tuned.to)
     a.draw_lobby(mut c)
     shoot(c, path)?
 }

@@ -53,7 +53,7 @@ fn App.tuner_area(a: App, r: Room) -> Area {
 
 fn App.turn_area(a: App, r: Room, t: Turn) -> Area {
     let box = a.tuner_area(r)
-    Area { x: box.x + 32.0, y: box.y + t.y - a.tuned, w: box.w - 46.0, h: t.h }
+    Area { x: box.x + 32.0, y: box.y + t.y - a.tuned.at, w: box.w - 46.0, h: t.h }
 }
 
 fn App.own_of(a: App, twist: u64) -> f64 {
@@ -164,7 +164,7 @@ fn App.touch_tuner(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         if t.kind == PRESSED { a.typing = .None }
     }
     let area = a.tuner_area(r)
-    if t.kind == SCROLLED { a.tuned_to = (a.tuned_to - t.y).clamp(0.0, a.mods.tall() - area.h) }
+    if t.kind == SCROLLED { a.tuned.aim((a.tuned.to - t.y).clamp(0.0, a.mods.tall() - area.h), t.pace()) }
     if t.kind == PRESSED && t.code == ESCAPE {
         a.tuning = false
         return true

@@ -577,6 +577,7 @@ static void take(NSEvent *e) {
         bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
+            t.code = e.hasPreciseScrollingDeltas;
             t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0) / g.zoom);
         }
         if (down && inside) t.kind = PRESSED;

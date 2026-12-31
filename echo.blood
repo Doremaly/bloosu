@@ -69,8 +69,7 @@ fn App.touching(a: App, r: Room) -> u64 {
         .Chart(i) => 3000000 + i,
         .None => {
             if a.detailed || !(a.panel is .None) || !(a.fold is .None) { return NOWHERE }
-            for i in 0..std.num.min(board_room(r), a.board.len() - a.board_at) { if board_line(r, i).catches(a.pointer) { return 4000 + a.board_at + i } }
-            NOWHERE
+            if a.past_at(r) is .Some(place) { 4000 + place } else { NOWHERE }
         }
     }
 }

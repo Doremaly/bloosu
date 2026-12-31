@@ -53,7 +53,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 59 settings with a search and a way back to the default for each one
+- 60 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - all 46 mods of osu!lazer with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
@@ -81,6 +81,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | click the circle, Enter, Space or P | open the menu, then play |
 | O | settings |
 | ← and → | previous and next song |
+| Esc | close the menu, then ask to quit |
 
 | In song select | |
 |---|---|
@@ -92,7 +93,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | right click there | add or remove the whole song |
 | click a score | see its results, and watch the replay from there |
 | right click on Mods | turn all mods off |
-| drag a list or its bar | scroll |
+| drag a list or its bar | scroll; a list let go in motion rolls on |
+| hold the right button on the songs | go straight to that place of the list |
 | F11, on Mac ⌃⌘F | full screen |
 
 | On the mod screen | |

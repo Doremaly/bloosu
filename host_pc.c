@@ -742,6 +742,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_MOUSE_WHEEL:
             t.kind = SCROLLED;
             t.x = g.spot_x;
+            t.code = e->wheel.y != SDL_roundf(e->wheel.y);
             t.y = e->wheel.y * 72.0f;
             push(t);
             break;

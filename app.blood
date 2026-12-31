@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Failed }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -55,8 +55,7 @@ pub struct App {
     today: i64 = 0
     pointer: P = P {}
     rest: P = P {}
-    scroll: f32 = 0.0
-    goal: f32 = 0.0
+    scroll: Drift = Drift {}
     height: f32 = 800.0
     heard: Option<u64> = .None
     chosen: f64 = 0.0
@@ -82,13 +81,10 @@ pub struct App {
     high: f64 = MOST
     shut_at: u64 = 0
     shut_tall: f32 = 0.0
-    board_at: u64 = 0
-    board_push: f32 = 0.0
-    slid: f32 = 0.0
-    slid_to: f32 = 0.0
+    stack: Drift = Drift {}
+    slid: Drift = Drift {}
     tuning: bool = false
-    tuned: f32 = 0.0
-    tuned_to: f32 = 0.0
+    tuned: Drift = Drift {}
     typing: Option<u64> = .None
     facts: Facts = Facts {}
     warm: Vec<f32> = Vec.filled(WARMS, 0.0)
@@ -320,7 +316,8 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
 }
 
 fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.halt is .Failed || a.play.game.map.mods.live() { a.heard = .None }
+    if a.halt is .Failed { a.heard = .None }
+    if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
     if a.halt is .Menu | .Aim { Mac.song_roll(1) }
     if a.settings.group == GROUP_LAST || a.settings.group == GROUP_RANK { a.resift() }
     a.go(.Select)
@@ -464,7 +461,9 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 }
 
 fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    let was = a.pointer.x
     if t.points() { a.pointer = P { x: t.x, y: t.y } }
+    if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
         .Menu => a.touch_menu(t, r),
@@ -554,9 +553,10 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.warm_up(c.room)
     a.brush(c.room)
     a.move_on()
-    a.scroll = glide(a.scroll, a.goal, a.passed, 0.07)
-    a.slid = glide(a.slid, a.slid_to, a.passed, 0.05)
-    a.tuned = glide(a.tuned, a.tuned_to, a.passed, 0.05)
+    a.scroll.flow(a.passed)
+    a.stack.flow(a.passed)
+    a.slid.flow(a.passed)
+    a.tuned.flow(a.passed)
     if a.screen is .Select { a.dress(c.room) }
     match a.screen {
         .Menu | .Select | .Load => a.draw_lobby(mut c),

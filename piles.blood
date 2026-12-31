@@ -156,7 +156,7 @@ fn App.piles_area(a: App, r: Room) -> Area {
 
 fn App.pile_line(a: App, r: Room, i: u64) -> Area {
     let box = a.piles_area(r)
-    Area { x: box.x + 24.0, y: box.y + 96.0 + i.to_f32() * PILE_LINE - a.slid, w: box.w - 48.0, h: PILE_LINE - 8.0 }
+    Area { x: box.x + 24.0, y: box.y + 96.0 + i.to_f32() * PILE_LINE - a.slid.at, w: box.w - 48.0, h: PILE_LINE - 8.0 }
 }
 
 fn doom_area(line: Area, sure: bool) -> Area { if sure { Area { x: line.x + line.w - 92.0, y: line.y, w: 92.0, h: line.h } } else { Area { x: line.x + line.w - 38.0, y: line.y, w: 38.0, h: line.h } } }
@@ -192,7 +192,7 @@ fn App.click_piles(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
 fn App.touch_piles(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.kind == SCROLLED {
         let tall = (a.piles.len() + 1).to_f32() * PILE_LINE + 110.0
-        a.slid_to = (a.slid_to - t.y).clamp(0.0, (tall - a.piles_area(r).h).max(0.0))
+        a.slid.aim((a.slid.to - t.y).clamp(0.0, (tall - a.piles_area(r).h).max(0.0)), t.pace())
     }
     if t.kind == TYPED && a.naming is .Some(_) && a.draft.len() < NAME_ROOM && t.code >= 32 { std.text.push_scalar(mut a.draft, t.code) }
     if t.kind != PRESSED { return }

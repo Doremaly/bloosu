@@ -4,6 +4,7 @@ const SONG_H: f32 = 72.0
 const CHART_H: f32 = 45.0
 const GAP: f32 = 4.0
 const LINE: f32 = 53.0
+const SLIPPING: f32 = 44.0
 const BOARD: f32 = 298.0
 const FOOT: f32 = 50.0
 const CREST: f32 = 142.0
@@ -34,12 +35,19 @@ fn star_x(r: Room, stars: f64) -> f32 {
     lerp(bar.x + 18.0, bar.x + bar.w - 18.0, (stars / MOST).to_f32())
 }
 
-fn board_line(r: Room, i: u64) -> Area {
-    let y = BOARD + i.to_f32() * LINE
+fn board_line(r: Room, y: f32) -> Area {
     Area { x: -60.0, y, w: wing(r) - SLANT * y + 60.0, h: LINE - GAP }
 }
 
-fn board_room(r: Room) -> u64 { ((r.h - 90.0 - BOARD) / LINE).max(0.0).to_u64() }
+fn board_tall(r: Room) -> f32 { ((r.h - 90.0 - BOARD) / LINE).max(1.0).floor() * LINE - GAP }
+
+fn App.past_area(a: App, r: Room, place: u64) -> Area { board_line(r, r.snap(BOARD + place.to_f32() * LINE - a.stack.at)) }
+
+fn App.past_at(a: App, r: Room) -> Option<u64> {
+    if a.pointer.y < BOARD || a.pointer.y > BOARD + board_tall(r) { return .None }
+    for place in 0..a.board.len() { if a.past_area(r, place).catches(a.pointer) { return .Some(place) } }
+    .None
+}
 
 fn App.hang_back(mut a: App) needs { Mac } {
     let own = if a.map is .Some(m) { a.library.songs[a.song].files.lookup(plain(m.back)) ?? "" } else { "" }
@@ -139,8 +147,7 @@ fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
     a.row = std.u64.MAX
     a.waiting = .None
     a.hunt = ""
-    a.slid = 0.0
-    a.slid_to = 0.0
+    a.slid.jump(0.0)
     a.mute = true
     if panel is .Options { a.settings.full = Mac.full(2) == 1 }
     a.fold = .None
@@ -177,7 +184,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         SPOT_DETAILS => { a.detailed = true }
         SPOT_ORDER => {
             a.settings.order = (a.settings.order + 1) % ORDERS.len()
-            a.board_at = 0
+            a.stack.jump(0.0)
             a.keep()
             a.peek()
         }
@@ -210,19 +217,19 @@ fn Room.crisp(r: Room, a: Area) -> Area {
 }
 
 fn App.head_area(a: App, r: Room, k: Rack, i: u64) -> Area {
-    let y = k.head(i, a.flow.unfold) - a.scroll + list_middle(r)
+    let y = k.head(i, a.flow.unfold) - a.scroll.at + list_middle(r)
     let x = panel_left(r, y + HEAD_TALL / 2.0) + 6.0 - (if i == k.shelf { 12.0 * a.flow.spread } else { 0.0 })
     r.crisp(Area { x, y, w: r.w - x + 20.0, h: HEAD_TALL })
 }
 
 fn App.song_area(a: App, r: Room, k: Rack, i: u64) -> Area {
-    let y = k.song(i, a.flow.unfold) - a.scroll + list_middle(r)
+    let y = k.song(i, a.flow.unfold) - a.scroll.at + list_middle(r)
     let x = panel_left(r, y + SONG_H / 2.0) + 14.0 - (if i == k.row { 16.0 } else { 0.0 })
     r.crisp(Area { x, y, w: r.w - x + 20.0, h: SONG_H })
 }
 
 fn App.chart_area(a: App, r: Room, k: Rack, i: u64) -> Area {
-    let y = k.chart(i, a.flow.unfold) - a.scroll + list_middle(r)
+    let y = k.chart(i, a.flow.unfold) - a.scroll.at + list_middle(r)
     let x = panel_left(r, y + CHART_H / 2.0) - 6.0 - (if a.shown[i] == a.chart { 25.0 * a.flow.step } else { 0.0 })
     r.crisp(Area { x, y, w: r.w - x + 20.0, h: CHART_H })
 }
@@ -291,11 +298,9 @@ fn App.click(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
         .None => {}
     }
     if a.detailed { return }
-    for i in 0..std.num.min(board_room(r), a.board.len() - a.board_at) {
-        if !board_line(r, i).catches(a.pointer) { continue }
-        let past = a.board[a.board_at + i]
+    if a.past_at(r) is .Some(place) {
+        let past = a.board[place]
         let _ = a.open_past(past, true)
-        return
     }
 }
 
@@ -328,27 +333,16 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         }
         return
     }
-    if a.grip is .Some(_) && a.panel is .None {
-        if t.kind == MOVED { a.haul(r) }
-        if t.kind == RELEASED && t.code == MOUSE && a.let_go() { a.click(r) }
-        if t.kind == MOVED || t.kind == RELEASED { return }
+    if a.grip is .Some(g) && a.panel is .None {
+        if t.kind == MOVED { a.haul(r, t.at) }
+        if g.freed(t) && a.let_go(r, t.at) { a.click(r) }
+        if t.kind == MOVED || t.kind == RELEASED || t.code >= MOUSE { return }
     }
     if t.kind == SCROLLED && !(a.fold is .None) {
         a.roll_fold(r, t.y)
         return
     }
-    if t.kind == SCROLLED && a.panel is .None {
-        if a.pointer.x > r.w / 2.0 {
-            a.goal = (a.goal - t.y).clamp(0.0, a.rack().whole())
-            a.scroll = a.goal
-        } else {
-            a.board_push += t.y
-            let steps = (a.board_push / 24.0).trunc()
-            a.board_push -= steps * 24.0
-            let most = a.board.len().to_i64() - board_room(r).to_i64()
-            a.board_at = std.num.clamp(a.board_at.to_i64() - steps.to_i64(), 0, std.num.max(most, 0)).to_u64()
-        }
-    }
+    if t.kind == SCROLLED && a.panel is .None { a.wheel(r, if a.pointer.x > r.w / 2.0 { .Songs } else { .Board }, t) }
     if !(a.panel is .None) && a.touch_panel(t, r) { return }
     if t.kind == TYPED { a.type_in(t.code) }
     if t.kind != PRESSED { return }
@@ -368,11 +362,12 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         F2 => a.surprise(),
         F3 => a.turn_sort(),
         F4 => a.toggle_panel(.Options),
-        MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll) } else { a.click(r) },
+        MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll, t) } else { a.click(r) },
         CLICK_RIGHT => {
             let id = a.spot_at(r) ?? WARMS
             if id == SPOT_MODS { a.do_select(SPOT_CLEAR) }
             if id >= SPOT_PLUS && id < WARMS { a.flip_pile(a.fold_from + id - SPOT_PLUS - 1, true) }
+            if a.roll_at(r) is .Some(.Songs) { a.grab(r, .Songs, t) }
         }
         _ => {}
     }
@@ -477,11 +472,15 @@ fn Past.player(p: Past) -> str { if p.own { "You" } else if p.by.is_empty() { "G
 
 fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
-    for i in 0..std.num.min(board_room(r), a.board.len() - a.board_at) {
-        let place = a.board_at + i
+    let veil = c.veil
+    let near: Option<u64> = if a.panel is .None && a.screen is .Select { a.past_at(r) } else { .None }
+    for place in 0..a.board.len() {
+        let area = a.past_area(r, place)
+        let out = (BOARD - area.y).max(area.y + area.h - BOARD - board_tall(r))
+        if out > SLIPPING { continue }
+        c.veil = veil * (1.0 - out.max(0.0) / SLIPPING)
         let past = a.library.pasts[a.board[place]]
-        let area = board_line(r, i)
-        let over = a.panel is .None && area.catches(a.pointer) && a.screen is .Select
+        let over = near == .Some(place)
         let tone = rank_tone(past.grade)
         let end = area.x + area.w
         let y = area.y + area.h / 2.0
@@ -507,8 +506,9 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
         c.write(grouped(past.total), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
         c.print(past.grade, P { x: end - 23.0, y }, 21.0, .Round, WHITE, 0.5)
     }
+    c.veil = veil
     if a.board.is_empty() {
-        let area = board_line(r, 0)
+        let area = board_line(r, BOARD)
         c.slab(area, 10.0, faded(BASE, 0.85))
         c.write("No scores yet", P { x: 26.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.0)
     }
@@ -725,12 +725,12 @@ fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
     a.draw_list(mut c)
     a.draw_rail(mut c, .Songs)
     c.slide = P { x: away * -660.0 }
-    a.draw_heading(mut c)
-    a.draw_tabs(mut c)
     if a.detailed { a.draw_facts(mut c) } else {
         a.draw_board(mut c)
         a.draw_rail(mut c, .Board)
     }
+    a.draw_heading(mut c)
+    a.draw_tabs(mut c)
     c.slide = P { y: away * -130.0 }
     a.draw_filter(mut c)
     c.slide = P {}

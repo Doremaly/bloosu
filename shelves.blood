@@ -185,12 +185,12 @@ fn App.resift(mut a: App) needs { Mac, std.sys.Fs } {
         a.shelf = place.0
         a.entry = place.1
         a.show_charts()
-        a.goal = a.centred()
+        a.scroll.jump(a.centred())
     } else { a.land(song, chart, .Some(place)) }
     a.flow.shut = 0.0
     a.flow.unfold = 1.0
     a.flow.spread = 1.0
-    a.scroll = a.goal
+    a.scroll.jump(a.scroll.to)
 }
 
 fn App.clear_filter(mut a: App) {
@@ -272,10 +272,10 @@ fn App.land(mut a: App, song: u64, chart: u64, place: Option<(u64, u64)>) needs 
     if entry != NOWHERE {
         if !a.shelves[shelf].entries[entry].charts.contains(a.chart) { a.chart = a.shelves[shelf].entries[entry].charts[0] }
         let now = a.rack()
-        a.scroll += (if same { now.song(entry, a.flow.unfold) } else { now.head(shelf, a.flow.unfold) }) - from
-        a.goal = a.centred()
+        a.scroll.at += (if same { now.song(entry, a.flow.unfold) } else { now.head(shelf, a.flow.unfold) }) - from
+        a.scroll.aim(a.centred(), STEADY)
     }
-    a.board_at = 0
+    a.stack.jump(0.0)
     a.library.open(song)
     a.peek()
     a.hang_back()
@@ -290,8 +290,7 @@ fn App.turn_shelf(mut a: App, i: u64) {
     a.flow.shut = 0.0
     a.flow.unfold = 1.0
     a.seat()
-    a.scroll += a.rack().head(i, 1.0) - from
-    a.goal = a.scroll
+    a.scroll.jump(a.scroll.at + a.rack().head(i, 1.0) - from)
 }
 
 fn App.beside(a: App, down: bool) -> (u64, u64) {
