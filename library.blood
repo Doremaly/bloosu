@@ -142,8 +142,8 @@ pub fn Past.played(p: Past) -> Option<Mods> {
 }
 
 fn acronyms(json: str) -> str fails { std.json.Bad } {
-    if Mods.told(std.json.Cursor.new(std.bytes.of_str(json)))? is .Some(m) { return m.label() }
     if json.is_empty() { return "" }
+    if Mods.told(std.json.Cursor.new(std.bytes.of_str(json)))? is .Some(m) { return m.label() }
     let out = ""
     let mods = std.json.Cursor.new(std.bytes.of_str(json))
     while mods.next_elem()? is .Some(m) { out.push(m.field("acronym")?.as_str()?) }

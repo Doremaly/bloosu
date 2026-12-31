@@ -437,6 +437,10 @@ test "a score remembers the settings of its mods" {
     assert (Past { mods: "HDDT" }).played() == .Some(Mods {}.toggled(.Hidden).toggled(.DoubleTime))
 }
 
+test "an osu! score without mods can be opened" {
+    for told in ["", "[]"] { assert acronyms(told)? == "" && (Past { mods: acronyms(told)?, rules: told.clone() }).played() == .Some(Mods {}) }
+}
+
 test "mod keys work by place or as in osu!stable" {
     let (q, d, k) = (12u32, 2u32, 40u32)
     assert keyed_mods(0, q) == [0u64] && MODS[keyed_mods(0, d)[0]].short == "PF" && MODS[keyed_mods(0, k)[0]].short == "FL"

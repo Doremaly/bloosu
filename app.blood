@@ -695,6 +695,8 @@ fn report() -> str needs { Mac } {
 
 @derive(Copy, Eq, Show) pub enum Broken { NoMaps, NoScreen, NoReplay, NoPicture }
 
+fn App.stir(mut a: App, now: f64) { a.awake = a.awake.max(now + 0.7) }
+
 pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
@@ -715,7 +717,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     loop {
         let flags = Mac.wait()
         if flags & CLOSED != 0 || a.quit { break }
-        if flags & TOUCHED != 0 { a.awake = Mac.now() + 0.7 }
+        if flags & TOUCHED != 0 { a.stir(Mac.now()) }
         Mac.size(mut c.room)
         while Mac.event(mut t) != 0 { a.touch(t, c.room) }
         if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }

@@ -44,6 +44,14 @@ test "the bar jumps to the pointer, and its thumb stays on the rail" {
     assert !a.on_rail(r, .Board)
 }
 
+test "moving the mouse never cuts the results short" {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Results, awake: 12.5 }
+    a.stir(10.1)
+    assert a.awake == 12.5
+    a.stir(20.0)
+    assert a.awake == 20.7
+}
+
 test "a score shows who played it" {
     assert Past { own: true }.player() == "You" && Past { by: "Someone" }.player() == "Someone" && Past {}.player() == "Guest"
     let old = std.json.decode<Past>("{\"chart\":\"abc\",\"total\":5,\"best\":1,\"accuracy\":1.0,\"date\":3,\"mods\":\"HD\",\"grade\":\"A\",\"replay\":\"x\",\"own\":true}")?
