@@ -1,0 +1,125 @@
+namespace bloosu
+
+@derive(Copy) struct Bead { at: P, go: P, r: f32 }
+
+pub struct Pool { high: Vec<f32> = [], flow: Vec<f32> = [], lag: Vec<f32> = [], beads: Vec<Bead> = [], count: f64 = 0.0, boiled: f64 = 0.0 }
+
+const CELLS: u64 = 18
+const GRAIN: f32 = 4.0
+const SPREAD: f32 = 0.0026
+const SINK: f32 = 0.00005
+const THICK: f32 = 0.0042
+const LAGS: f32 = 85.0
+const PULL: f32 = 0.0000262
+const PUSH: f32 = 0.0000075
+const BOILS: f64 = 85.0
+const HIGHEST: f32 = 0.9
+const BIG_BEAD: f32 = 0.045
+
+pub fn Pool.of(lanes: u64) -> Pool {
+    let n = lanes * CELLS + 1
+    Pool { high: Vec.filled(n, 0.0f32), flow: Vec.filled(n, 0.0f32), lag: Vec.filled(n, 0.0f32) }
+}
+
+fn speck(seed: f64, j: u64) -> f32 {
+    let v = (seed * 0.129898 + j.to_f64() * 78.233).sin() * 43758.5453
+    (v - v.floor()).to_f32()
+}
+
+fn Pool.knock(mut p: Pool, x: f32, force: f32, wide: f32) {
+    for i in 0..p.flow.len() {
+        let s = (i.to_f32() / CELLS.to_f32() - x) / wide
+        p.flow[i] += force * (1.0 - 2.0 * s * s) * (-s * s).exp()
+    }
+}
+
+fn Pool.fling(mut p: Pool, x: f32, rise: f32, count: u64) {
+    for j in 0..count {
+        p.count += 1.0
+        let (a, b, k) = (speck(p.count, 1) - 0.5, speck(p.count, 2), speck(p.count, 3))
+        p.beads.push(if j == 0 { Bead { at: P { x: x + a * 0.12, y: 0.0 }, go: P { x: a * 0.0004, y: rise * (0.9 + 0.2 * b) }, r: 0.052 + 0.02 * k } } else { Bead { at: P { x: x + a * 0.4, y: 0.0 }, go: P { x: a * 0.0022, y: rise * (0.45 + 0.4 * b) }, r: 0.02 + 0.022 * k } })
+    }
+}
+
+pub fn Pool.strike(mut p: Pool, lane: u64, force: f32) {
+    let x = lane.to_f32() + 0.5
+    p.knock(x, 0.0053 + 0.0052 * force, 0.2)
+    p.fling(x, 0.0041 + 0.0027 * force, if force > 0.9 { 4 } else if force > 0.7 { 3 } else { 1 })
+}
+
+pub fn Pool.heave(mut p: Pool, force: f32) {
+    for x in [0.0f32, p.high.len().to_f32() / CELLS.to_f32()] { p.knock(x, force, 0.55) }
+}
+
+pub fn Pool.settle(mut p: Pool, ms: f64, held: u64, drains: u64) {
+    let n = p.high.len()
+    if n < 2 || ms <= 0.0 { return }
+    p.boil(ms, drains)
+    let press = p.pressed(held)
+    let k = SPREAD * CELLS.to_f32() * SPREAD * CELLS.to_f32()
+    let times = (ms.to_f32() / GRAIN).ceil().to_u64()
+    let dt = ms.to_f32() / times.to_f32()
+    for _ in 0..times {
+        for i in 0..n {
+            let (a, b) = (p.high[if i == 0 { 1 } else { i - 1 }], p.high[if i + 1 == n { i - 1 } else { i + 1 }])
+            p.flow[i] += (k * (a + b - 2.0 * p.high[i]) - SINK * p.high[i] - THICK * p.flow[i] - press[i]) * dt
+        }
+        for i in 0..n {
+            p.high[i] += p.flow[i] * dt
+            p.lag[i] += (p.high[i] - p.lag[i]) * dt / LAGS
+        }
+    }
+    p.drop_beads(ms.to_f32())
+}
+
+fn Pool.boil(mut p: Pool, ms: f64, drains: u64) {
+    p.boiled += ms
+    if p.boiled < BOILS { return }
+    p.boiled = 0.0
+    for k in 0..p.high.len() / CELLS {
+        if drains & (1 << k) == 0 { continue }
+        p.count += 1.0
+        let x = k.to_f32() + 0.28 + 0.44 * speck(p.count, 4)
+        p.knock(x, 0.004, 0.14)
+        p.fling(x, 0.0042, 1)
+    }
+}
+
+fn Pool.pressed(p: Pool, held: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.filled(p.high.len(), 0.0f32)
+    for k in 0..p.high.len() / CELLS {
+        if held & (1 << k) == 0 { continue }
+        for i in 0..out.len() {
+            let s = (i.to_f32() / CELLS.to_f32() - k.to_f32() - 0.5) / 0.44
+            out[i] += PUSH * (-s * s * s * s).exp()
+        }
+    }
+    out
+}
+
+fn Pool.drop_beads(mut p: Pool, ms: f32) {
+    let left: Vec<Bead> = []
+    for bead in p.beads {
+        let b = bead
+        b.go.y -= PULL * ms
+        b.at = P { x: b.at.x + b.go.x * ms, y: b.at.y + b.go.y * ms }
+        if b.go.y > 0.0 || b.at.y > p.level(b.at.x, false) - b.r {
+            left.push(b)
+            continue
+        }
+        if b.r > BIG_BEAD { p.knock(b.at.x, -0.005, 0.1) }
+    }
+    p.beads = move left
+}
+
+pub fn Pool.level(p: Pool, x: f32, late: bool) -> f32 {
+    let n = p.high.len()
+    if n < 2 { return 0.0 }
+    let at = (x * CELLS.to_f32()).clamp(0.0, (n - 1).to_f32())
+    let i = std.num.min(at.floor().to_u64(), n - 2)
+    let t = at - i.to_f32()
+    let near = [if late { p.lag[j] } else { p.high[j] } for j in [if i == 0 { 0 } else { i - 1 }, i, i + 1, std.num.min(i + 2, n - 1)]]
+    let (a, b, c, d) = (near[0], near[1], near[2], near[3])
+    let h = b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+    h / (1.0 + h.abs() / HIGHEST)
+}

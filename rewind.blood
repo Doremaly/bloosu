@@ -14,6 +14,7 @@ pub fn Play.run(mut p: Play, k: Kit, to: f64) needs { Mac } {
         p.reach(at)
         p.drain(k, 0.0, 0.0)
     }
+    if p.game.map.lanes > 0 { p.stage.pool = Pool.of(p.game.map.lanes) }
     for _ in 0..12u32 { p.settle(100.0) }
 }
 

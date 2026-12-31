@@ -250,6 +250,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     let mods = map.mods
     let play = Play.new(move map)
     play.stage.open = 0.0
+    play.stage.pool.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
     if play.reel is .None && play.game.map.lanes == 0 {
