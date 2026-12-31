@@ -878,8 +878,12 @@ void bc_pick(uint32_t folder) {
         panel.allowsMultipleSelection = !folder;
         panel.canChooseDirectories = folder;
         panel.canChooseFiles = !folder;
-        UTType *kind = folder ? nil : [UTType typeWithFilenameExtension:@"osz"];
-        if (kind) panel.allowedContentTypes = @[ kind ];
+        NSMutableArray<UTType *> *kinds = [NSMutableArray array];
+        for (NSString *end in @[ @"osz", @"osk", @"osr" ]) {
+            UTType *kind = [UTType typeWithFilenameExtension:end];
+            if (kind) [kinds addObject:kind];
+        }
+        if (!folder) panel.allowedContentTypes = kinds;
         if ([panel runModal] != NSModalResponseOK) return;
         [g.brought addObjectsFromArray:panel.URLs];
         g.flags |= TOUCHED;

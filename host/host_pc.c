@@ -682,7 +682,7 @@ static void SDLCALL chosen(void *ctx, const char *const *files, int filter) {
 }
 
 void bc_pick(uint32_t folder) {
-    static const SDL_DialogFileFilter kinds[] = { { "osu! maps", "osz" } };
+    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays", "osz;osk;osr" } };
     if (!g.picked) g.picked = SDL_RegisterEvents(1);
     if (folder) {
         SDL_ShowOpenFolderDialog(chosen, NULL, g.window, NULL, false);
