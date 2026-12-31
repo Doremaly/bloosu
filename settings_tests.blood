@@ -21,7 +21,7 @@ test "every setting is in the list once and keeps its value" {
             .Slide(low, high, _, _) => if old == low { high } else { low },
             .Words(words) => (old + 1.0) % words.split("|").len().to_f64(),
             .Key => 99.0,
-            .Skin | .Folder | .Seed | .Own(_) => continue,
+            .Skin | .Folder | .Lanes(_) | .Seed | .Own(_) => continue,
         }
         let s = Settings {}
         s.put(k.id, new)
@@ -44,7 +44,7 @@ test "a slider starts inside its range" {
         all += 1
         if low <= v && v <= high && step > 0.0 && step < high - low { good += 1 }
     }
-    assert all == 11 && good == all
+    assert all == 12 && good == all
 }
 
 test "two actions never share a key" {

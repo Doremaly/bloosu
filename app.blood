@@ -30,6 +30,7 @@ pub struct App {
     tops: Map<str, u64> = Map.new()
     record: bool = false
     waiting: Option<Tweak> = .None
+    taken: Vec<u32> = []
     hunt: str = ""
     mute: bool = false
     moved: Option<str> = .None
@@ -100,6 +101,7 @@ const F1: u32 = 122
 const F2: u32 = 120
 const F3: u32 = 99
 const F4: u32 = 118
+const F5: u32 = 96
 const CLICK_RIGHT: u32 = 1001
 const MINUS: u32 = 27
 const PLUS: u32 = 24
@@ -115,6 +117,7 @@ const SKIP_TO: f64 = 1000.0
 const OUTRO: f64 = 1200.0
 const READING: f64 = 0.006
 const RESUME: f32 = 28.0
+const COUNTED: f64 = 2.4
 
 fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catch { std.sys.IoError { .. } => a.say("cannot save settings in ${folder(a.home)}") } }
 
@@ -182,7 +185,7 @@ fn App.adjust(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
     true
 }
 
-fn App.worth(a: App) -> f64 { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) }
+fn App.worth(a: App) -> f64 { if a.falls() { a.mods.lanes_worth() } else { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) } }
 
 fn App.rate(a: App) -> f64 { a.play.game.rate }
 
@@ -220,7 +223,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     let play = Play.new(move map)
     play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
-    if play.reel is .None {
+    if play.reel is .None && play.game.map.lanes == 0 {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
     }
@@ -262,11 +265,17 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     true
 }
 
+fn App.learn(mut a: App) needs { Mac } {
+    let files = a.library.songs[a.song].files
+    a.kit.learn(mut a.play.board, files)
+    a.kit.study(a.play.game.map, if a.settings.map_sounds { files } else { Map.new() })
+}
+
 fn App.launch(mut a: App) needs { Mac } {
     let film = a.library.songs[a.song].files.lookup(plain(a.play.game.map.film)) ?? ""
     Mac.film_open(if a.play.game.map.film.is_empty() { "" } else { film })
     if a.settings.map_sounds { a.kit.open(a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
-    a.kit.learn(mut a.play.board, a.library.songs[a.song].files)
+    a.learn()
     let first = a.play.game.map.objects[0].start
     a.play_song((first - LEAD_IN * a.rate()).min(a.play.board.start), a.play.game.map.mods, a.rate())
     a.go(.Play)
@@ -337,6 +346,7 @@ fn App.choose_halt(mut a: App) needs { Mac, std.sys.Fs } {
                 return
             }
             a.halt = .Aim
+            a.since = Mac.now()
             a.catch_mouse()
         }
         1 => a.start(),
@@ -344,11 +354,32 @@ fn App.choose_halt(mut a: App) needs { Mac, std.sys.Fs } {
     }
 }
 
-fn App.skip(mut a: App, at: f64) needs { Mac } {
+fn App.skip(mut a: App, at: f64) -> bool needs { Mac } {
     let map = a.play.game.map
     let to = map.objects[0].start - map.preempt - SKIP_TO
+    let over = a.play.game.finished()
     if at < to - 500.0 { a.play_song(to, map.mods, a.rate()) }
-    if a.play.game.finished() { a.play.board.end = 0.0 }
+    if over { a.play.board.end = 0.0 }
+    at < to - 500.0 || over
+}
+
+fn App.lane_of(a: App, code: u32) -> Option<u64> {
+    let keys = a.settings.keys_for(a.play.game.map.lanes)
+    for k in 0..keys.len() { if keys[k] == code { return .Some(k) } }
+    .None
+}
+
+fn App.touch_lanes(mut a: App, t: Touch, k: u64, when: f64) needs { Mac, std.sys.Fs } {
+    if t.kind == PRESSED && t.code == a.settings.skip && a.skip(when) { return }
+    a.play.press_lane(when, k, t.kind == PRESSED)
+    a.play.drain(a.kit, a.settings.level() * a.play.hit_level(), if t.kind == PRESSED { t.at } else { 0.0 })
+    if a.play.lost() { a.lose() }
+}
+
+fn App.pace_lanes(mut a: App, by: f64) needs { Mac, std.sys.Fs } {
+    a.settings.fall = (a.settings.fall + by).clamp(1.0, 40.0)
+    a.say("scroll speed ${fixed(a.settings.fall, 1)}")
+    a.keep()
 }
 
 fn App.bit_of(a: App, code: u32) -> u8 {
@@ -363,6 +394,16 @@ fn App.bit_of(a: App, code: u32) -> u8 {
 
 fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let at = P { x: t.x, y: t.y }
+    let falls = a.play.game.map.lanes > 0
+    if falls && !a.watches() {
+        if t.kind == LOST { a.play.stage.held = 0 }
+        let lane: Option<u64> = if t.kind == PRESSED || t.kind == RELEASED { a.lane_of(t.code) } else { .None }
+        if lane is .Some(k) {
+            if a.halt is .None { a.touch_lanes(t, k, a.song_time(t.at)) }
+            if t.kind == RELEASED { a.play.stage.held = a.play.stage.held & (std.u64.MAX - (1u64 << k)) }
+            if a.halt is .None | .Aim || t.kind == RELEASED { return }
+        }
+    }
     if a.halt is .Menu | .Failed {
         if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..3u64 { if halt_area(r, i).catches(at) { a.row = i } } }
         if t.kind != PRESSED { return }
@@ -376,7 +417,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         if t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == MOUSE && halt_area(r, a.row).catches(at)) { a.choose_halt() }
         return
     }
-    let bit = a.bit_of(t.code)
+    let bit = if falls { 0 } else { a.bit_of(t.code) }
     let order = t.kind == PRESSED && bit == 0
     if order && t.code == a.settings.retry {
         a.start()
@@ -393,9 +434,13 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if order && a.adjust(t.code) { return }
+    if order && falls && (t.code == F3 || t.code == F4) {
+        a.pace_lanes(if t.code == F4 { 1.0 } else { -1.0 })
+        return
+    }
     let when = a.song_time(t.at)
     if order && t.code == a.settings.skip {
-        a.skip(when)
+        let _ = a.skip(when)
         return
     }
     let level = a.settings.level() * a.play.hit_level()
@@ -403,6 +448,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.touch_replay(t, r)
         return
     }
+    if falls { return }
     if a.halt is .Aim {
         if t.kind == PRESSED && (bit != 0 || t.code == MOUSE) && (a.play.game.map.mods.has(.Autopilot) || a.pointer.far(a.play.field(r, a.play.game.now).on(a.play.game.cursor)) < RESUME) {
             a.play.resume(bit)
@@ -434,6 +480,11 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
     let (live, seen) = (a.song_time(now), a.song_time(due))
     let level = a.settings.level() * a.play.hit_level()
+    if a.halt is .Aim && a.play.game.map.lanes > 0 && now - a.since > COUNTED {
+        a.play.free_lanes()
+        Mac.song_roll(1)
+        a.halt = .None
+    }
     let still = !(a.halt is .None)
     if !still {
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
@@ -482,6 +533,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
         grade: g.score.grade(),
         replay: "${a.today}-${chart.hash[..8]}-${g.total()}",
         own: true,
+        mode: g.map.mode,
     }
     a.record = if a.top_of(chart) is .Some(i) { a.library.pasts[i].total < past.total } else { true }
     keep_own(a.home, a.library.pasts, past, a.play.tape) catch { std.sys.IoError { .. } => a.say("cannot save the score in ${folder(a.home)}") }
@@ -560,7 +612,7 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.sift()
     a.rank()
     if a.library.songs.is_empty() { a.opened = true } else {
-        let first = a.draw_lot() % a.library.songs.len()
+        let first = a.any_song()
         a.choose(first, 0)
     }
 }
@@ -651,7 +703,7 @@ fn App.watch(mut a: App, name: str) needs { Mac, std.sys.Fs } fails { Broken } {
         for k in 0..a.library.songs[i].charts.len() {
             if name.is_empty() || !a.library.songs[i].charts[k].hash.starts_with(name) { continue }
             a.choose(i, k)
-            a.mods = Mods {}.toggled(.Auto)
+            a.mods = a.mods.toggled(.Auto)
             a.start()
             return
         }

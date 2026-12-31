@@ -403,6 +403,27 @@ pub fn Mods.worth(m: Mods, own: Level) -> f64 {
     out
 }
 
+pub fn Mods.lanes_worth(m: Mods) -> f64 {
+    let out: f64 = 1.0
+    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.WindUp, 0.5), (.WindDown, 0.5), (.AdaptiveSpeed, 0.5), (.Classic, 0.96)] { if m.has(one) { out *= v } }
+    let v = (m.rate() * 10.0).trunc() / 10.0
+    if m.has(.HalfTime) || m.has(.Daycore) { out *= 0.6 + v - 1.0 }
+    if m.has(.DoubleTime) || m.has(.Nightcore) { out *= 1.0 + (v - 1.0) / 5.0 }
+    out
+}
+
+pub fn Beatmap.worth(m: Beatmap) -> f64 { if m.lanes > 0 { m.mods.lanes_worth() } else { m.mods.worth(m.own) } }
+
+const LANE_MODS: str = "EZ NF HT DC HR SD PF DT NC HD AC DA CL RD MR AT CN WU WD MU AS"
+
+pub fn Mod.falls(m: Mod) -> bool { LANE_MODS.contains(MODS[m.place()].short) }
+
+pub fn Mods.fallen(m: Mods) -> Mods {
+    let out = m
+    for c in MODS { if !c.id.falls() { out.bits = out.bits & (std.u64.MAX - c.id.bit()) } }
+    out
+}
+
 fn Mods.changed(m: Mods, one: Mod) -> bool {
     for i in 0..TWISTS.len() { if TWISTS[i].of == one && m.dials[i] != PLAIN[i] { return true } }
     false

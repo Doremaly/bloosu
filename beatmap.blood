@@ -273,6 +273,14 @@ fn sample_of(cell: str) -> (Bank, u64) {
     (Bank { hit: bank_of(part[0]), more: bank_of(part[1]) }, custom)
 }
 
+fn Object.name_sample(mut o: Object, cells: Vec<str>) {
+    if cells.len() < 6 { return }
+    let part = cells[cells.len() - 1].split(":")
+    let from: u64 = if o.kind is .Hold { 4 } else { 3 }
+    if part.len() > from { o.loud = (real(part[from]) ?? 0.0).to_f32() / 100.0 }
+    if part.len() > from + 1 { o.file = plain(part[from + 1].trim()) }
+}
+
 fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.Malformed } {
     if cells.len() < 5 { fail std.Malformed { at: 0 } }
     let at = m.place(cells[0], cells[1])?
@@ -313,6 +321,7 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
         let end = if until.is_empty() { start } else { start.max(real(until)? + shift) }
         m.objects.push(Object { kind: .Hold, start, end, at, tip: at, sounds: [sound], banks: [bank], custom })
     } else { fail std.Malformed { at: 0 } }
+    if m.mode == MANIA { m.objects[m.objects.len() - 1].name_sample(cells) }
 }
 
 fn Beatmap.read_knots(m: Beatmap, text: str, origin: P) -> Vec<Knot> fails { std.Malformed } {

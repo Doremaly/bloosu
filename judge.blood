@@ -104,7 +104,7 @@ pub fn Game.new(move map: Beatmap) -> Game {
     g
 }
 
-pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(g.map.own)) }
+pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.worth()) }
 
 pub fn Game.finished(g: Game) -> bool { g.next == g.map.objects.len() }
 

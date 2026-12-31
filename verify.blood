@@ -52,7 +52,7 @@ fn verify(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.
         let g = Game.new(move map)
         let reel = replay.reel()
         g.follow(mut reel, std.f64.INFINITY)
-        let total = g.score.total(g.full, (if replay.version < REBALANCED { mods.once_worth() } else { mods.worth(g.map.own) }))
+        let total = g.score.total(g.full, (if replay.version < REBALANCED { mods.once_worth() } else { g.map.worth() }))
         let hits = g.score.tally.hits_match(replay.tally)
         let all = hits && g.score.best == replay.best && total == replay.total
         sum.played += 1

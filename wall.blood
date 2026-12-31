@@ -64,17 +64,20 @@ fn App.mod_spots(a: App, r: Room) -> Vec<Button> {
     let out = [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_CLEAR, area: clear_area(r) }, Button { id: SPOT_TUNE, area: tune_area(r) }]
     for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
     if a.tuning && a.tuner_area(r).holds(a.pointer) { return out }
-    for i in 0..MODS.len() { out.push(Button { id: SPOT_MOD + i, area: mod_area(r, i) }) }
+    for i in 0..MODS.len() { if a.offers(i) { out.push(Button { id: SPOT_MOD + i, area: mod_area(r, i) }) } }
     out
 }
 
+fn App.offers(a: App, i: u64) -> bool { !a.falls() || MODS[i].id.falls() }
+
 fn App.flip_mod(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    if !a.offers(i) { return }
     a.mods = a.mods.toggled(MODS[i].id)
     a.row = i
     a.typing = .None
     a.tuned_to = 0.0
     if MODS[i].id is .DifficultyAdjust && a.mods.has(.DifficultyAdjust) { a.tuning = true }
-    if !a.mods.tunable() { a.tuning = false }
+    if a.turns().is_empty() { a.tuning = false }
     a.peek()
 }
 
@@ -94,7 +97,7 @@ pub fn keyed_mods(style: u64, code: u32) -> Vec<u64> {
 }
 
 fn App.press_mod(mut a: App, code: u32) needs { Mac, std.sys.Fs } {
-    let all = keyed_mods(a.settings.mod_keys, code)
+    let all = [i for i in keyed_mods(a.settings.mod_keys, code) if a.offers(i)]
     if all.is_empty() { return }
     let row = a.row
     let next: u64 = 0
@@ -118,7 +121,7 @@ fn App.walk_mods(mut a: App, r: Room, right: f32, down: f32) {
         let to = mod_area(r, i)
         let (x, y) = ((to.x + SLANT * to.y - from.x - SLANT * from.y) / (from.w + WALL_GAP), (to.y - from.y) / from.h)
         let along = x * right + y * down
-        if along < 0.5 { continue }
+        if along < 0.5 || !a.offers(i) { continue }
         let far = along + 20.0 * (x * down).abs() + 0.05 * (y * right).abs() + (if right != 0.0 { 20.0 * along } else { 0.0 })
         if far < least {
             best = i
@@ -178,7 +181,7 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     c.slab(clear, 8.0, if a.mods.bits != 0 { lit(PINK, a.warm[SPOT_CLEAR]) } else { lit(BRIGHT, a.warm[SPOT_CLEAR]) })
     c.write("clear all", P { x: clear.x + clear.w / 2.0, y: clear.y + 18.0 }, 14.0, .Bold, faded(WHITE, if a.mods.bits != 0 { 1.0 } else { 0.5 }), 0.5)
     let tune = tune_area(r)
-    let open = a.mods.tunable()
+    let open = !a.turns().is_empty()
     c.slab(tune, 8.0, if a.tuning { lit(PINK, a.warm[SPOT_TUNE]) } else { lit(BRIGHT, if open { a.warm[SPOT_TUNE] } else { 0.0 }) })
     c.icon(ICON_SLIDERS, P { x: tune.x + 24.0, y: tune.y + 18.0 }, 14.0, faded(WHITE, if open { 1.0 } else { 0.4 }))
     c.write("customise", P { x: tune.x + 40.0, y: tune.y + 18.0 }, 14.0, .Bold, faded(WHITE, if open { 1.0 } else { 0.4 }), 0.0)
@@ -197,7 +200,10 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
             c.slab(if p.last - p.first == WALL_FUN { Area { x: head.x, y: head.y, w: head.w * 2.0 + WALL_GAP, h: head.h } } else { head }, 8.0, p.tone)
             c.write(fitted(p.name, 15.0, .Bold, head.w - 32.0), P { x: head.x + 20.0, y: head.y + 18.0 }, 15.0, .Bold, INK, 0.0)
         }
-        for i in p.first..p.last { a.draw_mod(mut c, i) }
+        for i in p.first..p.last {
+            c.veil = veil * j * (if a.offers(i) { 1.0 } else { 0.22 })
+            a.draw_mod(mut c, i)
+        }
     }
     c.slide = P {}
     c.veil = veil

@@ -26,7 +26,7 @@ fn App.seek(mut a: App, to: f64) needs { Mac, std.sys.Fs } {
         let ready = a.prepare()
         a.mods = asked
         if !ready { return }
-        a.kit.learn(mut a.play.board, a.library.songs[a.song].files)
+        a.learn()
     }
     a.play.run(a.kit, goal)
     a.play.board.speak(goal, 0.0, 1.0)

@@ -67,7 +67,12 @@ fn Beatmap.fall(mut m: Beatmap) {
     let step = 512.0f32 / m.lanes.to_f32()
     for i in 0..m.objects.len() {
         let kind = m.objects[i].kind
-        if kind is .Slider { m.plan_slider(i) }
+        if kind is .Slider {
+            m.plan_slider(i)
+            let last = m.objects[i].sounds.len() - 1
+            m.objects[i].sounds = [m.objects[i].sounds[0], m.objects[i].sounds[last]]
+            m.objects[i].banks = [m.objects[i].banks[0], m.objects[i].banks[last]]
+        }
         let (start, end) = (m.objects[i].start, m.objects[i].end)
         let lane = if kind is .Spinner { dice.draw(m.lanes) } else { (m.objects[i].at.x / step).floor().clamp(0.0, (m.lanes - 1).to_f32()).to_u64() }
         let long = if kind is .Spinner { end - start >= SPUN_LONG } else { kind is .Slider | .Hold }
@@ -157,6 +162,9 @@ fn Game.press_lane(mut g: Game, k: u64) {
         if !late && !g.fates[i].done && g.catch(i) { return }
         j += 1
     }
+    if n == 0 { return }
+    let i = g.lanes[k].notes[std.num.min(g.lanes[k].front, n - 1)]
+    g.events.push(Event { at: g.now, object: i, verdict: .None, place: g.map.objects[i].at })
 }
 
 fn Game.free_lane(mut g: Game, k: u64) {

@@ -86,7 +86,25 @@ fn App.fits(a: App, c: Chart) -> bool { c.stars >= a.low && (a.high >= MOST || c
 
 fn App.show_charts(mut a: App) { a.shown = [i for i in 0..a.library.songs[a.song].charts.len() if a.fits(a.library.songs[a.song].charts[i])] }
 
+pub fn App.falls(a: App) -> bool { a.settings.mode == 1 }
+
+fn App.turn_mode(mut a: App) needs { Mac } {
+    a.settings.mode = if a.falls() { 0 } else { 1 }
+    if a.falls() { a.mods = a.mods.fallen() }
+    a.sift()
+    a.goal = a.centred()
+    a.scroll = a.goal
+}
+
+fn App.flip_mode(mut a: App) needs { Mac, std.sys.Fs } {
+    a.turn_mode()
+    a.keep()
+    a.resift()
+    if a.rows.is_empty() { a.say(if a.falls() { "no mania maps here" } else { "no standard maps here" }) }
+}
+
 pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
+    if a.library.songs[song].falls() != a.falls() { a.turn_mode() }
     let moved = song != a.song
     let old = a.rack()
     let at = old.song(a.place_of(song), a.flow.unfold)
@@ -140,7 +158,7 @@ fn App.peek(mut a: App) needs { std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.map = (try a.read_map(a.mods)).ok()
     a.facts = if a.map is .Some(m) { m.facts() } else { Facts {} }
-    let board = [i for i in 0..a.library.pasts.len() if a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
+    let board = [i for i in 0..a.library.pasts.len() if a.library.pasts[i].mode == a.library.songs[a.song].charts[a.chart].mode() && a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
     let by = a.settings.order
     board.sort_by { x, y => order(a.library.pasts[y].weight(by), a.library.pasts[x].weight(by)) }
     a.board = move board
@@ -158,14 +176,18 @@ fn Past.weight(p: Past, by: u64) -> f64 {
 pub fn App.rank(mut a: App) needs { std.sys.Fs } {
     a.tops = Map.new()
     for i in 0..a.library.pasts.len() {
-        let hash = a.library.pasts[i].chart.clone()
+        let hash = "${a.library.pasts[i].mode} ${a.library.pasts[i].chart}"
         let better = if a.tops.lookup(hash) is .Some(k) { a.library.pasts[k].total < a.library.pasts[i].total } else { true }
         if better { a.tops.insert(hash, i) }
     }
     a.peek()
 }
 
-fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup(c.hash) is .Some(i) { .Some(i) } else { a.tops.lookup(c.md5) } }
+fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup("${c.mode()} ${c.hash}") is .Some(i) { .Some(i) } else { a.tops.lookup("${c.mode()} ${c.md5}") } }
+
+fn Chart.mode(c: Chart) -> u64 { if c.lanes > 0 { MANIA } else { 0 } }
+
+pub fn Chart.title(c: Chart) -> str { if c.lanes > 0 && !c.name.contains("${c.lanes}K") { "[${c.lanes}K] ${c.name}" } else { c.name.clone() } }
 
 fn Chart.level(c: Chart) -> str { if c.stars > 0.0 { fixed(c.stars, 2) } else { "–" } }
 
@@ -204,7 +226,7 @@ pub fn App.sift(mut a: App) {
     for i in 0..a.library.songs.len() {
         let fits = false
         for c in a.library.songs[i].charts { fits = fits || a.fits(c) }
-        if fits && a.library.songs[i].suits(words) { rows.push(i) }
+        if fits && a.library.songs[i].falls() == a.falls() && a.library.songs[i].suits(words) { rows.push(i) }
     }
     let sort = a.settings.sort
     if sort == 1 { rows.sort_by { x, y => std.text.ascii_lower_str(a.library.songs[x].artist).cmp(std.text.ascii_lower_str(a.library.songs[y].artist)) } }
@@ -301,6 +323,7 @@ fn App.select_spots(a: App, r: Room) -> Vec<Button> {
     ]
     if !a.detailed { out.push(Button { id: SPOT_ORDER, area: Area { x: wing(r) - 210.0, y: 252.0, w: 150.0, h: 38.0 } }) }
     for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
+    out.push(Button { id: SPOT_MODE, area: foot_area(r, 3) })
     if a.sorting { for i in 0..SORTS.len() { out.push(Button { id: SPOT_BY + i, area: sort_line(r, i) }) } }
     out
 }
@@ -317,6 +340,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
         SPOT_MODS => a.toggle_panel(.Mods),
         SPOT_RANDOM => a.surprise(),
         SPOT_OPTIONS => a.toggle_panel(.Options),
+        SPOT_MODE => a.flip_mode(),
         SPOT_SCORES => { a.detailed = false }
         SPOT_DETAILS => { a.detailed = true }
         SPOT_ORDER => {
@@ -326,7 +350,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.peek()
         }
         SPOT_SORT => { a.sorting = !sorting }
-        SPOT_TUNE => { a.tuning = !a.tuning && a.mods.tunable() }
+        SPOT_TUNE => { a.tuning = !a.tuning && !a.turns().is_empty() }
         SPOT_CLEAR => {
             a.tuning = false
             a.mods = Mods {}
@@ -496,6 +520,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         F2 => a.surprise(),
         F3 => a.turn_sort(),
         F4 => a.toggle_panel(.Options),
+        F5 => a.flip_mode(),
         MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll) } else { a.click(r) },
         CLICK_RIGHT => { if a.spot_at(r) is .Some(SPOT_MODS) { a.do_select(SPOT_CLEAR) } }
         _ => {}
@@ -552,20 +577,21 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     c.slab(Area { x: box.x + 2.0, y: 144.0, w: box.w + 2.0, h: 32.0 }, 8.0, mixed(DEEP, tone, 0.26))
     c.slab(Area { x: box.x + 2.0, y: 160.0, w: box.w + 0.4, h: 16.0 }, 0.0, mixed(DEEP, tone, 0.26))
     let tag = c.stars_tag(P { x: 26.0, y: 160.0 }, chart.stars, 13.0)
-    let name = fitted(chart.name, 15.0, .Bold, room * 0.55)
+    let name = fitted(chart.title(), 15.0, .Bold, room * 0.55)
     c.write(name, P { x: 36.0 + tag, y: 160.0 }, 15.0, .Bold, WHITE, 0.0)
     let after = 46.0 + tag + measure(name, 15.0, .Bold)
     c.write(fitted("mapped by ${song.mapper}", 13.0, .Plain, (wide - 60.0 - after).max(0.0)), P { x: after, y: 160.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.0)
     let at: f32 = 22.0
     for (icon, n) in [(ICON_CIRCLE, a.facts.circles), (ICON_SLIDER, a.facts.sliders), (ICON_SPINNER, a.facts.spinners)] {
+        if chart.lanes > 0 && icon == ICON_SPINNER { continue }
         c.icon(icon, P { x: at + 6.5, y: 199.0 }, 13.0, faded(WHITE, 0.65))
         c.write("$n", P { x: at + 19.0, y: 199.0 }, 12.5, .Bold, WHITE, 0.0)
         at += 34.0 + measure("$n", 12.5, .Bold)
     }
     if a.map is .Some(m) {
         let (approach, hard) = quick_level(m)
-        let values = [("CS", m.size), ("AR", approach.to_f32()), ("OD", hard.to_f32()), ("HP", m.drain)]
-        for i in 0..values.len() { c.fact(P { x: wide - 366.0 + i.to_f32() * 77.0, y: 194.0 }, values[i].0, values[i].1, tone) }
+        let values: Vec<(str, f32)> = if m.lanes > 0 { [("Keys", m.lanes.to_f32()), ("OD", m.hard), ("HP", m.drain)] } else { [("CS", m.size), ("AR", approach.to_f32()), ("OD", hard.to_f32()), ("HP", m.drain)] }
+        for i in 0..values.len() { c.fact(P { x: wide - 58.0 - (values.len() - i).to_f32() * 77.0, y: 194.0 }, values[i].0, values[i].1, tone) }
     }
 }
 
@@ -683,7 +709,7 @@ fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, over: bool) needs {
         c.write(grade, P { x: x + wide / 2.0, y }, 12.0, .Round, faded(WHITE, k), 0.5)
         x += wide + 9.0
     }
-    let name = fitted(chart.name, 14.0, .Bold, (area.w - 200.0).max(60.0))
+    let name = fitted(chart.title(), 14.0, .Bold, (area.w - 200.0).max(60.0))
     c.write(name, P { x, y: y - 9.5 }, 14.0, .Bold, faded(WHITE, k), 0.0)
     let after = x + measure(name, 14.0, .Bold) + 9.0
     c.write(fitted("mapped by ${song.mapper}", 12.0, .Plain, (area.x + area.w - 40.0 - after).max(0.0)), P { x: after, y: y - 9.0 }, 12.0, .Plain, faded(WHITE, 0.65 * k), 0.0)
@@ -819,6 +845,7 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
         c.write(label, P { x: area.x + 16.0, y: area.y + 14.0 }, 13.0, .Bold, INK, 0.0)
     }
     for i in 0..FEET.len() { c.foot_button(i, FEET[i].0, FEET[i].1, FEET[i].2, a.warm[SPOT_MODS + i], (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options)) }
+    c.foot_button(3, if a.falls() { ICON_LANES } else { ICON_RING }, if a.falls() { "mania" } else { "standard" }, ROSE, a.warm[SPOT_MODE], false)
 }
 
 fn App.draw_select(a: App, mut c: Paint) needs { Mac } {

@@ -41,6 +41,7 @@ const ICON_SOUND: u32 = 0xE018
 const ICON_MOUSE: u32 = 0xE019
 const ICON_BRUSH: u32 = 0xE01A
 const ICON_RING: u32 = 0xE01C
+const ICON_LANES: u32 = 0xE01D
 
 fn linear(a: u32, b: u32, k: f32) -> u32 {
     let out: u32 = 0
