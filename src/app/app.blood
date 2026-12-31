@@ -82,6 +82,12 @@ pub struct App {
     asked: Speed = Speed {}
     asked_at: f64 = 0.0
     wears_at: f64 = std.f64.INFINITY
+    sifts_at: f64 = std.f64.INFINITY
+    herd: Herd = Herd {}
+    leavers: Vec<Leaver> = []
+    drove: Herd = Herd {}
+    faded: Vec<Faded> = []
+    room: Room = Room {}
     now: f64 = 0.0
     passed: f64 = 0.0
     born: f64 = 0.0
@@ -715,6 +721,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     }
     a.appraise()
     if now >= a.wears_at { a.wear() }
+    if a.screen is .Select && now >= a.sifts_at { a.resift() }
+    a.calm()
     if a.suit.look() { a.stir(now) }
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }

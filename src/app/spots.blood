@@ -56,7 +56,8 @@ pub struct Flow {
     sorts: f32 = 0.0
     tab: f32 = 0.0
     halt: f32 = 0.0
-    deal: f32 = 1.0
+    empty: f32 = 0.0
+    rows: f32 = 0.0
     aside: f32 = 0.0
     drop: f32 = 0.0
     part: f32 = 0.0
@@ -125,7 +126,8 @@ fn App.move_on(mut a: App) {
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
     a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit), t, 0.07)
     a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
-    a.flow.deal = glide(a.flow.deal, 1.0, t, 0.11)
+    a.flow.empty = glide(a.flow.empty, on(a.shelves.is_empty()), t, if a.shelves.is_empty() { 0.12 } else { 0.04 })
+    if a.unfurled { a.flow.rows = glide(a.flow.rows, shown_choices(a.choices(a.unrolled).len()).to_f32(), t, 0.06) }
     a.flow.halt = glide(a.flow.halt, on(a.halt is .Menu | .Failed), t, 0.07)
 }
 

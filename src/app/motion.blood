@@ -66,11 +66,15 @@ fn App.strike(mut a: App, id: u64) {
     a.heats.push(Heat { id, flash: 1.0 })
 }
 
-fn App.card_in(a: App, mut c: Paint, y: f32, far: f32) {
+fn App.card_in(a: App, mut c: Paint, y: f32, who: Who) {
     let n = ((y - c.room.h / 2.0).abs() / 60.0).to_u64()
-    let deal = late(a.flow.deal, n)
-    c.slide = P { x: (1.0 - late(a.flow.select, n)) * far + (1.0 - deal) * 90.0 }
-    c.veil = c.veil * deal
+    c.slide = P { x: (1.0 - late(a.flow.select, n)) * 620.0 }
+    c.veil = c.veil * a.herd.seen(who, a.now)
+}
+
+fn App.card_out(a: App, mut c: Paint, l: Leaver, veil: f32) {
+    c.slide = P { x: fled(l.gone, a.now) }
+    c.veil = veil * l.veil * parting(l.gone, a.now)
 }
 
 fn App.knob_share(a: App, i: u64) -> Option<f32> {
