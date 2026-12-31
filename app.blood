@@ -171,6 +171,8 @@ fn App.adjust(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
     true
 }
 
+fn App.worth(a: App) -> f64 { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) }
+
 fn App.rate(a: App) -> f64 { a.play.game.map.mods.rate() }
 
 fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + (if a.watches() { 0.0 } else { a.settings.offset * a.rate() }) }
@@ -206,7 +208,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     let mods = map.mods
     let play = Play.new(move map)
     play.album = std.mem.replace(mut a.play.album, Album {})
-    play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.has(.Auto) { .Some(play.game.map.perform()) } else { .None }
+    play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
     if play.reel is .None { play.game.cursor = a.play.game.cursor }
     a.play = move play
     a.record = false
@@ -636,9 +638,7 @@ pub fn App.open_past(mut a: App, i: u64, slowly: bool) -> bool needs { Mac, std.
 }
 
 fn App.fetch(a: App, past: Past) -> (Reel, Mods) needs { std.sys.Fs } fails { std.sys.IoError, BadReplay, Broken } {
-    let names: Vec<str> = []
-    for k in 0..past.mods.len() / 2 { names.push(past.mods[k * 2..k * 2 + 2].clone()) }
-    let known = Mods.named(names)
+    let known = Mods.named(past.mods)
     let .Some(mods) = known else { fail Broken.NoReplay }
     if past.own { return (read_play(a.home, past.replay)?, mods) }
     let replay = Replay.parse(std.sys.Fs.read(a.library.replay(past.replay))?)?

@@ -24,6 +24,11 @@ fn told(v: f64, unit: Unit) -> str {
         .Percent => percent(v),
         .Times => "${fixed(v, 2)}×",
         .Shift => if v == 0.0 { "0 ms" } else { "${fixed(v.abs(), 0)} ms ${if v < 0.0 { "later" } else { "earlier" }}" },
+        .Count => fixed(v, 0),
+        .Ms => "${fixed(v, 0)} ms",
+        .Part => "${fixed(v * 100.0, 1)}%",
+        .Tenth => fixed(v, 1),
+        .Hundredth => fixed(v, 2),
     }
 }
 
@@ -41,6 +46,7 @@ fn App.value_text(a: App, k: Knob) -> str {
         .Key => if a.waiting is .Some(id) && id == k.id { "press a key" } else { key_name(v.to_u32()) },
         .Skin => if a.settings.skin.is_empty() { "built in" } else { a.settings.skin.clone() },
         .Folder => if a.settings.folder.is_empty() { "found by itself" } else { a.settings.folder.clone() },
+        .Seed | .Own(_) => "",
     }
 }
 
@@ -135,6 +141,7 @@ fn App.nudge(mut a: App, i: u64, up: bool) needs { Mac, std.sys.Fs } {
             Mac.pick(1)
             return
         }
+        .Seed | .Own(_) => {}
     }
     a.changed(k.id)
 }
@@ -201,7 +208,7 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.flip_mod(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
-    a.mods = a.mods.toggled(MODS[i])
+    a.mods = a.mods.toggled(MODS[i].id)
     a.row = i
     a.peek()
 }
@@ -315,11 +322,11 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     let clear = clear_area(r)
     c.slab(clear, 8.0, if a.mods.bits != 0 { lit(PINK, a.warm[SPOT_CLEAR]) } else { lit(BRIGHT, a.warm[SPOT_CLEAR]) })
     c.write("clear all", P { x: clear.x + clear.w / 2.0, y: clear.y + 18.0 }, 14.0, .Bold, faded(WHITE, if a.mods.bits != 0 { 1.0 } else { 0.5 }), 0.5)
-    let score = "score ×${fixed(a.mods.worth(false), 2)}"
+    let score = "score ×${fixed(a.worth(), 2)}"
     let wide = measure(score, 15.0, .Bold) + 36.0
     let tag = Area { x: clear.x - 12.0 - wide, y: clear.y, w: wide, h: 36.0 }
     c.slab(tag, 8.0, BRIGHT)
-    c.write(score, P { x: tag.x + wide / 2.0, y: tag.y + 18.0 }, 15.0, .Bold, if a.mods.worth(false) > 1.0 { ROSE } else if a.mods.worth(false) < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.5)
+    c.write(score, P { x: tag.x + wide / 2.0, y: tag.y + 18.0 }, 15.0, .Bold, if a.worth() > 1.0 { ROSE } else if a.worth() < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.5)
     for n in 0..COLUMNS.len() {
         let (name, first, last, tone) = COLUMNS[n]
         let j = stagger(k, n)
@@ -332,16 +339,16 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
         for i in first..last {
             let area = mod_area(r, i)
             let m = MODS[i]
-            let on = a.mods.has(m)
+            let on = a.mods.has(m.id)
             let h = a.warm[SPOT_MOD + i].max(if i == a.row { 0.6 } else { 0.0 })
             c.shadow(area, 8.0, 8.0, 0x59000000, SLANT)
             c.slab(area, 8.0, if on { lit(tone, h) } else { lit(BASE, h * 0.6) })
             c.slab(Area { x: area.x, y: area.y, w: 66.0, h: area.h }, 8.0, if on { mixed(tone, INK, 0.22) } else { BRIGHT })
             let ink = if on { INK } else { WHITE }
             let middle = area.y + area.h / 2.0
-            c.write(m.short(), P { x: area.x + 33.0, y: middle }, 19.0, .Round, if on { INK } else { tone }, 0.5)
-            c.write(m.title(), P { x: area.x + 82.0, y: middle - 9.0 }, 14.5, .Bold, ink, 0.0)
-            c.write(m.about(), P { x: area.x + 78.0, y: middle + 10.0 }, 12.0, .Plain, faded(ink, 0.65), 0.0)
+            c.write(m.short, P { x: area.x + 33.0, y: middle }, 19.0, .Round, if on { INK } else { tone }, 0.5)
+            c.write(m.title, P { x: area.x + 82.0, y: middle - 9.0 }, 14.5, .Bold, ink, 0.0)
+            c.write(m.about, P { x: area.x + 78.0, y: middle + 10.0 }, 12.0, .Plain, faded(ink, 0.65), 0.0)
         }
     }
     c.slide = P {}

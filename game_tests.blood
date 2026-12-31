@@ -244,9 +244,9 @@ test "mods that contradict each other switch each other off" {
     assert m.has(.Easy) && m.has(.Hidden) && !m.has(.HardRock)
     assert m.toggled(.NoFail).toggled(.SuddenDeath).names() == "EZSDHD"
     assert m.toggled(.DoubleTime).toggled(.HalfTime).rate() == 0.75
-    let back = Mods.named(["HD", "EZ"])
+    let back = Mods.named("HDEZ")
     assert back is .Some(_) && back == .Some(m)
-    assert Mods.named(["HD", "ZZ"]) is .None
+    assert Mods.named("HDZZ") is .None
 }
 
 test "hard rock turns the map upside down and makes it harder" {

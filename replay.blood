@@ -11,7 +11,7 @@ pub struct Replay {
     legacy: Tally
     total: u64
     best: u64
-    mods: Vec<str> = []
+    mods: Option<Mods> = .None
     tally: Tally = Tally {}
     detailed: bool = false
     pauses: Vec<f64> = []
@@ -89,8 +89,7 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
 
 fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
     let info = std.json.Cursor.new(json)
-    let mods = info.field("mods")?
-    while mods.next_elem()? is .Some(m) { r.mods.push(m.field("acronym")?.as_str()?) }
+    r.mods = Mods.told(info.field("mods")?)?
     if info.get_field("pauses")? is .Some(list) {
         let pauses = list
         while pauses.next_elem()? is .Some(p) { r.pauses.push(p.as_f64()?) }

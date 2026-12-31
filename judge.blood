@@ -65,11 +65,11 @@ pub fn Game.new(move map: Beatmap) -> Game {
     Game { map: move map, windows, fates, full, health }
 }
 
-pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(false)) }
+pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(g.map.own)) }
 
 pub fn Game.finished(g: Game) -> bool { g.next == g.map.objects.len() }
 
-pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.objects[i].start - g.map.preempt <= g.now }
+pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.objects[i].start - g.map.objects[i].preempt <= g.now }
 
 pub fn Game.lateness(g: Game, e: Event) -> Option<f64> {
     if e.node > 0 || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }

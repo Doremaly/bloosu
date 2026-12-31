@@ -215,12 +215,12 @@ fn Beatmap.tint(m: Beatmap, i: u64) -> u32 {
 
 fn light_of(c: u32) -> f32 { (((c >> 16) & 255).to_f32() * 0.299 + ((c >> 8) & 255).to_f32() * 0.587 + (c & 255).to_f32() * 0.114) / 255.0 }
 
-fn Play.rise(p: Play) -> f64 { if p.game.map.mods.has(.Hidden) { p.game.map.preempt * 0.4 } else { p.game.map.fade } }
+fn Play.rise(p: Play, o: Object) -> f64 { if p.game.map.mods.has(.Hidden) { o.preempt * 0.4 } else { o.fade } }
 
 fn Play.shade(p: Play, i: u64, at: f64) -> f32 {
     let m = p.game.map
     if !m.mods.has(.Hidden) { return 1.0 }
-    1.0 - part_of(at, m.objects[i].start - m.preempt * 0.6, m.preempt * 0.3)
+    1.0 - part_of(at, m.objects[i].start - m.objects[i].preempt * 0.6, m.objects[i].preempt * 0.3)
 }
 
 fn draw_piece(mut c: Paint, l: Look, base: Vec<Pic>, over: Vec<Pic>, at: P, k: f32, tint: u32, label: str, alpha: f32, ink: f32, when: f64) needs { Mac } {
@@ -235,8 +235,8 @@ fn draw_piece(mut c: Paint, l: Look, base: Vec<Pic>, over: Vec<Pic>, at: P, k: f
 fn Play.draw_circle(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u64, at: f64) needs { Mac } {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
-    let come = at - o.start + p.game.map.preempt
-    let alpha = part_of(come, 0.0, p.rise()) * p.shade(i, at)
+    let come = at - o.start + o.preempt
+    let alpha = part_of(come, 0.0, p.rise(o)) * p.shade(i, at)
     let r = p.game.map.radius() * f.k
     let k = p.game.map.scale * f.k
     let spot = p.game.map.spot(i)
@@ -278,9 +278,9 @@ fn Play.draw_circle(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
 fn Play.draw_approach(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u64, at: f64) {
     let o = p.game.map.objects[i]
     if o.kind is .Spinner || !(p.game.fates[i].head is .None) || (p.game.map.mods.has(.Hidden) && !(i == 0 && s.first_ring)) { return }
-    let come = at - o.start + p.game.map.preempt
-    let left = ((o.start - at) / p.game.map.preempt).clamp(0.0, 1.0).to_f32()
-    let alpha = part_of(come, 0.0, (p.game.map.fade * 2.0).min(p.game.map.preempt)) * 0.9 * (1.0 - part_of(at, o.start, 100.0))
+    let come = at - o.start + o.preempt
+    let left = ((o.start - at) / o.preempt).clamp(0.0, 1.0).to_f32()
+    let alpha = part_of(come, 0.0, (o.fade * 2.0).min(o.preempt)) * 0.9 * (1.0 - part_of(at, o.start, 100.0))
     if alpha <= 0.0 { return }
     if !l.approach.is_empty() {
         c.picture(l.approach[0], f.on(p.game.map.spot(i)), p.game.map.scale * f.k * (1.0 + 3.0 * left), 0.0, faded(p.game.map.tint(i), alpha), false)
@@ -298,19 +298,19 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     let size = m.scale * f.k
     let hidden = m.mods.has(.Hidden)
     let tint = m.tint(i)
-    let come = at - o.start + m.preempt
-    let alpha = part_of(come, 0.0, m.fade) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
+    let come = at - o.start + o.preempt
+    let alpha = part_of(come, 0.0, o.fade) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
     if alpha <= 0.0 { return }
     let base = m.spot(i)
     let progress = ((at - o.start) / (o.end - o.start).max(1.0)).clamp(0.0, 1.0)
     let laps = progress * o.spans.to_f64()
     let span = std.num.min(laps.to_u64(), o.spans - 1)
     let within = (laps - span.to_f64()).clamp(0.0, 1.0)
-    let grown = if s.snake_in { part_of(come, 0.0, m.preempt / 3.0).to_f64() } else { 1.0 }
+    let grown = if s.snake_in { part_of(come, 0.0, o.preempt / 3.0).to_f64() } else { 1.0 }
     let from = if s.snake_out && span + 1 == o.spans && span % 2 == 0 { within } else { 0.0 }
     let to = if s.snake_out && span + 1 == o.spans && span % 2 == 1 { 1.0 - within } else { grown }
     let path = [f.on(base.plus(q)) for q in o.curve.cut(from, to)]
-    let from_hide = o.start - m.preempt + m.fade
+    let from_hide = o.start - o.preempt + o.fade
     let gone = if hidden { part_of(at, from_hide, o.end - from_hide) } else { 0.0 }
     let body = alpha * (1.0 - gone) * (1.0 - gone)
     if l.circle.is_empty() { c.tube(path, r, faded(mixed(tint, 0xFF000000, 0.72), 0.86), WHITE, r * 0.1, body) } else { c.tube(path, r * 0.92, faded(l.track ?? tint, 0.7), l.border ?? WHITE, r * 0.11, body) }
@@ -398,7 +398,7 @@ fn Play.draw_disc(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64, alp
 fn Play.draw_spinner(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64) needs { Mac } {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
-    let alpha = part_of(at, o.start - p.game.map.preempt, p.rise()) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
+    let alpha = part_of(at, o.start - o.preempt, p.rise(o)) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
     if alpha <= 0.0 { return }
     if !l.spin_back.is_empty() || !l.spin_top.is_empty() || !l.spin_bottom.is_empty() {
         p.draw_disc(mut c, l, f, i, at, alpha)
@@ -603,7 +603,7 @@ fn Play.draw_danger(p: Play, mut c: Paint) {
 fn Play.calm(p: Play, at: f64) -> f32 {
     let rest: f32 = 0.0
     for r in p.game.map.rests { rest = rest.max(part_of(at, r.from, 500.0).min(1.0 - part_of(at, r.to - 500.0, 500.0))) }
-    rest.max(1.0 - part_of(at, p.game.map.objects[0].start - p.game.map.preempt - 600.0, 600.0))
+    rest.max(1.0 - part_of(at, p.game.map.objects[0].start - p.game.map.objects[0].preempt - 600.0, 600.0))
 }
 
 pub fn Play.light(p: Play, at: f64, base: f32) -> f32 { base + (0.54 - base).max(0.0) * p.calm(at) }
@@ -655,7 +655,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
     if s.border > 0 { draw_border(mut c, f, s.border) }
     let until = g.next
-    while until < g.map.objects.len() && g.map.objects[until].start - g.map.preempt - 800.0 <= at { until += 1 }
+    while until < g.map.objects.len() && g.map.objects[until].start - g.map.objects[until].preempt - 800.0 <= at { until += 1 }
     let from = g.next
     while from > 0 && g.next - from < 24 && at - g.fates[from - 1].done_at < FLASH { from -= 1 }
     if s.path { for i in from..until { p.draw_path(mut c, l, f, i, at) } }

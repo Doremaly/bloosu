@@ -1,130 +1,416 @@
 namespace bloosu
 
-@derive(Copy, Eq, Show) pub enum Mod { Easy, NoFail, HalfTime, HardRock, SuddenDeath, Perfect, DoubleTime, Nightcore, Hidden, Flashlight, Auto }
+@derive(Copy, Eq, Show) pub enum Mod { Easy, NoFail, HalfTime, Daycore, HardRock, SuddenDeath, Perfect, DoubleTime, Nightcore, Hidden, Traceable, Flashlight, Blinds, StrictTracking, AccuracyChallenge, TargetPractice, DifficultyAdjust, Classic, Random, Mirror, Alternate, SingleTap, Auto, Cinema, Relax, Autopilot, SpunOut, Transform, Wiggle, SpinIn, Grow, Deflate, WindUp, WindDown, BarrelRoll, ApproachDifferent, Muted, NoScope, Magnetised, Repel, AdaptiveSpeed, FreezeFrame, Bubbles, Synesthesia, Depth, Bloom }
 
-pub const MODS: [Mod; 11] = [.Easy, .NoFail, .HalfTime, .HardRock, .SuddenDeath, .Perfect, .DoubleTime, .Nightcore, .Hidden, .Flashlight, .Auto]
+pub struct Card { id: Mod, short: str, title: str, about: str, rivals: str }
 
-@derive(Copy, Eq) pub struct Mods { bits: u64 = 0 }
+pub const MODS: [Card; 46] = [
+    Card { id: .Easy, short: "EZ", title: "Easy", about: "bigger, slower, extra lives", rivals: "HR DA AC" },
+    Card { id: .NoFail, short: "NF", title: "No Fail", about: "you cannot fail", rivals: "SD PF AC CN" },
+    Card { id: .HalfTime, short: "HT", title: "Half Time", about: "the song is slower", rivals: "DC DT NC WU WD AS" },
+    Card { id: .Daycore, short: "DC", title: "Daycore", about: "slower and lower", rivals: "HT DT NC WU WD AS" },
+    Card { id: .HardRock, short: "HR", title: "Hard Rock", about: "harder and upside down", rivals: "EZ DA MR" },
+    Card { id: .SuddenDeath, short: "SD", title: "Sudden Death", about: "one miss and it is over", rivals: "NF CN PF TP" },
+    Card { id: .Perfect, short: "PF", title: "Perfect", about: "only 300 counts", rivals: "NF CN SD AC" },
+    Card { id: .DoubleTime, short: "DT", title: "Double Time", about: "the song is faster", rivals: "HT DC NC WU WD AS" },
+    Card { id: .Nightcore, short: "NC", title: "Nightcore", about: "faster, higher, with a beat", rivals: "HT DC DT WU WD AS" },
+    Card { id: .Hidden, short: "HD", title: "Hidden", about: "notes fade out early", rivals: "TC AD SI DP FR" },
+    Card { id: .Traceable, short: "TC", title: "Traceable", about: "only approach circles", rivals: "HD GR DF SI TP DP" },
+    Card { id: .Flashlight, short: "FL", title: "Flashlight", about: "a light at the cursor", rivals: "BM BL" },
+    Card { id: .Blinds, short: "BL", title: "Blinds", about: "shutters over the field", rivals: "FL" },
+    Card { id: .StrictTracking, short: "ST", title: "Strict Tracking", about: "leave a slider, lose it", rivals: "CL TP" },
+    Card { id: .AccuracyChallenge, short: "AC", title: "Accuracy Challenge", about: "keep your accuracy up", rivals: "NF CN EZ PF" },
+    Card { id: .TargetPractice, short: "TP", title: "Target Practice", about: "circles on every beat", rivals: "TC AD RD SO ST SD DP DA" },
+    Card { id: .DifficultyAdjust, short: "DA", title: "Difficulty Adjust", about: "set CS, AR, OD and HP", rivals: "EZ HR TP" },
+    Card { id: .Classic, short: "CL", title: "Classic", about: "the rules of osu!stable", rivals: "ST" },
+    Card { id: .Random, short: "RD", title: "Random", about: "notes in other places", rivals: "TP" },
+    Card { id: .Mirror, short: "MR", title: "Mirror", about: "the map is flipped", rivals: "HR" },
+    Card { id: .Alternate, short: "AL", title: "Alternate", about: "never one key twice", rivals: "SG AT CN RX" },
+    Card { id: .SingleTap, short: "SG", title: "Single Tap", about: "only one key", rivals: "AL AT CN RX" },
+    Card { id: .Auto, short: "AT", title: "Autoplay", about: "watch a perfect play", rivals: "CN RX AS MG RP AP SO AL SG WG DP" },
+    Card { id: .Cinema, short: "CN", title: "Cinema", about: "only the video", rivals: "AT RX AS NF SD PF AC MG AP SO AL SG RP" },
+    Card { id: .Relax, short: "RX", title: "Relax", about: "aim only, no keys", rivals: "AT CN AP MG AL SG" },
+    Card { id: .Autopilot, short: "AP", title: "Autopilot", about: "keys only, no aim", rivals: "SO RX AT CN MG RP" },
+    Card { id: .SpunOut, short: "SO", title: "Spun Out", about: "spinners spin themselves", rivals: "AT CN AP TP" },
+    Card { id: .Transform, short: "TR", title: "Transform", about: "notes fly in on arcs", rivals: "WG MG RP FR DP" },
+    Card { id: .Wiggle, short: "WG", title: "Wiggle", about: "notes will not stay still", rivals: "AT TR MG RP DP" },
+    Card { id: .SpinIn, short: "SI", title: "Spin In", about: "notes spin in", rivals: "TC AD GR DF HD DP" },
+    Card { id: .Grow, short: "GR", title: "Grow", about: "notes grow to their size", rivals: "TC AD SI DF DP" },
+    Card { id: .Deflate, short: "DF", title: "Deflate", about: "notes shrink to their size", rivals: "TC AD SI GR DP" },
+    Card { id: .WindUp, short: "WU", title: "Wind Up", about: "faster and faster", rivals: "HT DC DT NC WD AS" },
+    Card { id: .WindDown, short: "WD", title: "Wind Down", about: "slower and slower", rivals: "HT DC DT NC WU AS" },
+    Card { id: .BarrelRoll, short: "BR", title: "Barrel Roll", about: "the field turns", rivals: "BU" },
+    Card { id: .ApproachDifferent, short: "AD", title: "Approach Different", about: "strange approach circles", rivals: "HD GR DF SI TP FR" },
+    Card { id: .Muted, short: "MU", title: "Muted", about: "the song goes silent", rivals: "" },
+    Card { id: .NoScope, short: "NS", title: "No Scope", about: "the cursor disappears", rivals: "BM" },
+    Card { id: .Magnetised, short: "MG", title: "Magnetised", about: "notes come to the cursor", rivals: "AP WG TR AT CN RX RP BU DP" },
+    Card { id: .Repel, short: "RP", title: "Repel", about: "notes run away", rivals: "AP WG TR AT CN MG BU DP" },
+    Card { id: .AdaptiveSpeed, short: "AS", title: "Adaptive Speed", about: "the song follows you", rivals: "HT DC DT NC WU WD AT CN" },
+    Card { id: .FreezeFrame, short: "FR", title: "Freeze Frame", about: "a combo appears at once", rivals: "AD TR DP HD" },
+    Card { id: .Bubbles, short: "BU", title: "Bubbles", about: "hits leave bubbles", rivals: "BR MG RP" },
+    Card { id: .Synesthesia, short: "SY", title: "Synesthesia", about: "colours show the rhythm", rivals: "" },
+    Card { id: .Depth, short: "DP", title: "Depth", about: "3D, almost", rivals: "AT MG RP FR HD TC SI GR DF TR WG TP" },
+    Card { id: .Bloom, short: "BM", title: "Bloom", about: "the cursor grows", rivals: "FL NS" },
+]
 
-pub fn Mod.short(m: Mod) -> str {
+pub struct Twist { of: Mod, key: str, name: str, dial: Dial }
+
+const OWN: f64 = -1000.0
+const EZ_LIVES: u64 = 0
+const HT_SPEED: u64 = 1
+const HT_PITCH: u64 = 2
+const DC_SPEED: u64 = 3
+const SD_TAILS: u64 = 4
+const SD_AGAIN: u64 = 5
+const PF_AGAIN: u64 = 6
+const DT_SPEED: u64 = 7
+const DT_PITCH: u64 = 8
+const NC_SPEED: u64 = 9
+const HD_RINGS: u64 = 10
+const FL_SIZE: u64 = 11
+const FL_COMBO: u64 = 12
+const FL_DELAY: u64 = 13
+const AC_LEAST: u64 = 14
+const AC_MODE: u64 = 15
+const AC_AGAIN: u64 = 16
+const TP_SEED: u64 = 17
+const TP_TICKS: u64 = 18
+const DA_SIZE: u64 = 19
+const DA_DRAIN: u64 = 20
+const DA_HARD: u64 = 21
+const DA_APPROACH: u64 = 22
+const DA_MORE: u64 = 23
+const CL_HEADS: u64 = 24
+const CL_LOCK: u64 = 25
+const CL_TAILS: u64 = 26
+const CL_EARLY: u64 = 27
+const CL_DRAIN: u64 = 28
+const RD_SEED: u64 = 29
+const RD_SHARP: u64 = 30
+const MR_AXES: u64 = 31
+const RX_EXACT: u64 = 32
+const WG_POWER: u64 = 33
+const GR_FROM: u64 = 34
+const DF_FROM: u64 = 35
+const WU_FROM: u64 = 36
+const WU_TO: u64 = 37
+const WU_PITCH: u64 = 38
+const WD_FROM: u64 = 39
+const WD_TO: u64 = 40
+const WD_PITCH: u64 = 41
+const BR_SPEED: u64 = 42
+const BR_WAY: u64 = 43
+const AD_SIZE: u64 = 44
+const AD_STYLE: u64 = 45
+const MU_RISE: u64 = 46
+const MU_TICKS: u64 = 47
+const MU_COMBO: u64 = 48
+const MU_HITS: u64 = 49
+const NS_COMBO: u64 = 50
+const MG_POWER: u64 = 51
+const RP_POWER: u64 = 52
+const AS_FROM: u64 = 53
+const AS_PITCH: u64 = 54
+const DP_DEPTH: u64 = 55
+const DP_RINGS: u64 = 56
+const BM_COMBO: u64 = 57
+const BM_SIZE: u64 = 58
+
+pub const TWISTS: [Twist; 59] = [
+    Twist { of: .Easy, key: "retries", name: "Extra lives", dial: .Slide(0.0, 10.0, 1.0, .Count) },
+    Twist { of: .HalfTime, key: "speed_change", name: "Speed", dial: .Slide(0.5, 0.99, 0.01, .Times) },
+    Twist { of: .HalfTime, key: "adjust_pitch", name: "Lower the pitch too", dial: .Flag },
+    Twist { of: .Daycore, key: "speed_change", name: "Speed", dial: .Slide(0.5, 0.99, 0.01, .Times) },
+    Twist { of: .SuddenDeath, key: "fail_on_slider_tail", name: "Slider ends count too", dial: .Flag },
+    Twist { of: .SuddenDeath, key: "restart", name: "Start again on a fail", dial: .Flag },
+    Twist { of: .Perfect, key: "restart", name: "Start again on a fail", dial: .Flag },
+    Twist { of: .DoubleTime, key: "speed_change", name: "Speed", dial: .Slide(1.01, 2.0, 0.01, .Times) },
+    Twist { of: .DoubleTime, key: "adjust_pitch", name: "Raise the pitch too", dial: .Flag },
+    Twist { of: .Nightcore, key: "speed_change", name: "Speed", dial: .Slide(1.01, 2.0, 0.01, .Times) },
+    Twist { of: .Hidden, key: "only_fade_approach_circles", name: "Hide only approach circles", dial: .Flag },
+    Twist { of: .Flashlight, key: "size_multiplier", name: "Size", dial: .Slide(0.5, 2.0, 0.1, .Times) },
+    Twist { of: .Flashlight, key: "combo_based_size", name: "Smaller with combo", dial: .Flag },
+    Twist { of: .Flashlight, key: "follow_delay", name: "Delay behind the cursor", dial: .Slide(120.0, 1200.0, 120.0, .Ms) },
+    Twist { of: .AccuracyChallenge, key: "minimum_accuracy", name: "Lowest accuracy", dial: .Slide(0.6, 0.999, 0.001, .Part) },
+    Twist { of: .AccuracyChallenge, key: "accuracy_judge_mode", name: "Counted from", dial: .Words("the best possible|the current") },
+    Twist { of: .AccuracyChallenge, key: "restart", name: "Start again on a fail", dial: .Flag },
+    Twist { of: .TargetPractice, key: "seed", name: "Seed", dial: .Seed },
+    Twist { of: .TargetPractice, key: "metronome", name: "Metronome", dial: .Flag },
+    Twist { of: .DifficultyAdjust, key: "circle_size", name: "Circle size", dial: .Own(0.0) },
+    Twist { of: .DifficultyAdjust, key: "drain_rate", name: "Health drain", dial: .Own(0.0) },
+    Twist { of: .DifficultyAdjust, key: "overall_difficulty", name: "Accuracy", dial: .Own(0.0) },
+    Twist { of: .DifficultyAdjust, key: "approach_rate", name: "Approach rate", dial: .Own(-10.0) },
+    Twist { of: .DifficultyAdjust, key: "extended_limits", name: "Wider limits", dial: .Flag },
+    Twist { of: .Classic, key: "no_slider_head_accuracy", name: "Slider starts need no accuracy", dial: .Flag },
+    Twist { of: .Classic, key: "classic_note_lock", name: "Old note lock", dial: .Flag },
+    Twist { of: .Classic, key: "always_play_tail_sample", name: "Slider ends always sound", dial: .Flag },
+    Twist { of: .Classic, key: "fade_hit_circle_early", name: "Circles fade out earlier", dial: .Flag },
+    Twist { of: .Classic, key: "classic_health", name: "Old health drain", dial: .Flag },
+    Twist { of: .Random, key: "seed", name: "Seed", dial: .Seed },
+    Twist { of: .Random, key: "angle_sharpness", name: "Sharpness of the angles", dial: .Slide(1.0, 10.0, 0.1, .Tenth) },
+    Twist { of: .Mirror, key: "reflection", name: "Flipped", dial: .Words("left to right|upside down|both") },
+    Twist { of: .Relax, key: "perfect_timing", name: "Hit exactly on time", dial: .Flag },
+    Twist { of: .Wiggle, key: "strength", name: "Strength", dial: .Slide(0.1, 2.0, 0.1, .Times) },
+    Twist { of: .Grow, key: "start_scale", name: "Size at the start", dial: .Slide(0.0, 0.99, 0.01, .Times) },
+    Twist { of: .Deflate, key: "start_scale", name: "Size at the start", dial: .Slide(1.0, 25.0, 0.1, .Times) },
+    Twist { of: .WindUp, key: "initial_rate", name: "Speed at the start", dial: .Slide(0.5, 1.99, 0.01, .Times) },
+    Twist { of: .WindUp, key: "final_rate", name: "Speed at the end", dial: .Slide(0.51, 2.0, 0.01, .Times) },
+    Twist { of: .WindUp, key: "adjust_pitch", name: "Change the pitch too", dial: .Flag },
+    Twist { of: .WindDown, key: "initial_rate", name: "Speed at the start", dial: .Slide(0.51, 2.0, 0.01, .Times) },
+    Twist { of: .WindDown, key: "final_rate", name: "Speed at the end", dial: .Slide(0.5, 1.99, 0.01, .Times) },
+    Twist { of: .WindDown, key: "adjust_pitch", name: "Change the pitch too", dial: .Flag },
+    Twist { of: .BarrelRoll, key: "spin_speed", name: "Turns a minute", dial: .Slide(0.02, 12.0, 0.01, .Hundredth) },
+    Twist { of: .BarrelRoll, key: "direction", name: "Direction", dial: .Words("clockwise|counterclockwise") },
+    Twist { of: .ApproachDifferent, key: "scale", name: "Size at the start", dial: .Slide(1.5, 10.0, 0.1, .Times) },
+    Twist { of: .ApproachDifferent, key: "style", name: "Movement", dial: .Words("linear|gravity|in and out 1|in and out 2|accelerate 1|accelerate 2|accelerate 3|decelerate 1|decelerate 2|decelerate 3") },
+    Twist { of: .Muted, key: "inverse_muting", name: "Silent at first, loud with combo", dial: .Flag },
+    Twist { of: .Muted, key: "enable_metronome", name: "Metronome", dial: .Flag },
+    Twist { of: .Muted, key: "mute_combo_count", name: "Done at combo", dial: .Slide(0.0, 500.0, 1.0, .Count) },
+    Twist { of: .Muted, key: "affects_hit_sounds", name: "Hit sounds too", dial: .Flag },
+    Twist { of: .NoScope, key: "hidden_combo_count", name: "Gone at combo", dial: .Slide(0.0, 50.0, 1.0, .Count) },
+    Twist { of: .Magnetised, key: "attraction_strength", name: "Strength", dial: .Slide(0.05, 1.0, 0.05, .Percent) },
+    Twist { of: .Repel, key: "repulsion_strength", name: "Strength", dial: .Slide(0.05, 1.0, 0.05, .Percent) },
+    Twist { of: .AdaptiveSpeed, key: "initial_rate", name: "Speed at the start", dial: .Slide(0.5, 2.0, 0.01, .Times) },
+    Twist { of: .AdaptiveSpeed, key: "adjust_pitch", name: "Change the pitch too", dial: .Flag },
+    Twist { of: .Depth, key: "max_depth", name: "Depth", dial: .Slide(50.0, 200.0, 10.0, .Count) },
+    Twist { of: .Depth, key: "show_approach_circles", name: "Approach circles", dial: .Flag },
+    Twist { of: .Bloom, key: "max_size_combo_count", name: "Full size at combo", dial: .Slide(5.0, 100.0, 1.0, .Count) },
+    Twist { of: .Bloom, key: "max_cursor_size", name: "Full size", dial: .Slide(5.0, 15.0, 0.5, .Times) },
+]
+
+const PLAIN: [f64; 59] = [2.0, 0.75, 0.0, 0.75, 0.0, 0.0, 1.0, 1.5, 0.0, 1.5, 0.0, 1.0, 1.0, 120.0, 0.9, 0.0, 0.0, OWN, 1.0, OWN, OWN, OWN, OWN, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, OWN, 7.0, 0.0, 0.0, 1.0, 0.5, 2.0, 1.0, 1.5, 1.0, 1.0, 0.75, 1.0, 0.5, 0.0, 4.0, 1.0, 0.0, 1.0, 100.0, 1.0, 10.0, 0.5, 0.5, 1.0, 1.0, 100.0, 1.0, 50.0, 10.0]
+
+@derive(Copy, Eq) pub struct Mods { bits: u64 = 0, dials: [f64; 59] = PLAIN }
+
+@derive(Copy) pub struct Level { size: f32 = 5.0, drain: f32 = 5.0, hard: f32 = 5.0, approach: f32 = 5.0 }
+
+fn Mod.place(m: Mod) -> u64 {
     match m {
-        .Easy => "EZ",
-        .NoFail => "NF",
-        .HalfTime => "HT",
-        .HardRock => "HR",
-        .SuddenDeath => "SD",
-        .Perfect => "PF",
-        .DoubleTime => "DT",
-        .Nightcore => "NC",
-        .Hidden => "HD",
-        .Flashlight => "FL",
-        .Auto => "AT",
+        .Easy => 0,
+        .NoFail => 1,
+        .HalfTime => 2,
+        .Daycore => 3,
+        .HardRock => 4,
+        .SuddenDeath => 5,
+        .Perfect => 6,
+        .DoubleTime => 7,
+        .Nightcore => 8,
+        .Hidden => 9,
+        .Traceable => 10,
+        .Flashlight => 11,
+        .Blinds => 12,
+        .StrictTracking => 13,
+        .AccuracyChallenge => 14,
+        .TargetPractice => 15,
+        .DifficultyAdjust => 16,
+        .Classic => 17,
+        .Random => 18,
+        .Mirror => 19,
+        .Alternate => 20,
+        .SingleTap => 21,
+        .Auto => 22,
+        .Cinema => 23,
+        .Relax => 24,
+        .Autopilot => 25,
+        .SpunOut => 26,
+        .Transform => 27,
+        .Wiggle => 28,
+        .SpinIn => 29,
+        .Grow => 30,
+        .Deflate => 31,
+        .WindUp => 32,
+        .WindDown => 33,
+        .BarrelRoll => 34,
+        .ApproachDifferent => 35,
+        .Muted => 36,
+        .NoScope => 37,
+        .Magnetised => 38,
+        .Repel => 39,
+        .AdaptiveSpeed => 40,
+        .FreezeFrame => 41,
+        .Bubbles => 42,
+        .Synesthesia => 43,
+        .Depth => 44,
+        .Bloom => 45,
     }
 }
 
-pub fn Mod.title(m: Mod) -> str {
-    match m {
-        .Easy => "Easy",
-        .NoFail => "No Fail",
-        .HalfTime => "Half Time",
-        .HardRock => "Hard Rock",
-        .SuddenDeath => "Sudden Death",
-        .Perfect => "Perfect",
-        .DoubleTime => "Double Time",
-        .Nightcore => "Nightcore",
-        .Hidden => "Hidden",
-        .Flashlight => "Flashlight",
-        .Auto => "Autoplay",
-    }
-}
+fn Mod.bit(m: Mod) -> u64 { 1u64 << m.place() }
 
-pub fn Mod.about(m: Mod) -> str {
-    match m {
-        .Easy => "bigger, slower, two lives",
-        .NoFail => "you cannot fail",
-        .HalfTime => "the song is slower",
-        .HardRock => "harder and upside down",
-        .SuddenDeath => "one miss and it is over",
-        .Perfect => "only 300 counts",
-        .DoubleTime => "the song is faster",
-        .Nightcore => "faster and higher",
-        .Hidden => "notes fade out early",
-        .Flashlight => "a light at the cursor",
-        .Auto => "watch a perfect play",
-    }
-}
-
-fn Mod.bit(m: Mod) -> u64 {
-    match m {
-        .Easy => 1,
-        .NoFail => 2,
-        .HalfTime => 4,
-        .HardRock => 8,
-        .SuddenDeath => 16,
-        .Perfect => 32,
-        .DoubleTime => 64,
-        .Nightcore => 128,
-        .Hidden => 256,
-        .Flashlight => 512,
-        .Auto => 1024,
-    }
-}
-
-fn Mod.rivals(m: Mod) -> u64 {
-    match m {
-        .Easy => 8,
-        .NoFail => 16 | 32,
-        .HalfTime => 64 | 128,
-        .HardRock => 1,
-        .SuddenDeath => 2 | 32,
-        .Perfect => 2 | 16,
-        .DoubleTime => 4 | 128,
-        .Nightcore => 4 | 64,
-        .Hidden | .Flashlight | .Auto => 0,
-    }
+fn Mod.clashes(a: Mod, b: Mod) -> bool {
+    let (one, two) = (MODS[a.place()], MODS[b.place()])
+    one.rivals.contains(two.short) || two.rivals.contains(one.short)
 }
 
 pub fn Mods.has(m: Mods, one: Mod) -> bool { m.bits & one.bit() != 0 }
 
+pub fn Mods.on(m: Mods, twist: u64) -> bool { m.dials[twist] > 0.5 }
+
+pub fn Mods.asks(m: Mods, one: Mod, twist: u64) -> bool { m.has(one) && m.on(twist) }
+
 pub fn Mods.toggled(m: Mods, one: Mod) -> Mods {
-    if m.has(one) { return Mods { bits: m.bits - one.bit() } }
-    Mods { bits: (m.bits & (std.u64.MAX - one.rivals())) | one.bit() }
+    let out = m
+    out.bits = m.bits ^ one.bit()
+    if m.has(one) { return out }
+    for c in MODS { if c.id != one && c.id.clashes(one) { out.bits = out.bits & (std.u64.MAX - c.id.bit()) } }
+    out
+}
+
+pub fn Mods.with(m: Mods, twist: u64, v: f64) -> Mods {
+    let out = m
+    out.dials[twist] = v
+    if twist == WU_FROM { out.dials[WU_TO] = out.dials[WU_TO].max(v + 0.01) }
+    if twist == WU_TO { out.dials[WU_FROM] = out.dials[WU_FROM].min(v - 0.01) }
+    if twist == WD_FROM { out.dials[WD_TO] = out.dials[WD_TO].min(v - 0.01) }
+    if twist == WD_TO { out.dials[WD_FROM] = out.dials[WD_FROM].max(v + 0.01) }
+    if twist == DA_MORE && v < 0.5 { for t in [DA_SIZE, DA_DRAIN, DA_HARD, DA_APPROACH] { if out.dials[t] != OWN { out.dials[t] = out.dials[t].clamp(0.0, 10.0) } } }
+    out
 }
 
 pub fn Mods.names(m: Mods) -> str {
     let out = ""
-    for one in MODS { if m.has(one) { out.push(one.short()) } }
+    for c in MODS { if m.has(c.id) { out.push(c.short) } }
     out
 }
 
-pub fn Mods.named(names: [str]) -> Option<Mods> {
+pub fn Mods.label(m: Mods) -> str {
+    let out = m.names()
+    for (one, twist) in [(Mod.HalfTime, HT_SPEED), (.Daycore, DC_SPEED), (.DoubleTime, DT_SPEED), (.Nightcore, NC_SPEED)] { if m.has(one) && m.dials[twist] != PLAIN[twist] { out.push(" ${fixed(m.dials[twist], 2)}×") } }
+    for (name, twist) in [("CS", DA_SIZE), ("AR", DA_APPROACH), ("OD", DA_HARD), ("HP", DA_DRAIN)] { if m.has(.DifficultyAdjust) && m.dials[twist] != OWN { out.push(" $name${fixed(m.dials[twist], 1)}") } }
+    out
+}
+
+pub fn Mods.named(names: str) -> Option<Mods> {
     let out = Mods {}
-    for name in names {
+    if names.len() % 2 == 1 { return .None }
+    for k in 0..names.len() / 2 {
         let bit: u64 = 0
-        for one in MODS { if one.short() == name { bit = one.bit() } }
+        for c in MODS { if c.short == names[k * 2..k * 2 + 2] { bit = c.id.bit() } }
         if bit == 0 { return .None }
         out.bits |= bit
     }
     .Some(out)
 }
 
-pub fn Mods.rate(m: Mods) -> f64 {
-    if m.has(.DoubleTime) || m.has(.Nightcore) { 1.5 } else if m.has(.HalfTime) { 0.75 } else { 1.0 }
+pub fn Mods.told(list: std.json.Cursor) -> Option<Mods> fails { std.json.Bad } {
+    let out = Mods {}
+    let left = list
+    while left.next_elem()? is .Some(m) {
+        let name = m.field("acronym")?.as_str()?
+        let .Some(one) = Mods.named(name) else { return .None }
+        out.bits |= one.bits
+        let .Some(given) = m.get_field("settings")? else { continue }
+        for i in 0..TWISTS.len() {
+            if !one.has(TWISTS[i].of) { continue }
+            let .Some(v) = given.get_field(TWISTS[i].key)? else { continue }
+            out.dials[i] = if TWISTS[i].dial is .Flag { if v.as_bool()? { 1.0 } else { 0.0 } } else { v.as_f64()? }
+        }
+    }
+    .Some(out)
 }
 
-pub fn Mods.worth(m: Mods, old: bool) -> f64 {
+pub fn Mods.json(m: Mods) -> str {
+    let out = ""
+    for c in MODS {
+        if !m.has(c.id) { continue }
+        let given = ""
+        for i in 0..TWISTS.len() {
+            let v = m.dials[i]
+            if TWISTS[i].of != c.id || v == PLAIN[i] { continue }
+            let word = if TWISTS[i].dial is .Flag { if v > 0.5 { "true" } else { "false" } } else { "$v" }
+            given.push("${if given.is_empty() { "" } else { "," }}\"${TWISTS[i].key}\":$word")
+        }
+        out.push("${if out.is_empty() { "" } else { "," }}{\"acronym\":\"${c.short}\"${if given.is_empty() { "" } else { ",\"settings\":{$given}" }}}")
+    }
+    "[$out]"
+}
+
+pub fn Mods.watched(m: Mods) -> bool { m.has(.Auto) || m.has(.Cinema) }
+
+pub fn Mods.live(m: Mods) -> bool { m.has(.WindUp) || m.has(.WindDown) || m.has(.AdaptiveSpeed) }
+
+pub fn Mods.rate(m: Mods) -> f64 {
+    for (one, twist) in [(Mod.HalfTime, HT_SPEED), (.Daycore, DC_SPEED), (.DoubleTime, DT_SPEED), (.Nightcore, NC_SPEED), (.WindUp, WU_FROM), (.WindDown, WD_FROM), (.AdaptiveSpeed, AS_FROM)] { if m.has(one) { return m.dials[twist] } }
+    1.0
+}
+
+pub fn Mods.pitch(m: Mods, rate: f64) -> f64 {
+    if m.has(.Nightcore) { return PLAIN[NC_SPEED] }
+    if m.has(.Daycore) { return PLAIN[DC_SPEED] }
+    if m.asks(.HalfTime, HT_PITCH) || m.asks(.DoubleTime, DT_PITCH) || m.asks(.WindUp, WU_PITCH) || m.asks(.WindDown, WD_PITCH) || m.asks(.AdaptiveSpeed, AS_PITCH) { rate } else { 1.0 }
+}
+
+pub fn Mods.again(m: Mods) -> bool { m.asks(.SuddenDeath, SD_AGAIN) || m.asks(.Perfect, PF_AGAIN) || m.asks(.AccuracyChallenge, AC_AGAIN) }
+
+fn slower(speed: f64) -> f64 { (speed * 20.0).trunc() / 20.0 * 1.4 - 0.5 }
+
+fn faster(speed: f64) -> f64 {
+    let v = (speed * 10.0).trunc() / 10.0
+    (v - 1.0) * 0.46 + 1.0 - (if v != 1.5 && v != 1.0 { 0.01 } else { 0.0 })
+}
+
+fn ramped(from: f64, to: f64) -> f64 {
+    let (low, high) = (from.min(to), from.max(to))
+    0.8 * (if low < 1.0 { slower(low) } else { faster(low) }) + 0.2 * (if high < 1.0 { slower(high) } else { faster(high) })
+}
+
+fn Mods.apart(m: Mods, own: Level) -> f64 {
     let out: f64 = 1.0
-    if m.has(.Easy) { out *= if old { 0.5 } else { 0.8 } }
+    for (twist, v) in [(DA_SIZE, own.size), (DA_DRAIN, own.drain), (DA_HARD, own.hard), (DA_APPROACH, own.approach)] { if m.dials[twist] != OWN { out *= (1.0 - (m.dials[twist].to_f32().to_f64() - v.to_f64()).abs() * 0.5).max(0.1) } }
+    out.max(0.1)
+}
+
+pub fn Mods.worth(m: Mods, own: Level) -> f64 {
+    let out: f64 = 1.0
+    let d = m.dials
+    let blind = m.has(.Blinds)
+    if m.has(.Easy) { out *= (0.8 - (0.1 * (d[EZ_LIVES] - 2.0)).max(0.0)).max(0.4) }
     if m.has(.NoFail) { out *= 0.5 }
-    if m.has(.HalfTime) { out *= if old { 0.3 } else { 0.55 } }
-    if m.has(.HardRock) { out *= if old { 1.06 } else { 1.09 } }
-    if m.has(.DoubleTime) || m.has(.Nightcore) { out *= if old { 1.1 } else { 1.23 } }
-    if m.has(.Hidden) { out *= if old { 1.06 } else { 1.04 } }
-    if m.has(.Flashlight) { out *= if old { 1.12 } else { 1.2 } }
+    if m.has(.HalfTime) { out *= slower(d[HT_SPEED]) }
+    if m.has(.Daycore) { out *= slower(d[DC_SPEED]) }
+    if m.has(.HardRock) { out *= 1.09 }
+    if m.has(.DoubleTime) { out *= faster(d[DT_SPEED]) }
+    if m.has(.Nightcore) { out *= faster(d[NC_SPEED]) }
+    if blind { out *= 1.24 }
+    if m.has(.Hidden) && !blind { out *= 1.04 - (if m.on(HD_RINGS) { 0.02 } else { 0.0 }) - (if m.has(.Wiggle) || m.has(.Grow) || m.has(.Deflate) || m.has(.Repel) || m.has(.Depth) { 0.02 } else { 0.0 }) }
+    if m.has(.Traceable) && !blind { out *= 1.02 }
+    if m.has(.Flashlight) {
+        let v = (1.2 - 0.2 * (d[FL_SIZE].to_f32().to_f64() - 1.0)).clamp(1.02, 1.2)
+        if !m.on(FL_COMBO) { v = 1.0 + (v - 1.0) / 5.0 }
+        out *= if m.has(.FreezeFrame) { 1.0 + (v - 1.0) / 2.0 } else { v }
+    }
+    if m.has(.TargetPractice) { out *= 0.01 }
+    if m.has(.DifficultyAdjust) { out *= m.apart(own) }
+    if m.has(.Classic) { out *= if m.on(CL_LOCK) { 0.985 } else { 0.96 } }
+    if m.has(.Random) { out *= 0.7 }
+    if m.has(.Relax) || m.has(.Autopilot) { out *= 0.1 }
+    if m.has(.SpunOut) { out *= 0.95 }
+    if m.has(.Deflate) { out *= 1.0 - (0.02 * (d[DF_FROM].to_f32().to_f64() - 2.0)).max(0.0) }
+    if m.has(.WindUp) { out *= ramped(d[WU_FROM], d[WU_TO]) }
+    if m.has(.WindDown) { out *= ramped(d[WD_FROM], d[WD_TO]) }
+    if m.has(.ApproachDifferent) { out *= 0.7 }
+    if m.has(.Magnetised) { out *= 0.7 - d[MG_POWER].to_f32().to_f64() * 0.6 }
+    if m.has(.AdaptiveSpeed) { out *= 0.1 }
+    if m.has(.Synesthesia) { out *= 0.99 }
+    out
+}
+
+fn Mods.changed(m: Mods, one: Mod) -> bool {
+    for i in 0..TWISTS.len() { if TWISTS[i].of == one && m.dials[i] != PLAIN[i] { return true } }
+    false
+}
+
+pub fn Mods.once_worth(m: Mods) -> f64 {
+    let out: f64 = 1.0
+    if m.has(.HalfTime) || m.has(.Daycore) { out *= (m.rate() * 10.0).trunc() / 10.0 - 0.4 }
+    if m.has(.DoubleTime) || m.has(.Nightcore) { out *= 1.0 + ((m.rate() * 10.0).trunc() / 10.0 - 1.0) / 5.0 }
+    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.TargetPractice, 0.1), (.DifficultyAdjust, 0.5), (.Classic, 0.96), (.Relax, 0.1), (.Autopilot, 0.1), (.SpunOut, 0.9), (.WindUp, 0.5), (.WindDown, 0.5), (.Magnetised, 0.5), (.AdaptiveSpeed, 0.5), (.Synesthesia, 0.8)] { if m.has(one) { out *= v } }
+    for (one, v) in [(Mod.HardRock, 1.06f64), (.Hidden, 1.06), (.Flashlight, 1.12), (.Blinds, 1.12)] { if m.has(one) && !m.changed(one) { out *= v } }
     out
 }
 
 pub fn Beatmap.temper(mut m: Beatmap) {
+    m.own = Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }
     if m.mods.has(.Easy) {
         m.size *= 0.5
         m.approach *= 0.5
@@ -136,5 +422,13 @@ pub fn Beatmap.temper(mut m: Beatmap) {
         m.approach = (m.approach * 1.4).min(10.0)
         m.drain = (m.drain * 1.4).min(10.0)
         m.hard = (m.hard * 1.4).min(10.0)
+    }
+    if m.mods.has(.TargetPractice) { m.approach *= 0.5 }
+    if m.mods.has(.DifficultyAdjust) {
+        let d = m.mods.dials
+        if d[DA_SIZE] != OWN { m.size = d[DA_SIZE].to_f32() }
+        if d[DA_DRAIN] != OWN { m.drain = d[DA_DRAIN].to_f32() }
+        if d[DA_HARD] != OWN { m.hard = d[DA_HARD].to_f32() }
+        if d[DA_APPROACH] != OWN { m.approach = d[DA_APPROACH].to_f32() }
     }
 }

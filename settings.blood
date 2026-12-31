@@ -60,9 +60,9 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Full, Small, Frames, Parallax, Soft, Folder }
 
-@derive(Copy, Eq) pub enum Unit { Percent, Times, Shift }
+@derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
-pub enum Dial { Flag, Slide(f64, f64, f64, Unit), Words(str), Key, Skin, Folder }
+pub enum Dial { Flag, Slide(f64, f64, f64, Unit), Words(str), Key, Skin, Folder, Seed, Own(f64) }
 
 pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 

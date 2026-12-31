@@ -1,0 +1,46 @@
+namespace bloosu
+
+const MOST_DICE: i64 = 2147483647
+const DICE_ROOM: u64 = 56
+
+pub struct Dice { seeds: Vec<i64>, first: u64 = 0, second: u64 = 21 }
+
+fn wrapped(v: i64) -> i64 { ((v + 2147483648) & 4294967295) - 2147483648 }
+
+pub fn Dice.of(seed: i64) -> Dice {
+    let s: Vec<i64> = Vec.filled(DICE_ROOM, 0)
+    let last = 161803398 - (if seed == -2147483648 { MOST_DICE } else { seed.abs() })
+    s[55] = last
+    let step: i64 = 1
+    let at: u64 = 0
+    for _ in 1..55u64 {
+        at = (at + 21) % 55
+        s[at] = step
+        step = wrapped(last - step)
+        if step < 0 { step = wrapped(step + MOST_DICE) }
+        last = s[at]
+    }
+    for _ in 0..4u64 {
+        for i in 1..DICE_ROOM {
+            s[i] = wrapped(s[i] - s[1 + (i + 30) % 55])
+            if s[i] < 0 { s[i] = wrapped(s[i] + MOST_DICE) }
+        }
+    }
+    Dice { seeds: s }
+}
+
+pub fn Dice.roll(mut d: Dice) -> f64 {
+    d.first = d.first % 55 + 1
+    d.second = d.second % 55 + 1
+    let v = wrapped(d.seeds[d.first] - d.seeds[d.second])
+    if v == MOST_DICE { v -= 1 }
+    if v < 0 { v += MOST_DICE }
+    d.seeds[d.first] = v
+    v.to_f64() * (1.0 / MOST_DICE.to_f64())
+}
+
+fn Dice.bell(mut d: Dice, wide: f32) -> f32 {
+    let a = 1.0 - d.roll()
+    let b = 1.0 - d.roll()
+    wide * ((-2.0 * a.ln()).sqrt() * (2.0 * std.f64.PI * b).sin()).to_f32()
+}

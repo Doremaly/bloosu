@@ -35,7 +35,7 @@ pub fn Beatmap.perform(m: Beatmap) -> Reel {
         let o = m.objects[i]
         let radius: f32 = 60.0
         let spot = if o.kind is .Spinner { CENTRE.plus(P { x: 0.0, y: -radius }) } else { m.spot(i) }
-        let leave = o.start - m.preempt
+        let leave = o.start - o.preempt
         let stay = h.spot
         if h.at < leave { h.glide(stay, leave) }
         h.glide(spot, o.start)

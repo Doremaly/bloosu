@@ -27,13 +27,15 @@ pub struct Object {
     sounds: Vec<u8> = []
     banks: Vec<Bank> = []
     custom: u64 = 0
+    preempt: f64 = 0.0
+    fade: f64 = 0.0
 }
 
 @derive(Copy) pub struct Bank { hit: u8 = 0, more: u8 = 0 }
 
-@derive(Copy) pub struct Beat { at: f64, length: f64 }
+@derive(Copy) pub struct Beat { at: f64, length: f64, meter: u64 = 4, soft: bool = false }
 
-@derive(Copy) pub struct Pace { at: f64, rate: f64 = 1.0, ticks: bool = true, volume: f32 = 1.0, bank: u8 = 1, custom: u64 = 0 }
+@derive(Copy) pub struct Pace { at: f64, rate: f64 = 1.0, ticks: bool = true, volume: f32 = 1.0, bank: u8 = 1, custom: u64 = 0, kiai: bool = false }
 
 @derive(Copy) pub struct Rest { from: f64, to: f64 }
 
@@ -55,6 +57,7 @@ pub struct Beatmap {
     preempt: f64 = 1200.0
     fade: f64 = 400.0
     mods: Mods = Mods {}
+    own: Level = Level {}
     bank: u8 = 1
     back: str = ""
     film: str = ""
@@ -145,7 +148,8 @@ pub fn tempo(beats: Vec<Beat>, end: f64) -> f64 {
 fn Beatmap.place(m: Beatmap, x: str, y: str) -> P fails { std.Malformed } {
     let p = P { x: real(x)?.to_f32(), y: real(y)?.to_f32() }
     if m.version < LAZER { p = P { x: p.x.trunc(), y: p.y.trunc() } }
-    if m.mods.has(.HardRock) { P { x: p.x, y: 384.0 - p.y } } else { p }
+    let axes = if m.mods.has(.Mirror) { m.mods.dials[MR_AXES] } else { 3.0 }
+    P { x: if axes == 0.0 || axes == 2.0 { 512.0 - p.x } else { p.x }, y: if axes == 1.0 || axes == 2.0 || m.mods.has(.HardRock) { 384.0 - p.y } else { p.y } }
 }
 
 pub fn Beatmap.modded(text: str, mods: Mods) -> Beatmap fails { BadMap } {
@@ -235,9 +239,11 @@ fn Beatmap.read_timing(mut m: Beatmap, cells: Vec<str>, shift: f64, mut marks: V
     let volume = if cells.len() >= 6 { real(cells[5])?.to_f32() / 100.0 } else { 1.0 }
     let change = cells.len() < 7 || cells[6].starts_with("1")
     let twin = !m.beats.is_empty() && m.beats[m.beats.len() - 1].at == at
-    if change && !twin { m.beats.push(Beat { at, length: beat.clamp(6.0, 60000.0) }) }
+    let meter = if cells.len() >= 3 { whole(cells[2]) ?? 4 } else { 4 }
+    let marked = if cells.len() >= 8 { whole(cells[7]) ?? 0 } else { 0 }
+    if change && !twin { m.beats.push(Beat { at, length: beat.clamp(6.0, 60000.0), meter: if meter > 0 { meter.to_u64() } else { 4 }, soft: marked & 8 != 0 }) }
     let rate = if beat < 0.0 { (100.0 / -beat).clamp(0.1, 10.0) } else { 1.0 }
-    marks.push((Pace { at, rate, ticks: !broken, volume, bank: if bank == 0 { 1 } else { bank }, custom }, change))
+    marks.push((Pace { at, rate, ticks: !broken, volume, bank: if bank == 0 { 1 } else { bank }, custom, kiai: marked & 1 != 0 }, change))
 }
 
 fn bank_of(cell: str) -> u8 {
@@ -340,14 +346,15 @@ fn lay_knots(asked: Shape, points: [P], next: Option<P>, version: u64, mut out: 
     for k in from..n { out.push(knots[k]) }
 }
 
-pub fn Beatmap.beat_at(m: Beatmap, at: f64) -> f64 {
-    if m.beats.is_empty() { return 1000.0 }
-    let out = m.beats[0].length
-    for b in m.beats {
-        if b.at > at { break }
-        out = b.length
+pub fn Beatmap.beat_of(m: Beatmap, at: f64) -> Beat {
+    if m.beats.is_empty() { return Beat { at: 0.0, length: 1000.0 } }
+    let lo: u64 = 0
+    let hi = m.beats.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if m.beats[mid].at <= at { lo = mid + 1 } else { hi = mid }
     }
-    out
+    m.beats[if lo > 0 { lo - 1 } else { 0 }]
 }
 
 pub fn Beatmap.pace_at(m: Beatmap, at: f64) -> Pace {
@@ -411,6 +418,7 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
         }
     }
     if m.version >= 6 { m.stack() } else { m.stack_old() }
+    m.remake()
 }
 
 fn Beatmap.plan_slider(mut m: Beatmap, i: u64) {
@@ -419,7 +427,7 @@ fn Beatmap.plan_slider(mut m: Beatmap, i: u64) {
     let spans = m.objects[i].spans
     let length = m.objects[i].curve.distance()
     let pace = m.pace_at(start)
-    let beat = m.beat_at(start)
+    let beat = m.beat_of(start).length
     let slow: f32 = (100.0 / pace.rate).to_f32()
     let velocity = 100.0 * m.multiplier / (beat * (slow.clamp(10.0, 1000.0).to_f64() / 100.0))
     let gap = velocity * beat / m.tick_rate

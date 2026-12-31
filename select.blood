@@ -786,7 +786,7 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
     c.back_button(a.warm[SPOT_BACK])
     if a.mods.bits != 0 {
         let place = foot_area(r, 0)
-        let label = "${a.mods.names()}  ×${fixed(a.mods.worth(false), 2)}"
+        let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
         let area = Area { x: place.x + 16.0, y: place.y - 34.0, w: measure(label, 13.0, .Bold) + 32.0, h: 28.0 }
         c.shadow(area, 7.0, 8.0, 0x66000000, SLANT)
         c.slab(area, 7.0, FEET[0].2)

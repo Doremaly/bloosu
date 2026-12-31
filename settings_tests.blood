@@ -21,7 +21,7 @@ test "every setting is in the list once and keeps its value" {
             .Slide(low, high, _, _) => if old == low { high } else { low },
             .Words(words) => (old + 1.0) % words.split("|").len().to_f64(),
             .Key => 99.0,
-            .Skin | .Folder => continue,
+            .Skin | .Folder | .Seed | .Own(_) => continue,
         }
         let s = Settings {}
         s.put(k.id, new)

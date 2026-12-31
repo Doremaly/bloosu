@@ -1,0 +1,343 @@
+namespace bloosu
+
+const WIDE: f32 = 512.0
+const TALL: f32 = 384.0
+const EDGE: P = P { x: 192.0, y: 144.0 }
+const TURNED: f32 = 2.0 * std.f32.PI
+const DRAGGED: u64 = 10
+const FARTHEST: f32 = 333.0
+const LONGEST: f32 = 380.0
+const LOOK_BACK: u64 = 5
+const NEAR: f64 = 1.0
+
+@derive(Copy) struct Jump { angle: f32, far: f32, turn: f32 = 0.0, own: f32 = 0.0 }
+
+fn P.heading(a: P) -> f32 { a.y.atan2(a.x) }
+
+fn toward(angle: f32, length: f32) -> P { P { x: length * angle.cos(), y: length * angle.sin() } }
+
+fn P.rotated(a: P, by: f32) -> P { toward(a.heading() + by, a.length()) }
+
+fn P.turned_to(a: P, to: P, k: f32) -> P {
+    let from = a.heading()
+    let diff = to.heading() - from
+    while diff < -std.f32.PI { diff += TURNED }
+    while diff > std.f32.PI { diff -= TURNED }
+    toward(from + k * diff, a.length())
+}
+
+fn P.off_edge(step: P, from: P, k: f32) -> P {
+    let x = if from.x < CENTRE.x { (EDGE.x - from.x) / EDGE.x } else { (from.x - (WIDE - EDGE.x)) / EDGE.x }
+    let y = if from.y < CENTRE.y { (EDGE.y - from.y) / EDGE.y } else { (from.y - (TALL - EDGE.y)) / EDGE.y }
+    step.turned_to(CENTRE.minus(from), (x.max(0.0).max(y) * k).min(1.0))
+}
+
+fn P.kept(a: P, pad: f32) -> P { P { x: a.x.clamp(pad, WIDE - pad), y: a.y.clamp(pad, TALL - pad) } }
+
+fn Curve.heading(c: Curve) -> f32 { c.at(1.0).heading() }
+
+fn Curve.flip(mut c: Curve) { for p in mut c.points { p.x = -p.x } }
+
+fn Curve.turn(mut c: Curve, by: f32) { for i in 0..c.points.len() { c.points[i] = c.points[i].rotated(by) } }
+
+fn Curve.heart(c: Curve) -> P {
+    let whole = c.distance()
+    if whole <= 50.0 { return c.at(1.0).times(0.5) }
+    let sum = P {}
+    let n: f32 = 0.0
+    let d: f64 = 0.0
+    while d < whole {
+        sum = sum.plus(c.at(d / whole))
+        n += 1.0
+        d += 50.0
+    }
+    P { x: sum.x / n, y: sum.y / n }
+}
+
+pub fn Curve.bounds(c: Curve, radius: f32) -> (P, P) {
+    let (low, high) = (P { x: std.f32.INFINITY, y: std.f32.INFINITY }, P { x: -std.f32.INFINITY, y: -std.f32.INFINITY })
+    for p in c.points {
+        low = P { x: low.x.min(p.x), y: low.y.min(p.y) }
+        high = P { x: high.x.max(p.x), y: high.y.max(p.y) }
+    }
+    (P { x: radius - low.x, y: radius - low.y }, P { x: WIDE - high.x - radius, y: TALL - high.y - radius })
+}
+
+fn Beatmap.settle_parts(mut m: Beatmap, i: u64) {
+    let at = m.objects[i].at
+    if !(m.objects[i].kind is .Slider) {
+        m.objects[i].tip = at
+        return
+    }
+    for k in 0..m.objects[i].parts.len() { m.objects[i].parts[k].place = at.plus(m.objects[i].curve.at(m.objects[i].parts[k].along)) }
+    m.objects[i].tip = at.plus(m.objects[i].curve.at((m.objects[i].spans % 2).to_f64()))
+}
+
+fn Beatmap.jumps(m: Beatmap) -> Vec<Jump> {
+    let out: Vec<Jump> = []
+    let (from, before) = (CENTRE, 0.0f32)
+    for o in m.objects {
+        let step = o.at.minus(from)
+        let angle = step.heading()
+        let jump = Jump { angle: angle - before, far: step.length() }
+        if o.kind is .Slider {
+            jump.own = o.curve.heading()
+            jump.turn = jump.own - angle
+            angle = jump.own
+        }
+        out.push(jump)
+        from = o.tip
+        before = angle
+    }
+    out
+}
+
+fn Beatmap.on_beat(m: Beatmap, at: f64, bars: bool) -> bool {
+    let b = m.beat_of(at)
+    (at - b.at + 1.0).abs() % (b.length * (if bars { b.meter.to_f64() } else { 1.0 })) < 2.0
+}
+
+fn Beatmap.combo_began(m: Beatmap, i: u64) -> bool { m.objects[if i > 1 { i - 2 } else { 0 }].number > 2 && m.objects[i - 1].fresh }
+
+fn Beatmap.starts_part(m: Beatmap, mut dice: Dice, i: u64) -> bool {
+    if i == 0 { return true }
+    let last = m.objects[i - 1].start
+    let (bar, beat) = (m.on_beat(last, true), m.on_beat(last, false))
+    if m.combo_began(i) && dice.roll() < 0.6f32.to_f64() { return true }
+    bar || (beat && dice.roll() < 0.4f32.to_f64())
+}
+
+fn aimed(sharp: f32, asked: f32, offset: f32, flow: bool) -> f32 {
+    let k = sharp / 10.0
+    let shift_x = k * 100.0 - 70.0
+    let shift_y = (1.0 - k) * 0.25 - 0.075
+    let far = asked + shift_x
+    let angle = (2.16 / (1.0 + 200.0 * (0.036 * (far - 310.0 + shift_x).to_f64()).exp()) + 0.5).to_f32() + (offset + shift_y)
+    let turn = std.f32.PI - angle
+    if flow { -turn } else { turn }
+}
+
+pub fn Beatmap.shuffle(mut m: Beatmap, seed: i64, sharp: f32) {
+    let dice = Dice.of(seed)
+    let jumps = m.jumps()
+    let k = (15.0 - sharp) / 8.0
+    let diagonal: f32 = 640.99506
+    let part: f32 = 0.0
+    let flow = false
+    for i in 0..jumps.len() {
+        if m.starts_part(mut dice, i) {
+            part = dice.bell(0.0008 * k)
+            flow = !flow
+        }
+        if m.objects[i].kind is .Slider && dice.roll() < 0.5 { m.objects[i].curve.flip() }
+        if i == 0 {
+            jumps[i].far = (dice.roll() * TALL.to_f64() / 2.0).to_f32()
+            jumps[i].angle = (dice.roll() * 2.0 * std.f64.PI - std.f64.PI).to_f32()
+            continue
+        }
+        let change: f32 = 0.0
+        let once = dice.bell(0.002 * k)
+        if m.combo_began(i) && dice.roll() < 0.6f32.to_f64() {
+            change = dice.bell(0.002 * k)
+            flow = !flow
+        }
+        jumps[i].angle = aimed(sharp, jumps[i].far, (part + once) * jumps[i].far + change * (diagonal - jumps[i].far), flow)
+    }
+    m.lay(jumps)
+}
+
+fn Beatmap.lay(mut m: Beatmap, jumps: Vec<Jump>) {
+    let radius = m.radius()
+    let own = [if o.kind is .Slider { o.curve.heading() } else { 0.0f32 } for o in m.objects]
+    for i in 0..jumps.len() {
+        if m.objects[i].kind is .Spinner { continue }
+        let before: f32 = 0.0
+        if i > 0 {
+            let from = if i > 1 { m.objects[i - 2].tip } else { CENTRE }
+            before = if m.objects[i - 1].kind is .Slider { m.objects[i - 1].curve.heading() } else { m.objects[i - 1].at.minus(from).heading() }
+        }
+        let last = if i > 0 { m.objects[i - 1].tip } else { CENTRE }
+        let step = toward(before + jumps[i].angle, jumps[i].far).off_edge(last, 0.5)
+        let asked = last.plus(step)
+        let at = asked.kept(radius)
+        if m.objects[i].kind is .Slider {
+            m.objects[i].curve.lean(asked, jumps[i].turn + step.heading())
+            at = m.objects[i].curve.fit_in(asked, own[i], radius)
+        }
+        m.objects[i].at = at
+        m.settle_parts(i)
+        if at != asked { m.drag(i, at.minus(asked), radius) }
+    }
+}
+
+fn Curve.lean(mut c: Curve, at: P, angle: f32) {
+    let heart = c.heart()
+    let goal = heart.rotated(angle - c.heading()).off_edge(at, 0.5)
+    let by = goal.heading() - heart.heading()
+    if by.abs() > 0.001 { c.turn(by) }
+}
+
+fn angle_gap(a: f32, b: f32) -> f32 {
+    let d = (a - b).abs() % TURNED
+    d.min(TURNED - d)
+}
+
+fn Curve.fit_in(mut c: Curve, at: P, own: f32, radius: f32) -> P {
+    let (low, high) = c.bounds(radius)
+    if high.x < low.x || high.y < low.y {
+        let now = c.heading()
+        c.turn((if angle_gap(own, now) < angle_gap(own + std.f32.PI, now) { own } else { own + std.f32.PI }) - now)
+        let turned = c.bounds(radius)
+        low = turned.0
+        high = turned.1
+    }
+    P { x: if high.x < low.x { low.x.clamp(0.0, WIDE) } else { at.x.clamp(low.x, high.x) }, y: if high.y < low.y { low.y.clamp(0.0, TALL) } else { at.y.clamp(low.y, high.y) } }
+}
+
+fn Beatmap.drag(mut m: Beatmap, i: u64, by: P, radius: f32) {
+    let n: u64 = 0
+    while n < DRAGGED && n < i && m.objects[i - n - 1].kind is .Circle { n += 1 }
+    for k in 0..n {
+        let j = i - k - 1
+        m.objects[j].at = m.objects[j].at.plus(by.times((n - k).to_f32() / (n + 1).to_f32())).kept(radius)
+        m.objects[j].tip = m.objects[j].at
+    }
+}
+
+fn Beatmap.last_end(m: Beatmap) -> f64 {
+    let out: f64 = -std.f64.INFINITY
+    for o in m.objects { out = out.max(o.end) }
+    out
+}
+
+fn Beatmap.resting_at(m: Beatmap, at: f64) -> bool {
+    for r in m.rests {
+        if at <= r.from - NEAR { continue }
+        let after = std.f64.INFINITY
+        for o in m.objects {
+            if o.start > r.to - NEAR {
+                after = o.start
+                break
+            }
+        }
+        if after - NEAR > at { return true }
+    }
+    false
+}
+
+fn Beatmap.beats_of(m: Beatmap) -> Vec<f64> {
+    let (start, end) = (m.objects[0].start, m.last_end())
+    let all: Vec<f64> = []
+    for n in 0..m.beats.len() {
+        let b = m.beats[n]
+        if b.at - NEAR > end { continue }
+        let stop = if n + 1 < m.beats.len() { m.beats[n + 1].at } else { std.f64.INFINITY }
+        let i: f64 = 0.0
+        let at = b.at
+        while at - NEAR <= end && at < stop {
+            let beat = at.floor()
+            if beat > start - NEAR && !m.resting_at(beat) { all.push(beat) }
+            i += 1.0
+            at = b.at + i * b.length
+        }
+    }
+    let i = all.len()
+    let out: Vec<f64> = []
+    while i > 0 {
+        i -= 1
+        if out.is_empty() || out[out.len() - 1] - all[i] - NEAR > m.beat_of(all[i]).length / 2.0 { out.push(all[i]) }
+    }
+    out.reverse()
+    out
+}
+
+fn Object.node_at(o: Object, at: f64) -> Option<u64> {
+    if (at - o.start).abs() <= NEAR && !(o.kind is .Slider) { return .Some(0) }
+    if !(o.kind is .Slider) || at <= o.start - NEAR || o.end <= at - NEAR { return .None }
+    let k = (at - o.start) / ((o.end - o.start) / o.spans.to_f64())
+    if (k - k.round_ties_even()).abs() <= NEAR { .Some(std.num.clamp(k.round_ties_even().to_i64(), 0, o.spans.to_i64()).to_u64()) } else { .None }
+}
+
+fn Beatmap.sound_at(m: Beatmap, at: f64) -> (u8, Bank, u64) {
+    for o in m.objects {
+        if o.start - NEAR > at { break }
+        if o.node_at(at) is .Some(k) { return (o.sounds[std.num.min(k, o.sounds.len() - 1)], o.banks[std.num.min(k, o.banks.len() - 1)], o.custom) }
+    }
+    let i: u64 = 0
+    while i + 1 < m.objects.len() && m.objects[i + 1].start < at { i += 1 }
+    if i + 1 < m.objects.len() && m.objects[i + 1].start - at < at - m.objects[i].start { i += 1 }
+    (0, m.objects[i].banks[0], m.objects[i].custom)
+}
+
+pub fn Beatmap.make_targets(mut m: Beatmap, seed: i64) {
+    if m.objects.is_empty() { return }
+    let out: Vec<Object> = []
+    let combo: Option<u64> = .None
+    let (group, number): (u64, u64) = (0, 0)
+    let closest: u64 = 0
+    for at in m.beats_of() {
+        while closest + 1 < m.objects.len() && at > m.objects[closest + 1].start - NEAR { closest += 1 }
+        let now = m.objects[closest].colour
+        let fresh = if combo is .Some(c) { c != now } else { true }
+        if fresh && combo.is_some() { group += 1 }
+        number = if fresh { 1 } else { number + 1 }
+        combo = .Some(now)
+        let (sound, bank, custom) = m.sound_at(at)
+        out.push(Object { kind: .Circle, start: at, end: at, at: CENTRE, tip: CENTRE, fresh, number, colour: group, sounds: [sound], banks: [bank], custom })
+    }
+    let lively = m.pace_at(1.0).kiai
+    m.objects = move out
+    m.scatter(mut Dice.of(seed), group, lively)
+}
+
+fn Beatmap.scatter(mut m: Beatmap, mut dice: Dice, groups: u64, lively: bool) {
+    let radius = m.radius()
+    let angle = TURNED * dice.roll().to_f32()
+    for i in 0..m.objects.len() {
+        let last = if i == 0 { CENTRE } else { m.objects[i - 1].at }
+        let far = if groups == 0 { radius } else { m.objects[i].colour.to_f32() * (FARTHEST - radius) / groups.to_f32() + radius }
+        if m.objects[i].fresh { far *= 1.5 }
+        if lively { far *= 1.2 }
+        far = far.min(LONGEST)
+        let tries: u64 = 0
+        loop {
+            if tries > 0 { angle = TURNED * dice.roll().to_f32() }
+            let step = toward(angle, far).off_edge(last, 0.75)
+            angle = step.heading()
+            m.objects[i].at = last.plus(step).kept(radius)
+            tries += 1
+            if tries % 10 == 0 { far *= 0.9 }
+            if far < radius * 2.0 { break }
+            let near = false
+            for j in i - std.num.min(i, LOOK_BACK)..i { near = near || m.objects[j].at.far(m.objects[i].at) < radius * 2.0 }
+            if !near { break }
+        }
+        m.objects[i].tip = m.objects[i].at
+        let ends = i + 1 == m.objects.len() || m.objects[i + 1].fresh
+        if ends { angle = TURNED * dice.roll().to_f32() } else { angle += far / LONGEST * ((dice.roll().to_f32() * TURNED) - std.f32.PI) }
+    }
+}
+
+pub fn Beatmap.freeze(mut m: Beatmap) {
+    let last: f64 = 0.0
+    for i in 0..m.objects.len() {
+        if m.objects[i].fresh { last = m.objects[i].start }
+        if !(m.objects[i].kind is .Spinner) { m.objects[i].preempt += m.objects[i].start - last }
+    }
+}
+
+pub fn Beatmap.remake(mut m: Beatmap) {
+    for i in 0..m.objects.len() {
+        m.objects[i].preempt = m.preempt
+        m.objects[i].fade = m.fade
+    }
+    if m.mods.has(.Random) { m.shuffle(m.mods.dials[RD_SEED].to_i64(), m.mods.dials[RD_SHARP].to_f32()) }
+    if m.mods.has(.TargetPractice) {
+        m.make_targets(m.mods.dials[TP_SEED].to_i64())
+        for i in 0..m.objects.len() {
+            m.objects[i].preempt = m.preempt
+            m.objects[i].fade = m.fade
+        }
+    }
+    if m.mods.has(.FreezeFrame) { m.freeze() }
+}
