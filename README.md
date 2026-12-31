@@ -1,8 +1,8 @@
 # Bloosu
 
 A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard maps you already have in osu!, with your skins, and `.osz` files you give it. It only reads the osu! folder and
-never writes to it.
+standard and mania maps you already have in osu!, with your skins, and `.osz` files you give it. It only reads the osu!
+folder and never writes to it.
 
 ![The main menu of Bloosu](docs/menu.png)
 
@@ -53,9 +53,11 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 60 settings with a search and a way back to the default for each one
+- 69 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
-- all 46 mods of osu!lazer with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
+- osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
+  down or go up
+- all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
@@ -89,6 +91,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
+| F5 | standard or mania maps |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
 | click a score | see its results, and watch the replay from there |
@@ -109,6 +112,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | In the game | |
 |---|---|
 | Z, X, mouse buttons | hit |
+| D F J K | hit in mania with 4 keys; with 7 keys it is S D F Space J K L |
+| F3 and F4 | slower or faster notes in mania |
 | Space | skip the intro, or the rest of a storyboard after the last note |
 | Esc | pause |
 | ` | restart |
@@ -118,7 +123,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
-two keys on each side. The mod screen can use the keys of osu!stable instead.
+two keys on each side. Mania has its own keys for 4 to 10 lanes, in Settings → Mania. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays and maps from `.osz` files are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
@@ -166,12 +171,14 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Going back in a replay** plays it again from the first note without showing it, so score, combo and health are
   always those of the replay. This takes about 15 ms.
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
+- **Mania** was checked the same way: 81 plays with 13 sets of mods gave the same verdicts, score, combo and health in
+  osu! 2026.1204 and in Bloosu.
 - **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is drawn by Bloosu.
-- **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
 
 ## Not here
 
-Playing online, other game modes, the editor, scores and replays of osu!stable, and star ratings with mods.
+Playing online, taiko and catch, standard maps turned into mania, mania skins, the editor, and scores and replays of
+osu!stable.
 
 ## Credits
 

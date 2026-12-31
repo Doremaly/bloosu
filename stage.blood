@@ -456,7 +456,7 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
         let (crest, none) = (faded(0xFFFFB3C1, (1.0 - wave) * 0.4), faded(ROSE, 0.0))
         c.ramp(Area { x: d.x, y: if d.up { y - tall } else { y }, w: d.w, h: tall }, 0.0, if d.up { none } else { crest }, if d.up { crest } else { none }, false, 0.0)
     }
-    let covered = p.game.map.mods.has(.Hidden)
+    let covered = d.up && p.game.map.mods.has(.Hidden)
     if s.combo && !covered { p.draw_combo(mut c, d, at) }
     p.draw_notes(mut c, d, at)
     p.draw_cover(mut c, d)
