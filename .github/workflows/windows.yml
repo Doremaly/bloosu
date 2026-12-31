@@ -6,13 +6,37 @@ on:
 permissions:
   contents: read
 jobs:
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: build/ffmpeg
+          key: ffmpeg-windows-${{ hashFiles('ffmpeg.sh') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update > /dev/null
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 nasm > /dev/null
+          ./ffmpeg.sh windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-windows
+          path: build/ffmpeg
   build:
+    needs: ffmpeg
     runs-on: windows-2025
     timeout-minutes: 20
     env:
       BLOOD_CPU: x86-64
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-windows
+          path: build/ffmpeg
       - name: Tools
         shell: bash
         run: |
@@ -38,13 +62,14 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          cp build/sdl/lib/x64/SDL3.dll /c/Windows/System32/
+          cp build/sdl/lib/x64/SDL3.dll build/ffmpeg/bin/*.dll /c/Windows/System32/
           blood test
       - name: Try
         if: always()
         shell: pwsh
         run: |
           7z x -y -o"$pwd\try\osu" .github\library.7z | Out-Null
+          7z x -y -o"$pwd\try\Old games" .github\stable.7z | Out-Null
           Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z -OutFile try\mesa.7z
           if ((Get-FileHash try\mesa.7z).Hash -ne "13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c") { throw "mesa has changed" }
           7z x -y -otry\mesa try\mesa.7z x64\opengl32.dll x64\libgallium_wgl.dll x64\libglapi.dll x64\dxil.dll | Out-Null
@@ -52,7 +77,7 @@ jobs:
           Copy-Item try\mesa\x64\*.dll try\app
           $env:GALLIUM_DRIVER = "llvmpipe"
           try\app\bloosu.exe --library "$pwd\try\osu" --verify 2>&1 | Out-String
-          .github\try.ps1 -App "$pwd\try\app" -Library "$pwd\try\osu" -Out "$pwd\try\out"
+          .github\try.ps1 -App "$pwd\try\app" -Library "$pwd\try\osu" -Stable "$pwd\try\Old games\osu!" -Out "$pwd\try\out"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,4 +1,4 @@
-param($App, $Library, $Out)
+param($App, $Library, $Stable, $Out)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"
@@ -35,13 +35,22 @@ function Click($x, $y) {
     [void][Hand]::SetCursorPos($r.l + [int]($x * $w / 1280), $r.t + [int]($y * $h / 800)); Start-Sleep -Milliseconds 150
     [Hand]::Button($false); Start-Sleep -Milliseconds 50; [Hand]::Button($true); Start-Sleep -Milliseconds 400
 }
+function Open-Game($name, $arguments) {
+    $script:game = Start-Process "$App\bloosu.exe" -ArgumentList $arguments -PassThru -RedirectStandardError "$Out\$name.txt" -RedirectStandardOutput "$Out\out.txt"
+    Start-Sleep 6
+    $game.Refresh(); $script:window = $game.MainWindowHandle
+    "window $window, exited $($game.HasExited)"
+    [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
+}
+function Close-Game($name) {
+    [void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3
+    "closed $($game.HasExited), code $($game.ExitCode)"
+    Get-Content "$Out\$name.txt"
+    if (-not $game.HasExited) { $game.Kill(); exit 1 }
+}
 New-Item -ItemType Directory -Force $Out | Out-Null
 $env:SDL_AUDIO_DRIVER = "disk"; $env:SDL_AUDIO_DISK_OUTPUT_FILE = "$Out\ear.raw"; $env:SDL_AUDIO_DEVICE_SAMPLE_FRAMES = "240"
-$game = Start-Process "$App\bloosu.exe" -ArgumentList "--library", $Library, "--measure" -PassThru -RedirectStandardError "$Out\log.txt" -RedirectStandardOutput "$Out\out.txt"
-Start-Sleep 6
-$game.Refresh(); $window = $game.MainWindowHandle
-"window $window, exited $($game.HasExited)"
-[void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
+Open-Game "log" "--library", $Library, "--measure"
 Picture "1-list"
 Press 0x0F; Click 747 606; Picture "2-mods"
 Press 0x0F; Press 0x1C; Start-Sleep 7; Picture "3-auto"
@@ -50,8 +59,21 @@ Press 0x0F; Click 747 606; Press 0x0F; Press 0x1C; Start-Sleep -Milliseconds 180
 foreach ($n in 1..40) { [Hand]::Move((($n % 5) * 40 - 80), (($n % 3) * 40 - 40)); $k = if ($n % 2) { 0x2C } else { 0x2D }; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 60 }
 Picture "5-hand"
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57
-[void][Hand]::PostMessage($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3
-"closed $($game.HasExited), code $($game.ExitCode)"
-Get-Content "$Out\log.txt"
-if (-not $game.HasExited) { $game.Kill(); exit 1 }
+Close-Game "log"
+
+New-Item "HKCU:\Software\Classes\osustable.File.osz\shell\open\command" -Force | Set-Item -Value "`"$Stable\osu!.exe`" `"%1`""
+Set-Content "$Stable\osu!.$env:USERNAME.cfg" "BeatmapDirectory = My Maps"
+$osz = Get-ChildItem $Stable -Filter *.osz | Sort-Object Name
+Open-Game "log2" "--measure", "`"$($osz[0].FullName)`""
+Picture "7-stable"
+$hold = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-NoProfile", "-File", "$PSScriptRoot\drag.ps1", "`"$($osz[1].FullName)`""
+Start-Sleep 4
+[void][Hand]::SetCursorPos(30, 30); Start-Sleep -Milliseconds 300; [Hand]::Button($false); Start-Sleep -Milliseconds 300
+foreach ($n in 1..20) { [void][Hand]::SetCursorPos(30 + $n * 20, 30 + $n * 15); Start-Sleep -Milliseconds 30 }
+[Hand]::Button($true); Start-Sleep 1; Picture "8-dropped"
+if (-not $hold.HasExited) { $hold.Kill() }
+[void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 300
+Press 0x0F; Click 747 606; Press 0x0F; Press 0x1C; Start-Sleep 6; Picture "9-video"
+Press 0x01; Picture "10-video-pause"; Press 0x01
+Close-Game "log2"
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
