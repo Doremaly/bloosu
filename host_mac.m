@@ -7,6 +7,7 @@
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
@@ -19,13 +20,19 @@
 #undef R
 #include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048 };
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640 };
 enum { NOTHING = 7, FILED = 8 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51 };
-enum { COVER = 3, PICTURE = 7, CAPSULE = 20, BODY = 21 };
+enum { COVER = 3, PICTURE = 7, THUMB = 10, CAPSULE = 20, BODY = 21 };
+enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
+static const double WIDE = 1280.0, TALL = 800.0;
+
+static const uint8_t ICONS[] = {
+#embed "pc/icons.ttf"
+};
 
 typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q; } Inst;
 typedef struct { double at; float x, y; uint32_t kind, code; } Touch;
@@ -52,7 +59,8 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  if (i.kind == 2 || i.kind == 7) grow = 0.0;\n"
 "  float2 mid = (lo + hi) * 0.5, half_size = (hi - lo) * 0.5;\n"
 "  float2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
-"  float2 at = mid + (i.kind == 7 ? float2(cos(i.p[0]) * local.x - sin(i.p[0]) * local.y, sin(i.p[0]) * local.x + cos(i.p[0]) * local.y) : local);\n"
+"  float2 at = mid + (i.kind == 7 || i.kind == 11 ? float2(cos(i.p[0]) * local.x - sin(i.p[0]) * local.y, sin(i.p[0]) * local.x + cos(i.p[0]) * local.y) : local);\n"
+"  if (i.kind == 0 || i.kind == 3 || i.kind == 6 || i.kind == 10) at.x -= i.p[3] * local.y;\n"
 "  V o;\n"
 "  o.at = float4(at.x / view.size.x * 2.0 - 1.0, 1.0 - at.y / view.size.y * 2.0, 0.0, 1.0);\n"
 "  o.local = i.kind == 20 ? at : local;\n"
@@ -105,8 +113,15 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    float d = leg(p, float2(k * 0.38, 0.0), float2(-k * 0.3, k * 0.66)) - v.p.y * 0.5;\n"
 "    return over(v.fill, saturate(0.5 - d / px));\n"
 "  }\n"
-"  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), 1.0);\n"
-"  float d = box(v.local, v.half_size, min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
+"  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
+"  if (v.kind == 10) return over(float4(picture.sample(s, filling(v.uv, v.half_size * 2.0, float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
+"  if (v.kind == 12) {\n"
+"    float y = clamp(v.local.y / v.half_size.y, -1.0, 1.0);\n"
+"    float f = abs(v.local.x) - v.half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
+"    return over(mix(v.fill, v.edge, v.uv.y), saturate(0.5 - f / max(fwidth(f), 1e-4)));\n"
+"  }\n"
+"  float d = box(v.local, v.half_size, v.kind == 11 ? 0.0 : min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
+"  if (v.kind == 11) return over(v.fill, saturate(0.5 - d / px));\n"
 "  if (v.p.z > 0.0) { float a = saturate(0.5 - d / (v.p.z * 2.0)); return over(v.fill, a * a * (3.0 - 2.0 * a)); }\n"
 "  float cover = saturate(0.5 - d / px);\n"
 "  if (v.p.y <= 0.0) return over(v.fill, cover);\n"
@@ -170,11 +185,21 @@ static struct {
     Touch touches[RING];
     uint32_t head, tail, flags, buttons;
     float scale;
+    double zoom, small;
     os_unfair_lock lock;
     Report report;
     double photons[TAPS], gpu_sum, lead_sum;
     uint32_t leads;
-} g = { .lock = OS_UNFAIR_LOCK_INIT, .scale = 2.0f };
+} g = { .lock = OS_UNFAIR_LOCK_INIT, .scale = 2.0f, .zoom = 1.0, .small = 1.0 };
+
+typedef struct { char *path; uint64_t used; double at; void *skin; uint32_t state; } Thumb;
+
+static struct {
+    Thumb all[THUMBS];
+    os_unfair_lock lock;
+    dispatch_queue_t work;
+    uint64_t frame;
+} t = { .lock = OS_UNFAIR_LOCK_INIT };
 
 typedef struct { uint32_t id; float gain, pan; double at; } Shot;
 typedef struct { const float *data; uint32_t len, at; float left, right; } Voice;
@@ -216,6 +241,8 @@ double bc_now(void) { return CACurrentMediaTime(); }
 
 int64_t bc_wall(void) { return time(NULL); }
 
+int64_t bc_zone(void) { return NSTimeZone.localTimeZone.secondsFromGMT; }
+
 static void push(Touch t) {
     uint32_t next = (g.head + 1) % RING;
     if (next == g.tail) return;
@@ -238,7 +265,7 @@ static void hear_mouse(GCMouse *mouse) {
         if (!g.grabbed) return;
         g.raw_at = bc_now();
         travel(dx, -dy);
-        push((Touch){ g.raw_at, (float)g.spot.x, (float)g.spot.y, MOVED, 0 });
+        push((Touch){ g.raw_at, (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), MOVED, 0 });
         poke();
     };
 }
@@ -264,14 +291,23 @@ static void let_go(void) {
     CGAssociateMouseAndMouseCursorPosition(true);
 }
 
+static void forget_glyphs(void) {
+    g.kept_len = 0;
+    memset(g.kept, 0, sizeof g.kept);
+}
+
 @implementation Stage
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (void)fit {
-    g.scale = (float)self.window.backingScaleFactor;
-    g.layer.contentsScale = g.scale;
-    g.layer.drawableSize = CGSizeMake(self.bounds.size.width * g.scale, self.bounds.size.height * g.scale);
+    double points = self.window.backingScaleFactor;
+    NSSize size = self.bounds.size;
+    g.layer.contentsScale = points;
+    g.layer.drawableSize = CGSizeMake(size.width * points, size.height * points);
+    g.zoom = MAX(0.25, floor(MIN(size.width / WIDE, size.height / TALL) * g.small * 64.0) / 64.0);
+    if (g.scale != (float)(points * g.zoom)) forget_glyphs();
+    g.scale = (float)(points * g.zoom);
 }
 - (void)setFrameSize:(NSSize)size {
     [super setFrameSize:size];
@@ -280,8 +316,6 @@ static void let_go(void) {
 - (void)viewDidChangeBackingProperties {
     [super viewDidChangeBackingProperties];
     [self fit];
-    g.kept_len = 0;
-    memset(g.kept, 0, sizeof g.kept);
 }
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)drag { return NSDragOperationCopy; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)drag {
@@ -357,8 +391,7 @@ static void clear_atlas(void) {
     g.atlas = flat_texture(MTLPixelFormatR8Unorm, ATLAS, ATLAS, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
     g.pen_x = g.pen_y = 1;
     g.shelf = 0;
-    g.kept_len = 0;
-    memset(g.kept, 0, sizeof g.kept);
+    forget_glyphs();
 }
 
 static bool prepare(void) {
@@ -466,7 +499,7 @@ void bc_alert(const uint8_t *text, size_t len) {
 }
 
 void bc_size(Room *out) {
-    *out = g.target ? (Room){ g.target.width / g.scale, g.target.height / g.scale, g.scale, 0 } : (Room){ (float)g.view.bounds.size.width, (float)g.view.bounds.size.height, g.scale, 0 };
+    *out = g.target ? (Room){ g.target.width / g.scale, g.target.height / g.scale, g.scale, 0 } : (Room){ (float)(g.view.bounds.size.width / g.zoom), (float)(g.view.bounds.size.height / g.zoom), g.scale, (g.window.styleMask & NSWindowStyleMaskFullScreen) ? 0.0f : (float)(76.0 / g.zoom) };
 }
 
 void bc_aim(uint32_t on, float sense) {
@@ -479,7 +512,7 @@ void bc_aim(uint32_t on, float sense) {
         g.spot = NSMakePoint(NSMidX(g.view.bounds), NSMidY(g.view.bounds));
         put_pointer(g.spot);
     }
-    push((Touch){ bc_now(), (float)g.spot.x, (float)g.spot.y, MOVED, 0 });
+    push((Touch){ bc_now(), (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), MOVED, 0 });
     if (sense <= 0.0f) return;
     g.sense = sense;
     g.grabbed = true;
@@ -516,8 +549,8 @@ static void take(NSEvent *e) {
             if (moved) travel((float)e.deltaX, (float)e.deltaY);
             p = g.spot;
         }
-        t.x = (float)p.x;
-        t.y = (float)p.y;
+        t.x = (float)(p.x / g.zoom);
+        t.y = (float)(p.y / g.zoom);
         t.kind = MOVED;
         bool down = type == NSEventTypeLeftMouseDown || type == NSEventTypeRightMouseDown;
         bool up = type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseUp;
@@ -525,7 +558,7 @@ static void take(NSEvent *e) {
         bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
-            t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0));
+            t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0) / g.zoom);
         }
         if (down && inside) t.kind = PRESSED;
         if (up) t.kind = RELEASED;
@@ -561,8 +594,13 @@ uint32_t bc_event(Touch *out) {
 
 double bc_due(void) { return g.due; }
 
+static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
+
+static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
+
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     @autoreleasepool {
+        t.frame++;
         id<CAMetalDrawable> drawable = g.target ? nil : [g.layer nextDrawable];
         id<MTLTexture> out = g.target ?: drawable.texture;
         if (!out) return;
@@ -601,14 +639,16 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         [enc setFragmentTexture:g.films[g.film] atIndex:6];
         for (size_t i = 0; i < n;) {
             id<MTLRenderPipelineState> pipe = items[i].kind == CAPSULE ? g.carve : items[i].kind == BODY ? g.settle : g.paint;
-            uint32_t shown = items[i].kind == PICTURE ? (uint32_t)items[i].q : PICTURES;
+            uint32_t shown = shown_in(&items[i]);
             size_t j = i + 1;
             for (; j < n && (items[j].kind == CAPSULE ? g.carve : items[j].kind == BODY ? g.settle : g.paint) == pipe; j++) {
-                if (items[j].kind != PICTURE) continue;
-                if (shown == PICTURES) shown = (uint32_t)items[j].q;
-                if ((uint32_t)items[j].q != shown) break;
+                uint32_t other = shown_in(&items[j]);
+                if (other == UINT32_MAX) continue;
+                if (shown == UINT32_MAX) shown = other;
+                if (other != shown) break;
             }
-            if (shown < g.pictures_len) [enc setFragmentTexture:g.pictures[shown] atIndex:5];
+            id<MTLTexture> picture = picture_of(shown);
+            if (picture) [enc setFragmentTexture:picture atIndex:5];
             [enc setRenderPipelineState:pipe];
             [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:j - i baseInstance:i];
             i = j;
@@ -717,6 +757,99 @@ static char *text_of(const uint8_t *bytes, size_t len) {
     return text;
 }
 
+static void read_thumb(Thumb *one, const char *path) {
+    @autoreleasepool {
+        CGImageRef image = open_image((const uint8_t *)path, strlen(path), THUMB_SIDE);
+        id<MTLTexture> skin = nil;
+        if (image) {
+            skin = upload(image, true, MTLTextureUsageShaderRead);
+            CGImageRelease(image);
+            id<MTLCommandBuffer> cmd = [g.queue commandBuffer];
+            id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
+            [blit generateMipmapsForTexture:skin];
+            [blit endEncoding];
+            [cmd commit];
+            [cmd waitUntilCompleted];
+        }
+        os_unfair_lock_lock(&t.lock);
+        one->skin = (void *)CFBridgingRetain(skin);
+        one->at = g.target ? -1.0 : bc_now();
+        one->state = skin ? SHOWN : BROKEN;
+        os_unfair_lock_unlock(&t.lock);
+    }
+}
+
+static void read_thumbs(void) {
+    os_unfair_lock_lock(&t.lock);
+    Thumb *best = NULL;
+    for (int i = 0; i < THUMBS; i++) if (t.all[i].state == WANTED && (!best || t.all[i].used > best->used)) best = &t.all[i];
+    char *path = best ? strdup(best->path) : NULL;
+    if (best) best->state = BUSY;
+    os_unfair_lock_unlock(&t.lock);
+    if (best) read_thumb(best, path);
+    free(path);
+}
+
+uint32_t bc_thumb(const uint8_t *path, size_t len, Room *out) {
+    os_unfair_lock_lock(&t.lock);
+    Thumb *one = NULL, *spare = NULL;
+    for (int i = 0; i < THUMBS && !one; i++) {
+        Thumb *it = &t.all[i];
+        if (it->path && strlen(it->path) == len && !memcmp(it->path, path, len)) one = it;
+        else if (it->state != BUSY && (it->state == EMPTY || it->used + 2 < t.frame) && (!spare || it->used < spare->used)) spare = it;
+    }
+    bool fresh = !one && spare;
+    if (fresh) {
+        one = spare;
+        if (one->skin) CFRelease(one->skin);
+        free(one->path);
+        *one = (Thumb){ .path = text_of(path, len), .state = g.target ? BUSY : WANTED };
+    }
+    if (one) one->used = t.frame;
+    os_unfair_lock_unlock(&t.lock);
+    if (!one) return THUMBS;
+    if (fresh && g.target) read_thumb(one, one->path);
+    if (fresh && !g.target) {
+        if (!t.work) t.work = dispatch_queue_create("thumbs", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+        dispatch_async(t.work, ^{ read_thumbs(); });
+    }
+    os_unfair_lock_lock(&t.lock);
+    bool shown = one->state == SHOWN;
+    os_unfair_lock_unlock(&t.lock);
+    if (!shown) return THUMBS;
+    id<MTLTexture> skin = (__bridge id<MTLTexture>)one->skin;
+    *out = (Room){ skin.width, skin.height, 1, (float)MIN(10.0, bc_now() - one->at) };
+    return (uint32_t)(one - t.all);
+}
+
+static bool filled(void) { return (g.window.styleMask & NSWindowStyleMaskFullScreen) != 0; }
+
+uint32_t bc_full(uint32_t on) {
+    if (on < 2 && g.window && filled() != (on == 1)) [g.window toggleFullScreen:nil];
+    return filled();
+}
+
+void bc_zoom(float k) {
+    g.small = k;
+    [g.view fit];
+}
+
+void bc_frames(uint32_t times) {}
+
+void bc_pick(uint32_t folder) {
+    @autoreleasepool {
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.allowsMultipleSelection = !folder;
+        panel.canChooseDirectories = folder;
+        panel.canChooseFiles = !folder;
+        UTType *kind = folder ? nil : [UTType typeWithFilenameExtension:@"osz"];
+        if (kind) panel.allowedContentTypes = @[ kind ];
+        if ([panel runModal] != NSModalResponseOK) return;
+        [g.brought addObjectsFromArray:panel.URLs];
+        g.flags |= TOUCHED;
+    }
+}
+
 static void hang_film(const uint8_t *bits, int w, int h) {
     g.film = (g.film + 1) % FLIGHT;
     id<MTLTexture> t = g.films[g.film];
@@ -774,6 +907,14 @@ static CTFontRef font_of(uint32_t weight, double px) {
     const void *key = (const void *)(uintptr_t)(((uint64_t)(px * 4.0) << 8) | weight | 0x80);
     CTFontRef kept = CFDictionaryGetValue(fonts, key);
     if (kept) return kept;
+    if (weight == 3) {
+        static CTFontDescriptorRef icons;
+        if (!icons) icons = CTFontManagerCreateFontDescriptorFromData((__bridge CFDataRef)[NSData dataWithBytesNoCopy:(void *)ICONS length:sizeof ICONS freeWhenDone:NO]);
+        CTFontRef made = CTFontCreateWithFontDescriptor(icons, px, NULL);
+        CFDictionarySetValue(fonts, key, made);
+        CFRelease(made);
+        return made;
+    }
     NSFontWeight table[] = { NSFontWeightRegular, NSFontWeightSemibold, NSFontWeightHeavy };
     NSFont *f = [NSFont monospacedDigitSystemFontOfSize:px weight:table[MIN(weight, 2)]];
     if (weight == 2) f = [NSFont fontWithDescriptor:[f.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded] size:px] ?: f;
@@ -1284,6 +1425,15 @@ void bc_song_roll(uint32_t on) {
 }
 
 uint32_t bc_song_over(void) { return atomic_load(&a.ended) && atomic_load(&a.read) == atomic_load(&a.wrote); }
+
+void bc_song_wave(float *out, size_t n) {
+    uint64_t read = atomic_load_explicit(&a.read, memory_order_acquire), wrote = atomic_load_explicit(&a.wrote, memory_order_acquire);
+    bool live = a.tape && a.rolling && atomic_load(&a.ready) && a.pos >= 0;
+    for (size_t i = 0; i < n; i++) {
+        const float *s = a.tape + ((read + i) % TAPE) * 2;
+        out[i] = live && read + i < wrote ? (s[0] + s[1]) * 0.5f : 0.0f;
+    }
+}
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
 

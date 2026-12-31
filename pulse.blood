@@ -1,0 +1,134 @@
+namespace bloosu
+
+const BINS: u64 = 200
+const WINDOW: u64 = 512
+const ROUNDS: u64 = 5
+const BEAT: f64 = 0.05
+
+pub struct Pulse {
+    bars: Vec<f32> = Vec.filled(BINS, 0.0)
+    turn: u64 = 0
+    heard: f64 = 0.0
+    loud: f32 = 0.0
+    at: P = P {}
+    d: f32 = 0.0
+    seen: f32 = 0.0
+    pressed: f32 = 0.0
+    beat: f64 = 0.0
+    part: f32 = 1.0
+}
+
+pub fn spectrum(wave: [f32]) -> Vec<f32> {
+    let n = wave.len()
+    let (re, im): (Vec<f32>, Vec<f32>) = (Vec.filled(n, 0.0), Vec.filled(n, 0.0))
+    let bits: u32 = 0
+    while (1u64 << bits) < n { bits += 1 }
+    for i in 0..n {
+        let to: u64 = 0
+        for b in 0..bits { if (i >> b) & 1 == 1 { to |= 1u64 << (bits - 1 - b) } }
+        re[to] = wave[i] * (0.5 - 0.5 * (std.f64.TAU * i.to_f64() / n.to_f64()).cos()).to_f32()
+    }
+    let half: u64 = 1
+    while half < n {
+        for k in 0..half {
+            let angle = -std.f64.PI * k.to_f64() / half.to_f64()
+            let (c, s) = (angle.cos().to_f32(), angle.sin().to_f32())
+            let i = k
+            while i < n {
+                let j = i + half
+                let (x, y) = (re[j] * c - im[j] * s, re[j] * s + im[j] * c)
+                re[j] = re[i] - x
+                im[j] = im[i] - y
+                re[i] += x
+                im[i] += y
+                i += half * 2
+            }
+        }
+        half *= 2
+    }
+    [(re[i] * re[i] + im[i] * im[i]).sqrt() * 4.0 / n.to_f32() for i in 0..n / 2]
+}
+
+pub fn Pulse.feel(mut p: Pulse, levels: [f32]) {
+    for i in 0..BINS { p.bars[i] = p.bars[i].max(levels[(i + p.turn) % BINS]) }
+    p.turn = (p.turn + ROUNDS) % BINS
+}
+
+pub fn Pulse.calm(mut p: Pulse, passed: f64) { for i in 0..BINS { p.bars[i] = (p.bars[i] - (passed * 2.4).to_f32() * (p.bars[i] + 0.03)).max(0.0) } }
+
+pub fn Beatmap.beat_part(m: Beatmap, at: f64) -> (f64, f64) {
+    if m.beats.is_empty() { return (0.0, 1000.0) }
+    let found = m.beats[0]
+    for b in m.beats { if b.at <= at { found = b } }
+    let gone = (at - found.at) / found.length
+    (gone - gone.floor(), found.length)
+}
+
+fn App.listen(mut a: App) needs { Mac } {
+    let wave: Vec<f32> = Vec.filled(WINDOW, 0.0)
+    if a.now - a.pulse.heard >= BEAT {
+        a.pulse.heard = a.now
+        Mac.song_wave(mut wave)
+        let most: f32 = 0.0
+        for v in wave { most = most.max(v.abs()) }
+        a.pulse.loud = most
+        a.pulse.feel(spectrum(wave))
+    }
+    a.pulse.calm(a.passed)
+    let (part, length): (f64, f64) = if a.map is .Some(m) { m.beat_part(Mac.song_at(a.now)) } else { (0.0, 1000.0) }
+    a.pulse.part = if a.pulse.loud > 0.0 { part.to_f32() } else { 1.0 }
+    a.pulse.beat = length
+}
+
+fn App.carry_mark(mut a: App, r: Room) {
+    let (x, y, d): (f32, f32, f32) = match a.screen {
+        .Menu => if a.opened { (r.w / 2.0 - 188.0, r.h / 2.0 + 18.0, 262.0) } else { (r.w / 2.0, r.h / 2.0 + 18.0, 470.0) },
+        .Select => (r.w - 78.0, r.h - 66.0, 178.0),
+        .Load => (r.w / 2.0, r.h / 2.0 - 235.0, 150.0),
+        _ => (r.w / 2.0, r.h + 160.0, 120.0),
+    }
+    let slow = if a.pulse.d == 0.0 { 0.0001 } else { 0.085 }
+    a.pulse.at = P { x: glide(a.pulse.at.x, x, a.passed, slow), y: glide(a.pulse.at.y, y, a.passed, slow) }
+    a.pulse.d = glide(a.pulse.d, d, a.passed, slow)
+    a.pulse.seen = glide(a.pulse.seen, if a.screen is .Menu | .Select | .Load { 1.0 } else { 0.0 }, a.passed, 0.09)
+    a.pulse.pressed = glide(a.pulse.pressed, 0.0, a.passed, 0.12)
+}
+
+fn App.mark_radius(a: App) -> f32 {
+    let over = a.warm[WARM_MARK]
+    let bounce = (1.0 - soften(a.pulse.part)) * 0.035 * a.pulse.loud.min(1.0)
+    a.pulse.d / 2.0 * (1.0 - bounce) * (1.0 + 0.04 * over - 0.06 * a.pulse.pressed)
+}
+
+fn App.over_mark(a: App) -> bool { a.pointer.far(a.pulse.at) < a.pulse.d / 2.0 }
+
+fn App.draw_waves(a: App, mut c: Paint) {
+    let r = a.mark_radius()
+    let wide = std.f32.TAU * r / BINS.to_f32() * 0.72
+    let step = std.f32.TAU / BINS.to_f32()
+    let tone = faded(0xFFFFC4CE, 0.3 * a.pulse.seen)
+    for k in 0..ROUNDS {
+        for i in 0..BINS {
+            let length = a.pulse.bars[i] * a.pulse.d * 1.1
+            if length < 1.5 { continue }
+            c.bar(a.pulse.at, i.to_f32() * step + k.to_f32() * std.f32.TAU / ROUNDS.to_f32(), r - 3.0, length + 3.0, wide, tone)
+        }
+    }
+}
+
+pub fn Paint.mark(mut c: Paint, at: P, r: f32, alpha: f32) {
+    c.glow(P { x: at.x, y: at.y + r * 0.03 }, r * 1.05, r * 0.16, faded(0xFF000000, 0.42 * alpha))
+    c.disc(at, r, faded(WHITE, alpha))
+    let inner = r * 0.84
+    c.ramp(Area { x: at.x - inner, y: at.y - inner, w: inner * 2.0, h: inner * 2.0 }, inner, faded(RED, alpha), faded(DARK_RED, alpha), false, 0.0)
+    c.drop(P { x: at.x, y: at.y - r * 0.018 }, r * 0.419, r * 0.62, faded(WHITE, alpha), faded(WHITE, alpha))
+}
+
+fn App.draw_mark(a: App, mut c: Paint) {
+    if a.pulse.seen <= 0.01 { return }
+    let r = a.mark_radius()
+    let left = 1.0 - a.pulse.part
+    c.disc(a.pulse.at, r * (1.0 + 0.09 * soften(a.pulse.part)), faded(WHITE, 0.3 * left * a.pulse.loud.min(1.0) * a.pulse.seen))
+    c.mark(a.pulse.at, r, a.pulse.seen)
+    if a.warm[WARM_MARK] > 0.0 { c.disc(a.pulse.at, r, faded(WHITE, 0.08 * a.warm[WARM_MARK] * a.pulse.seen)) }
+}

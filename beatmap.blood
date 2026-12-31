@@ -101,6 +101,23 @@ fn is_film(name: str) -> bool {
     false
 }
 
+pub fn back_in(text: str) -> str {
+    let inside = false
+    for line in text.lines() {
+        if line.starts_with("[") {
+            if inside { return "" }
+            inside = line.starts_with("[Events]")
+            continue
+        }
+        if !inside || !(line.starts_with("0,") || line.starts_with("1,") || line.starts_with("Background,")) { continue }
+        let cells = line.split(",")
+        if cells.len() < 3 { continue }
+        let name = named_in(line, cells[2])
+        if !is_film(name) { return name }
+    }
+    ""
+}
+
 pub fn Beatmap.add_film(mut m: Beatmap, board: str) {
     for line in board.lines() {
         if !m.film.is_empty() { return }

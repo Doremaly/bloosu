@@ -9,6 +9,7 @@ pub struct Song {
     preview: f64
     audio: str
     back: str
+    bare: bool = false
     added: i64 = 0
     folder: str = ""
     files: Map<str, str> = Map.new()
@@ -71,6 +72,17 @@ pub fn Library.gather(roots: Vec<str>, home: str) -> Library needs { std.sys.Env
     l.join(Library { songs: read_folders("${folder(home)}/Songs") })
     l.songs.sort_by { a, b => earlier(a, b) }
     l
+}
+
+pub fn Library.collect(roots: Vec<str>, extra: str, home: str) -> Library needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, realm.Error } {
+    if extra.is_empty() || roots.contains(extra) { return Library.gather(roots, home)? }
+    let all = roots.clone()
+    all.push(followed(extra))
+    Library.gather(all, home) catch { _ => {
+        let l = Library.gather(roots, home)?
+        l.trouble = "cannot read the maps in $extra"
+        l
+    } }
 }
 
 pub fn Library.add(mut l: Library, move song: Song) -> u64 {

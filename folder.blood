@@ -62,12 +62,14 @@ pub fn read_folder(dir: str) -> Option<Song> needs { std.sys.Fs } {
         song.mapper = h.mapper.clone()
         song.preview = h.preview
         song.audio = h.audio.clone()
+        song.back = m.back.clone()
         song.added = (std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => continue }).modified.ns / 1000000000
     }
     if found.is_empty() { return .None }
     found.sort_by { a, b => order(a.0, b.0) }
     for (_, c) in found { song.charts.push(c.clone()) }
     song.audio = files.lookup(plain(song.audio)) ?? ""
+    song.back = files.lookup(plain(song.back)) ?? ""
     song.files = files
     .Some(song)
 }

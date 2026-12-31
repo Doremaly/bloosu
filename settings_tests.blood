@@ -1,0 +1,74 @@
+namespace bloosu
+
+const OLD: str = "{\"offset\":12.0,\"music\":0.3,\"effects\":0.8,\"light\":0.4,\"raw\":false,\"sense\":1.7,\"cursor\":0.8,\"left\":1,\"right\":2,\"clicks\":false,\"skin\":\"mine\",\"map_sounds\":false,\"errors\":false,\"video\":false}"
+
+test "settings of the last version are kept" {
+    let s = std.json.decode<Settings>(OLD) catch { std.json.Bad { .. } => Settings {} }
+    assert s.offset == 12.0 && s.music == 0.3 && s.left == 1 && s.right == 2 && s.skin == "mine"
+    assert !s.raw && !s.clicks && !s.video && !s.map_sounds && !s.errors
+    assert s.master == 1.0 && s.retry == 50 && s.left_more == NO_KEY && s.snake_in
+}
+
+test "every setting is in the list once and keeps its value" {
+    let plain_ones = Settings {}
+    for i in 0..KNOBS.len() {
+        let k = KNOBS[i]
+        assert plain_ones.is_plain(k.id)
+        for n in 0..i { assert KNOBS[n].id != k.id && KNOBS[n].name != k.name && KNOBS[n].part <= k.part }
+        let old = plain_ones.value(k.id)
+        let new = match k.dial {
+            .Flag => 1.0 - old,
+            .Slide(low, high, _, _) => if old == low { high } else { low },
+            .Words(words) => (old + 1.0) % words.split("|").len().to_f64(),
+            .Key => 99.0,
+            .Skin | .Folder => continue,
+        }
+        let s = Settings {}
+        s.put(k.id, new)
+        assert (s.value(k.id) - new).abs() < 0.001
+        assert !s.is_plain(k.id)
+        for other in KNOBS { if other.id != k.id { assert s.is_plain(other.id) } }
+        let back = std.json.decode<Settings>(std.json.encode(s)) catch { std.json.Bad { .. } => Settings {} }
+        assert back.value(k.id) == s.value(k.id)
+        s.put(k.id, old)
+        assert s.is_plain(k.id)
+    }
+}
+
+test "a slider starts inside its range" {
+    let good: u64 = 0
+    let all: u64 = 0
+    for k in KNOBS {
+        let .Slide(low, high, step, _) = k.dial else { continue }
+        let v = Settings {}.value(k.id)
+        all += 1
+        if low <= v && v <= high && step > 0.0 && step < high - low { good += 1 }
+    }
+    assert all == 11 && good == all
+}
+
+test "two actions never share a key" {
+    let s = Settings {}
+    s.bind(.LeftMore, s.right)
+    assert s.left_more == 7 && s.right == NO_KEY
+    s.bind(.Skip, s.retry)
+    assert s.skip == 50 && s.retry == SPACE
+    s.bind(.Pause, NO_KEY)
+    s.bind(.Hide, NO_KEY)
+    assert s.pause == NO_KEY && s.hide == NO_KEY && s.right == NO_KEY
+}
+
+test "the overall volume scales both" {
+    let s = Settings { master: 0.5, music: 0.5, effects: 1.0 }
+    assert s.loud() == 0.25 && s.level() == 0.5
+}
+
+test "keys have names" {
+    assert key_name(6) == "Z" && key_name(SPACE) == "Space" && key_name(LEFT_ARROW) == "Left arrow" && key_name(NO_KEY) == "none"
+}
+
+test "both left keys press the left button" {
+    assert keys_of(1) == LEFT && keys_of(16) == LEFT && keys_of(4) == LEFT
+    assert keys_of(2) == RIGHT && keys_of(32) == RIGHT && keys_of(8) == RIGHT
+    assert keys_of(17) == LEFT && keys_of(48) == LEFT | RIGHT
+}

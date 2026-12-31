@@ -1,0 +1,185 @@
+namespace bloosu
+
+const HALTS: [str; 3] = ["Continue", "Retry", "Quit"]
+const FAILS: [str; 3] = ["Try again", "Watch it", "Quit"]
+const ENDED: [str; 3] = ["Watch again", "Play", "Quit"]
+const HALT_TONES: [(u32, u32); 3] = [(0xFF88B300, ICON_PLAY), (0xFFE6A100, ICON_RETRY), (0xFFC02845, ICON_CLOSE)]
+const RANKS: [(f64, str); 6] = [(0.0, "D"), (0.7, "C"), (0.8, "B"), (0.9, "A"), (0.95, "S"), (1.0, "SS")]
+const COUNTING: f64 = 1.5
+
+fn halt_area(r: Room, i: u64) -> Area {
+    let y = r.h / 2.0 - 70.0 + i.to_f32() * 84.0
+    Area { x: r.w / 2.0 - 210.0 - SLANT * (y - r.h / 2.0), y, w: 420.0, h: 72.0 }
+}
+
+fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
+    if a.halt is .None { return }
+    let r = c.room
+    if a.halt is .Aim {
+        let at = Field.of(r).on(a.play.game.cursor)
+        c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0x66000000)
+        c.ring(at, 24.0, 3.0, WARN)
+        c.write("click here to continue", P { x: at.x.clamp(120.0, r.w - 120.0), y: if at.y > r.h - 80.0 { at.y - 44.0 } else { at.y + 44.0 } }, 14.0, .Bold, WHITE, 0.5)
+        return
+    }
+    let k = a.flow.halt
+    let song = a.library.songs[a.song]
+    let failed = a.halt is .Failed
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xC2000000, k))
+    c.veil = k
+    c.slide = P { y: (1.0 - k) * -30.0 }
+    c.print(if failed { "failed" } else { "paused" }, P { x: r.w / 2.0, y: r.h / 2.0 - 176.0 }, 40.0, .Bold, if failed { 0xFFFF7088 } else { WHITE }, 0.5)
+    c.print(fitted("${song.artist} – ${song.title}", 16.0, .Plain, r.w * 0.7), P { x: r.w / 2.0, y: r.h / 2.0 - 134.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5)
+    c.print(song.charts[a.chart].name, P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 14.0, .Bold, faded(WHITE, 0.75), 0.5)
+    let words = if !failed { HALTS } else if a.watches() { ENDED } else { FAILS }
+    for i in 0..3u64 {
+        let h = a.warm[SPOT_HALT + i].max(if i == a.row { 1.0 } else { 0.0 })
+        let place = halt_area(r, i)
+        let grown = 42.0 * h
+        let (tone, icon): (u32, u32) = if failed && i == 0 { (HALT_TONES[1].0, ICON_RETRY) } else if failed && i == 1 { (0xFF3C8FD0, ICON_PLAY) } else { HALT_TONES[i] }
+        let area = Area { x: place.x - grown, y: place.y, w: place.w + grown * 2.0, h: place.h }
+        c.slide = P { x: (1.0 - soften(stagger(k, i))) * (if i % 2 == 0 { -260.0 } else { 260.0 }) }
+        c.shadow(Area { x: area.x, y: area.y + 3.0, w: area.w, h: area.h }, 10.0, 12.0 + 8.0 * h, mixed(0x80000000, faded(tone, 0.6), h), SLANT)
+        c.slab(area, 10.0, lit(tone, h * 0.6))
+        let wide = measure(words[i], 22.0, .Bold)
+        let x = area.x + area.w / 2.0
+        c.icon(icon, P { x: x - wide / 2.0 - 16.0, y: area.y + 36.0 }, 22.0, WHITE)
+        c.print(words[i], P { x: x + 14.0, y: area.y + 36.0 }, 22.0, .Bold, WHITE, 0.5)
+    }
+    c.slide = P {}
+    c.veil = 1.0
+}
+
+pub fn spread(slips: Vec<Slip>) -> (f64, f64) {
+    if slips.is_empty() { return (0.0, 0.0) }
+    let n = slips.len().to_f64()
+    let sum: f64 = 0.0
+    for s in slips { sum += s.late }
+    let mean = sum / n
+    let wide: f64 = 0.0
+    for s in slips { wide += (s.late - mean) * (s.late - mean) }
+    (mean, (wide / n).sqrt())
+}
+
+fn draw_spread(mut c: Paint, p: Play, a: Area) needs { Mac } {
+    let bins: Vec<f32> = Vec.filled(41, 0.0)
+    let reach = p.game.windows.meh
+    for s in p.slips { bins[((s.late / reach + 1.0) * 20.0).round().clamp(0.0, 40.0).to_u64()] += 1.0 }
+    let most: f32 = 1.0
+    for b in bins { most = most.max(b) }
+    let step = a.w / 41.0
+    for i in 0..41u64 {
+        let off = (i.to_f64() - 20.0).abs() / 20.0 * reach
+        let tone = if off <= p.game.windows.great { 0xFF66CCFF } else if off <= p.game.windows.ok { GOOD } else { WARN }
+        let h = (bins[i] / most * a.h).max(2.0)
+        c.plate(Area { x: a.x + i.to_f32() * step + 1.0, y: a.y + a.h - h, w: step - 2.0, h }, 1.5, faded(tone, if bins[i] > 0.0 { 0.95 } else { 0.2 }))
+    }
+    c.write("early", P { x: a.x, y: a.y + a.h + 16.0 }, 12.0, .Plain, faded(WHITE, 0.5), 0.0)
+    c.write("late", P { x: a.x + a.w, y: a.y + a.h + 16.0 }, 12.0, .Plain, faded(WHITE, 0.5), 1.0)
+}
+
+fn App.draw_wheel(a: App, mut c: Paint, at: P, r: f32, now: f64) needs { Mac } {
+    let s = a.play.game.score
+    let gone = now - a.since
+    let k = soften((gone / COUNTING).to_f32())
+    let share = (s.accuracy().to_f32() * k).min(1.0)
+    let tone = rank_tone(s.grade())
+    c.glow(at, r + 6.0, 34.0, 0x80000000)
+    c.disc(at, r, 0xD01B1315)
+    c.ring(at, r, 30.0, 0xFF38292C)
+    let steps = 60.0 * share
+    for i in 0..60u64 {
+        let part = i.to_f32()
+        if part >= steps { break }
+        c.arc(at, r, 30.0, part / 60.0, ((steps - part).min(1.0) / 60.0) + 0.002, mixed(0xFF4FC0FF, 0xFFA8F55A, part / 60.0))
+    }
+    for i in 0..RANKS.len() - 1 {
+        let (from, to) = (RANKS[i].0.to_f32(), RANKS[i + 1].0.to_f32())
+        let name = if i == 4 { "S" } else { RANKS[i].1 }
+        c.arc(at, r - 36.0, 6.0, from + 0.003, to - from - 0.006, faded(rank_tone(name), if share >= from { 1.0 } else { 0.35 }))
+    }
+    let shown = ((gone - COUNTING * 0.75) / 0.35).clamp(0.0, 1.0).to_f32()
+    if shown > 0.0 {
+        c.glow(at, r * 0.42, r * 0.5, faded(tone, 0.35 * shown))
+        c.print(s.grade(), P { x: at.x, y: at.y + (1.0 - soften(shown)) * -40.0 }, if s.grade().len() > 1 { 120.0 } else { 150.0 }, .Round, faded(tone, shown), 0.5)
+    }
+}
+
+fn Paint.count(mut c: Paint, area: Area, name: str, value: str, share: f32, tone: u32) needs { Mac } {
+    c.slab(area, 9.0, faded(BASE, 0.94))
+    let x = area.x + area.w / 2.0
+    c.write(name, P { x: x + 2.0, y: area.y + 17.0 }, 11.5, .Bold, tone, 0.5)
+    c.write(value, P { x, y: area.y + 38.0 }, 20.0, .Bold, WHITE, 0.5)
+    let wide = area.w - 36.0
+    c.plate(Area { x: area.x + 14.0, y: area.y + 55.0, w: wide, h: 4.0 }, 2.0, 0x24FFFFFF)
+    if share > 0.0 { c.plate(Area { x: area.x + 14.0, y: area.y + 55.0, w: (wide * share.min(1.0)).max(4.0), h: 4.0 }, 2.0, tone) }
+}
+
+fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
+    let r = c.room
+    let song = a.library.songs[a.song]
+    let chart = song.charts[a.chart]
+    c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF3A1620, 0xFF12070B, false, 0.0)
+    c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 1.0, 0.45)
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0x40000000)
+    let p = a.play
+    let s = p.game.score
+    let mods = p.game.map.mods
+    let rate = mods.rate()
+    let t = s.tally
+    let grown = soften(((now - a.since) / COUNTING).to_f32()).to_f64()
+    let y = r.h / 2.0 - 292.0
+    a.draw_wheel(mut c, P { x: r.w / 2.0 - 340.0, y: r.h / 2.0 - 36.0 }, 190.0, now)
+    let x = r.w / 2.0 - 90.0
+    let wide: f32 = 640.0
+    c.print(fitted(song.title, 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
+    c.print(fitted(song.artist, 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
+    let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, chart.stars, 13.0)
+    let name = fitted(chart.name, 15.0, .Bold, wide * 0.6)
+    c.print(name, P { x: x + 20.0 + tag, y: y + 86.0 }, 15.0, .Bold, WHITE, 0.0)
+    c.print(fitted("mapped by ${song.mapper}", 13.0, .Plain, 200.0), P { x: x + 32.0 + tag + measure(name, 15.0, .Bold), y: y + 86.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
+    c.print(grouped((p.game.total().to_f64() * grown).round().to_u64()), P { x: x - 2.0, y: y + 148.0 }, 64.0, .Bold, WHITE, 0.0)
+    let after = x + 22.0 + measure(grouped(p.game.total()), 64.0, .Bold)
+    if mods.bits != 0 {
+        let label = mods.names()
+        c.slab(Area { x: after, y: y + 128.0, w: measure(label, 15.0, .Bold) + 28.0, h: 30.0 }, 7.0, 0xFFB2FF66)
+        c.write(label, P { x: after + 14.0, y: y + 143.0 }, 15.0, .Bold, INK, 0.0)
+    }
+    let note = if a.watches() { "replay" } else if a.record { "new best" } else { "" }
+    c.print(note, P { x: after, y: y + 172.0 }, 15.0, .Bold, if a.record { 0xFFFFD35A } else { faded(WHITE, 0.7) }, 0.0)
+    let half = (wide - 10.0) / 2.0
+    c.count(Area { x: x - 16.0, y: y + 200.0, w: half, h: 68.0 }, "ACCURACY", "${fixed(s.accuracy() * 100.0, 2)}%", s.accuracy().to_f32(), 0xFF66CCFF)
+    let best = std.num.max(p.game.full.best, 1)
+    c.count(Area { x: x - 6.0 + half, y: y + 200.0, w: half, h: 68.0 }, "MAX COMBO", "${s.best}x / ${p.game.full.best}x", s.best.to_f32() / best.to_f32(), ROSE)
+    let cells: [(str, u64, u32); 4] = [("GREAT", t.great, 0xFF66CCFF), ("OK", t.ok, GOOD), ("MEH", t.meh, WARN), ("MISS", t.miss, BAD)]
+    let quarter = (wide - 30.0) / 4.0
+    let all = std.num.max(t.great + t.ok + t.meh + t.miss, 1).to_f32()
+    for i in 0..4u64 { c.count(Area { x: x - 31.0 + i.to_f32() * (quarter + 10.0), y: y + 276.0, w: quarter, h: 68.0 }, cells[i].0, "${cells[i].1}", cells[i].1.to_f32() / all, cells[i].2) }
+    c.count(Area { x: x - 46.0, y: y + 352.0, w: half, h: 68.0 }, "SLIDER TICKS", "${t.ticks} / ${t.ticks + t.ticks_lost}", t.ticks.to_f32() / std.num.max(t.ticks + t.ticks_lost, 1).to_f32(), 0xFFB98CFF)
+    c.count(Area { x: x - 36.0 + half, y: y + 352.0, w: half, h: 68.0 }, "SLIDER ENDS", "${t.tails} / ${t.tails + t.tails_lost}", t.tails.to_f32() / std.num.max(t.tails + t.tails_lost, 1).to_f32(), 0xFFB98CFF)
+    let chart_area = Area { x: x - 70.0, y: y + 428.0, w: wide, h: 124.0 }
+    c.slab(chart_area, 9.0, faded(BASE, 0.94))
+    let told = spread(p.slips)
+    let (mean, width) = (told.0 / rate, told.1 / rate)
+    c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
+    c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
+    draw_spread(mut c, p, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 })
+    c.foot()
+    c.back_button(a.warm[SPOT_BACK])
+    c.foot_button(0, if a.watches() { ICON_PLAY } else { ICON_RETRY }, if a.watches() { "watch again" } else { "retry" }, 0xFFFFCC22, a.warm[SPOT_RETRY], false)
+    if !a.watches() { c.foot_button(1, ICON_EYE, "watch", 0xFF66CCFF, a.warm[SPOT_WATCH], false) }
+}
+
+fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind != PRESSED { return }
+    let over = if t.code == MOUSE { a.spot_at(r) ?? WARMS } else { WARMS }
+    if t.code == a.settings.retry || t.code == SPACE || over == SPOT_RETRY {
+        a.start()
+        return
+    }
+    if !a.watches() && (t.code == KEY_W || over == SPOT_WATCH) {
+        a.watch_last()
+        return
+    }
+    if t.code == ESCAPE || t.code == ENTER || over == SPOT_BACK { a.leave() }
+}

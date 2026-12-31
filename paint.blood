@@ -35,6 +35,7 @@ namespace bloosu
 extern service Mac {
     fn now() -> f64 = "bc_now";
     fn wall() -> i64 = "bc_wall";
+    fn zone() -> i64 = "bc_zone";
     fn open(w: f32, h: f32) -> u32 = "bc_open";
     fn open_offscreen(w: u32, h: u32, scale: f32) -> u32 = "bc_open_offscreen";
     fn alert(text: [u8]) = "bc_alert";
@@ -48,6 +49,11 @@ extern service Mac {
     fn film_open(path: [u8]) = "bc_film_open";
     fn film(at: f64) -> f32 = "bc_film";
     fn dropped(mut out: [u8]) -> u64 = "bc_dropped";
+    fn pick(folder: u32) = "bc_pick";
+    fn full(on: u32) -> u32 = "bc_full";
+    fn zoom(k: f32) = "bc_zoom";
+    fn frames(times: u32) = "bc_frames";
+    fn thumb(path: [u8], mut out: Room) -> u32 = "bc_thumb";
     fn stable(mut out: [u8]) -> u64 = "bc_stable";
     fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";
     fn picture(path: [u8], most: u32, mut out: Room) -> u32 = "bc_picture";
@@ -61,6 +67,7 @@ extern service Mac {
     fn song_over() -> u32 = "bc_song_over";
     fn song_at(host: f64) -> f64 = "bc_song_at";
     fn song_volume(v: f32) = "bc_song_volume";
+    fn song_wave(mut out: [f32]) = "bc_song_wave";
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
     fn loop_sound(slot: u32, id: u32, gain: f32, pan: f32) = "bc_loop";
@@ -77,6 +84,9 @@ const RAMP: u32 = 6
 const PICTURE: u32 = 7
 const TORCH: u32 = 8
 const FILM: u32 = 9
+const THUMB: u32 = 10
+const BAR: u32 = 11
+const DROP: u32 = 12
 const CAPSULE: u32 = 20
 const BODY: u32 = 21
 
@@ -84,14 +94,18 @@ const INK: u32 = 0xFF0B0B0E
 const WHITE: u32 = 0xFFFFFFFF
 const CAP: f32 = 0.352
 const PICTURES: u32 = 2048
+const THUMBS: u32 = 48
+const SLANT: f32 = 0.2
 
-@derive(Copy, Eq) pub enum Weight { Plain, Bold, Round }
+@derive(Copy, Eq) pub enum Weight { Plain, Bold, Round, Icon }
 
 @derive(Copy) pub struct Area { x: f32, y: f32, w: f32, h: f32 }
 
-pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0 }
+pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, slide: P = P {} }
 
 pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
+
+pub fn Area.catches(a: Area, p: P) -> bool { a.holds(P { x: p.x + SLANT * (p.y - a.y - a.h / 2.0), y: p.y }) }
 
 pub fn Area.inset(a: Area, by: f32) -> Area { Area { x: a.x + by, y: a.y + by, w: a.w - by * 2.0, h: a.h - by * 2.0 } }
 
@@ -112,6 +126,7 @@ pub fn mixed(a: u32, b: u32, k: f32) -> u32 {
 pub fn Paint.start(mut p: Paint) needs { Mac } {
     p.items.clear()
     p.veil = 1.0
+    p.slide = P {}
     Mac.size(mut p.room)
 }
 
@@ -119,6 +134,8 @@ fn Paint.put(mut p: Paint, i: Inst) {
     let inst = i
     inst.fill = faded(i.fill, p.veil)
     inst.edge = faded(i.edge, p.veil)
+    inst.x += p.slide.x
+    inst.y += p.slide.y
     p.items.push(inst)
 }
 
@@ -126,7 +143,36 @@ pub fn Paint.plate(mut p: Paint, a: Area, radius: f32, fill: u32) { p.put(Inst {
 
 pub fn Paint.frame(mut p: Paint, a: Area, radius: f32, fill: u32, edge: u32, width: f32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, b: width, fill, edge, kind: BOX }) }
 
-pub fn Paint.ramp(mut p: Paint, a: Area, from: u32, to: u32, across: bool) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: if across { 1.0 } else { 0.0 }, fill: from, edge: to, kind: RAMP }) }
+pub fn Paint.slab(mut p: Paint, a: Area, radius: f32, fill: u32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, d: SLANT, fill, kind: BOX }) }
+
+pub fn Paint.rim(mut p: Paint, a: Area, radius: f32, fill: u32, edge: u32, width: f32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, b: width, d: SLANT, fill, edge, kind: BOX }) }
+
+pub fn Paint.shadow(mut p: Paint, a: Area, radius: f32, soft: f32, fill: u32, lean: f32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, c: soft, d: lean, fill, kind: BOX }) }
+
+pub fn Paint.ramp(mut p: Paint, a: Area, radius: f32, from: u32, to: u32, across: bool, lean: f32) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: if across { 1.0 } else { 0.0 }, b: radius, d: lean, fill: from, edge: to, kind: RAMP }) }
+
+pub fn Paint.thumb(mut p: Paint, a: Area, radius: f32, path: str, light: f32, lean: f32) needs { Mac } {
+    if path.is_empty() { return }
+    let pic = Room {}
+    let id = Mac.thumb(path, mut pic)
+    if id >= THUMBS || pic.h <= 0.0 { return }
+    let tone = (light.clamp(0.0, 1.0) * 255.0).round().to_u32()
+    p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, b: pic.w / pic.h, d: lean, fill: faded(0xFF000000, pic.pad / 0.3) | (tone << 16) | (tone << 8) | tone, kind: THUMB, q: id.to_f32() })
+}
+
+pub fn Paint.bar(mut p: Paint, at: P, angle: f32, from: f32, length: f32, width: f32, fill: u32) {
+    let (x, y) = (at.x + angle.cos() * (from + length / 2.0), at.y + angle.sin() * (from + length / 2.0))
+    p.put(Inst { x: x - length / 2.0, y: y - width / 2.0, w: length, h: width, a: angle, fill, kind: BAR })
+}
+
+pub fn Paint.drop(mut p: Paint, at: P, wide: f32, high: f32, top: u32, bottom: u32) { p.put(Inst { x: at.x - wide, y: at.y - high, w: wide * 2.0, h: high * 2.0, fill: top, edge: bottom, kind: DROP }) }
+
+pub fn Paint.icon(mut p: Paint, code: u32, at: P, size: f32, fill: u32) needs { Mac } {
+    let s = p.room.scale
+    let slot = Slot {}
+    Mac.glyph(code, Weight.Icon.number(), size, mut slot)
+    if slot.w > 0.0 { p.put(Inst { x: ((at.x - size / 2.0) * s).round() / s + slot.dx, y: ((at.y + size * CAP) * s).round() / s + slot.dy, w: slot.w / s, h: slot.h / s, a: slot.u, b: slot.v, c: slot.w, d: slot.h, fill, kind: GLYPH }) }
+}
 
 pub fn Paint.cover(mut p: Paint, a: Area, radius: f32, soft: f32, light: f32) {
     let tone = (light.clamp(0.0, 1.0) * 255.0).round().to_u32()
@@ -183,6 +229,7 @@ fn Weight.number(w: Weight) -> u32 {
         .Plain => 0,
         .Bold => 1,
         .Round => 2,
+        .Icon => 3,
     }
 }
 

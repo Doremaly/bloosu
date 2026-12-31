@@ -67,7 +67,7 @@ const SLIDE: u32 = 0
 const HUM: u32 = 1
 const WHIRL: u32 = 2
 
-pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new() }
+pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new(), stereo: f32 = 0.5, early: bool = true }
 
 fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> needs { Mac } {
     let out: Map<str, u32> = Map.new()
@@ -108,11 +108,11 @@ fn Beatmap.tone(m: Beatmap, i: u64, bank: Bank, at: f64) -> Tone {
     Tone { hit, more: if bank.more == 0 { hit } else { bank.more }, custom, volume: pace.volume.max(0.05) }
 }
 
-fn pan_of(place: P) -> f32 { ((place.x - CENTRE.x) / 512.0 * 0.5).clamp(-0.4, 0.4) }
+fn Kit.pan(k: Kit, place: P) -> f32 { ((place.x - CENTRE.x) / 512.0).clamp(-0.5, 0.5) * k.stereo }
 
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
     let o = g.map.objects[e.object]
-    let pan = pan_of(e.place)
+    let pan = k.pan(e.place)
     if e.verdict is .SmallBonus { return }
     if e.verdict is .LargeBonus {
         Mac.hit(k.named("spinnerbonus", BELL), level * 0.7, 0.0, 0.0)
@@ -143,7 +143,7 @@ pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
             let bank = if o.banks.is_empty() { Bank {} } else { o.banks[0] }
             let t = g.map.tone(i, bank, g.now)
             if o.kind is .Slider {
-                let pan = pan_of(g.ball(i))
+                let pan = k.pan(g.ball(i))
                 slide = true
                 Mac.loop_sound(SLIDE, k.find(t.hit, "sliderslide", t.custom, SILENT), level * t.volume, pan)
                 if o.sounds[0] & 2 != 0 {

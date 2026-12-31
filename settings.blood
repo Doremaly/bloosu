@@ -1,0 +1,285 @@
+namespace bloosu
+
+@derive(std.Json) pub struct Settings {
+    offset: f64 = 0.0
+    master: f64 = 1.0
+    music: f64 = 0.5
+    effects: f64 = 0.5
+    stereo: f64 = 0.5
+    first_break: bool = true
+    menu_music: bool = true
+    light: f64 = 0.24
+    blur: f64 = 0.12
+    breaks: bool = true
+    danger: bool = true
+    raw: bool = true
+    sense: f64 = 1.0
+    cursor: f64 = 1.0
+    fit_cursor: bool = false
+    trail: bool = true
+    ripples: bool = false
+    left: u32 = 6
+    right: u32 = 7
+    left_more: u32 = NO_KEY
+    right_more: u32 = NO_KEY
+    retry: u32 = 50
+    skip: u32 = SPACE
+    pause: u32 = NO_KEY
+    hide: u32 = TAB
+    clicks: bool = true
+    skin: str = ""
+    map_sounds: bool = true
+    map_colours: bool = true
+    errors: bool = true
+    error_size: f64 = 1.0
+    video: bool = true
+    hud: u64 = 0
+    health_bar: bool = true
+    total: bool = true
+    share: bool = true
+    combo: bool = true
+    progress: bool = true
+    keys: bool = false
+    fps: bool = false
+    snake_in: bool = true
+    snake_out: bool = true
+    bursts: bool = true
+    path: bool = true
+    first_ring: bool = true
+    border: u64 = 0
+    full: bool = false
+    small: f64 = 1.0
+    frames: u64 = 0
+    parallax: bool = true
+    soft: bool = true
+    folder: str = ""
+    sort: u64 = 0
+    order: u64 = 0
+}
+
+@derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Full, Small, Frames, Parallax, Soft, Folder }
+
+@derive(Copy, Eq) pub enum Unit { Percent, Times, Shift }
+
+pub enum Dial { Flag, Slide(f64, f64, f64, Unit), Words(str), Key, Skin, Folder }
+
+pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
+
+const NO_KEY: u32 = 9999
+const PARTS: [(str, u32); 9] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
+const KNOBS: [Knob; 52] = [
+    Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
+    Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
+    Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
+    Knob { part: 0, id: .FitCursor, name: "Cursor size follows the circle size", dial: .Flag },
+    Knob { part: 1, id: .Master, name: "Overall volume", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Music, name: "Music", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Effects, name: "Hit sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Offset, name: "Audio offset", dial: .Slide(-500.0, 500.0, 1.0, .Shift) },
+    Knob { part: 1, id: .Stereo, name: "Hit sounds in stereo", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .MapSounds, name: "Hit sounds from the map", dial: .Flag },
+    Knob { part: 1, id: .FirstBreak, name: "Always play the first combo break", dial: .Flag },
+    Knob { part: 1, id: .MenuMusic, name: "Music in the menu", dial: .Flag },
+    Knob { part: 2, id: .Dim, name: "Background dim", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 2, id: .Blur, name: "Background blur", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 2, id: .Video, name: "Video", dial: .Flag },
+    Knob { part: 2, id: .Breaks, name: "Lighter background in breaks", dial: .Flag },
+    Knob { part: 2, id: .Danger, name: "Red edges when health is low", dial: .Flag },
+    Knob { part: 3, id: .Hud, name: "Show the interface", dial: .Words("always|in breaks|never") },
+    Knob { part: 3, id: .HealthBar, name: "Health", dial: .Flag },
+    Knob { part: 3, id: .Total, name: "Score", dial: .Flag },
+    Knob { part: 3, id: .Share, name: "Accuracy", dial: .Flag },
+    Knob { part: 3, id: .Combo, name: "Combo", dial: .Flag },
+    Knob { part: 3, id: .Progress, name: "Progress of the song", dial: .Flag },
+    Knob { part: 3, id: .Keys, name: "Pressed keys", dial: .Flag },
+    Knob { part: 3, id: .Errors, name: "Hit error bar", dial: .Flag },
+    Knob { part: 3, id: .ErrorSize, name: "Hit error bar size", dial: .Slide(0.5, 2.0, 0.05, .Times) },
+    Knob { part: 3, id: .Fps, name: "Frames per second", dial: .Flag },
+    Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
+    Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
+    Knob { part: 4, id: .Bursts, name: "Circles burst when hit", dial: .Flag },
+    Knob { part: 4, id: .Path, name: "Dots between the notes", dial: .Flag },
+    Knob { part: 4, id: .FirstRing, name: "Hidden shows the first approach circle", dial: .Flag },
+    Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },
+    Knob { part: 4, id: .Ripples, name: "Cursor ripples", dial: .Flag },
+    Knob { part: 4, id: .Border, name: "Border of the field", dial: .Words("none|corners|full") },
+    Knob { part: 5, id: .Raw, name: "Raw mouse", dial: .Flag },
+    Knob { part: 5, id: .Sense, name: "Mouse sensitivity", dial: .Slide(0.1, 6.0, 0.01, .Times) },
+    Knob { part: 5, id: .Clicks, name: "Hit with mouse buttons", dial: .Flag },
+    Knob { part: 5, id: .Left, name: "Left key", dial: .Key },
+    Knob { part: 5, id: .Right, name: "Right key", dial: .Key },
+    Knob { part: 5, id: .LeftMore, name: "Second left key", dial: .Key },
+    Knob { part: 5, id: .RightMore, name: "Second right key", dial: .Key },
+    Knob { part: 5, id: .Retry, name: "Quick retry", dial: .Key },
+    Knob { part: 5, id: .Skip, name: "Skip the start", dial: .Key },
+    Knob { part: 5, id: .Pause, name: "Pause, besides Esc", dial: .Key },
+    Knob { part: 5, id: .Hide, name: "Show or hide the interface", dial: .Key },
+    Knob { part: 6, id: .Full, name: "Full screen", dial: .Flag },
+    Knob { part: 6, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
+    Knob { part: 6, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
+    Knob { part: 7, id: .Parallax, name: "Background follows the mouse", dial: .Flag },
+    Knob { part: 7, id: .Soft, name: "Blurred background in song select", dial: .Flag },
+    Knob { part: 8, id: .Folder, name: "osu! folder", dial: .Folder },
+]
+
+fn bit(yes: bool) -> f64 { if yes { 1.0 } else { 0.0 } }
+
+pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
+    match id {
+        .Skin | .Folder => 0.0,
+        .MapColours => bit(s.map_colours),
+        .Cursor => s.cursor,
+        .FitCursor => bit(s.fit_cursor),
+        .Master => s.master,
+        .Music => s.music,
+        .Effects => s.effects,
+        .Stereo => s.stereo,
+        .MapSounds => bit(s.map_sounds),
+        .FirstBreak => bit(s.first_break),
+        .MenuMusic => bit(s.menu_music),
+        .Offset => s.offset,
+        .Dim => 1.0 - s.light,
+        .Blur => s.blur,
+        .Video => bit(s.video),
+        .Breaks => bit(s.breaks),
+        .Danger => bit(s.danger),
+        .Hud => s.hud.to_f64(),
+        .HealthBar => bit(s.health_bar),
+        .Total => bit(s.total),
+        .Share => bit(s.share),
+        .Combo => bit(s.combo),
+        .Progress => bit(s.progress),
+        .Keys => bit(s.keys),
+        .Errors => bit(s.errors),
+        .ErrorSize => s.error_size,
+        .Fps => bit(s.fps),
+        .SnakeIn => bit(s.snake_in),
+        .SnakeOut => bit(s.snake_out),
+        .Bursts => bit(s.bursts),
+        .Path => bit(s.path),
+        .FirstRing => bit(s.first_ring),
+        .Trail => bit(s.trail),
+        .Ripples => bit(s.ripples),
+        .Border => s.border.to_f64(),
+        .Raw => bit(s.raw),
+        .Sense => s.sense,
+        .Clicks => bit(s.clicks),
+        .Left => s.left.to_f64(),
+        .Right => s.right.to_f64(),
+        .LeftMore => s.left_more.to_f64(),
+        .RightMore => s.right_more.to_f64(),
+        .Retry => s.retry.to_f64(),
+        .Skip => s.skip.to_f64(),
+        .Pause => s.pause.to_f64(),
+        .Hide => s.hide.to_f64(),
+        .Full => bit(s.full),
+        .Small => s.small,
+        .Frames => s.frames.to_f64(),
+        .Parallax => bit(s.parallax),
+        .Soft => bit(s.soft),
+    }
+}
+
+pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
+    let on = v > 0.5
+    match id {
+        .Skin | .Folder => {}
+        .MapColours => { s.map_colours = on }
+        .Cursor => { s.cursor = v }
+        .FitCursor => { s.fit_cursor = on }
+        .Master => { s.master = v }
+        .Music => { s.music = v }
+        .Effects => { s.effects = v }
+        .Stereo => { s.stereo = v }
+        .MapSounds => { s.map_sounds = on }
+        .FirstBreak => { s.first_break = on }
+        .MenuMusic => { s.menu_music = on }
+        .Offset => { s.offset = v }
+        .Dim => { s.light = ((1.0 - v) * 100.0).round() / 100.0 }
+        .Blur => { s.blur = v }
+        .Video => { s.video = on }
+        .Breaks => { s.breaks = on }
+        .Danger => { s.danger = on }
+        .Hud => { s.hud = v.to_u64() }
+        .HealthBar => { s.health_bar = on }
+        .Total => { s.total = on }
+        .Share => { s.share = on }
+        .Combo => { s.combo = on }
+        .Progress => { s.progress = on }
+        .Keys => { s.keys = on }
+        .Errors => { s.errors = on }
+        .ErrorSize => { s.error_size = v }
+        .Fps => { s.fps = on }
+        .SnakeIn => { s.snake_in = on }
+        .SnakeOut => { s.snake_out = on }
+        .Bursts => { s.bursts = on }
+        .Path => { s.path = on }
+        .FirstRing => { s.first_ring = on }
+        .Trail => { s.trail = on }
+        .Ripples => { s.ripples = on }
+        .Border => { s.border = v.to_u64() }
+        .Raw => { s.raw = on }
+        .Sense => { s.sense = v }
+        .Clicks => { s.clicks = on }
+        .Left => { s.left = v.to_u32() }
+        .Right => { s.right = v.to_u32() }
+        .LeftMore => { s.left_more = v.to_u32() }
+        .RightMore => { s.right_more = v.to_u32() }
+        .Retry => { s.retry = v.to_u32() }
+        .Skip => { s.skip = v.to_u32() }
+        .Pause => { s.pause = v.to_u32() }
+        .Hide => { s.hide = v.to_u32() }
+        .Full => { s.full = on }
+        .Small => { s.small = v }
+        .Frames => { s.frames = v.to_u64() }
+        .Parallax => { s.parallax = on }
+        .Soft => { s.soft = on }
+    }
+}
+
+pub fn Settings.is_plain(s: Settings, id: Tweak) -> bool {
+    match id {
+        .Skin => s.skin.is_empty(),
+        .Folder => s.folder.is_empty(),
+        _ => s.value(id) == Settings {}.value(id),
+    }
+}
+
+pub fn Settings.bind(mut s: Settings, id: Tweak, code: u32) {
+    let old = s.value(id)
+    if code != NO_KEY { for k in KNOBS { if k.dial is .Key && k.id != id && s.value(k.id) == code.to_f64() { s.put(k.id, old) } } }
+    s.put(id, code.to_f64())
+}
+
+pub fn Settings.level(s: Settings) -> f32 { (s.effects * s.master).to_f32() }
+
+pub fn Settings.loud(s: Settings) -> f32 { (s.music * s.master).to_f32() }
+
+fn Settings.path(home: str) -> str { "${folder(home)}/settings.json" }
+
+fn mouse_of(text: str) -> Option<(bool, f64)> fails { std.json.Bad } {
+    let handlers = std.json.Cursor.new(std.bytes.of_str(text)).field("InputHandlers")?
+    while handlers.next_elem()? is .Some(h) { if h.get_field("Sensitivity")? is .Some(v) { return .Some((h.field("UseRelativeMode")?.as_bool()?, v.as_f64()?)) } }
+    .None
+}
+
+fn Settings.read(home: str, root: str) -> Settings needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(Settings.path(home)) catch { std.sys.IoError { .. } | std.Malformed { .. } => return Settings.first(root) }
+    std.json.decode<Settings>(text) catch { std.json.Bad { .. } => Settings {} }
+}
+
+fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {
+    let s = Settings {}
+    let theirs = std.sys.Fs.read_text("$root/input.json") catch { std.sys.IoError { .. } | std.Malformed { .. } => return s }
+    let found = mouse_of(theirs) catch { std.json.Bad { .. } => .None }
+    if found is .Some(m) {
+        s.raw = m.0
+        s.sense = m.1.clamp(0.1, 6.0)
+    }
+    s
+}
+
+fn Settings.save(s: Settings, home: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write_atomic(Settings.path(home), std.bytes.of_str(std.json.encode(s)))?
+}

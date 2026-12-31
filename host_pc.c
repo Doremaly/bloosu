@@ -38,14 +38,16 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640 };
 enum { NOTHING = 7, FILED = 8 };
 static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200 };
-enum { COVER = 3, PICTURE = 7, CAPSULE = 20, BODY = 21 };
+enum { COVER = 3, PICTURE = 7, THUMB = 10, CAPSULE = 20, BODY = 21 };
+enum { EMPTY, WANTED, BUSY, READ, SHOWN, BROKEN };
+static const float WIDE = 1280.0f, TALL = 800.0f;
 
 typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q; } Inst;
 typedef struct { double at; float x, y; uint32_t kind, code; } Touch;
@@ -54,6 +56,7 @@ typedef struct { float w, h, scale, pad; } Room;
 typedef struct { double photon_ms, sound_ms, gpu_ms, lead_ms; uint32_t photons, sounds, frames, stalls; } Report;
 typedef struct { uint8_t *bits; int w, h; } Image;
 typedef struct { GLuint id; int w, h; } Texture;
+typedef struct { char *path; uint64_t used; double at; Texture skin; Image bits; uint32_t state; } Thumb;
 typedef struct { uint64_t key; Slot slot; } Kept;
 typedef struct { stbtt_fontinfo info; char *path; int index; bool ok; } Face;
 typedef struct { GLuint id; GLint size, scale, fade, now, was, film; } Program;
@@ -146,7 +149,8 @@ static const char *const STAGE = "#version 330 core\n"
 "  vec2 mid = (lo + hi) * 0.5;\n"
 "  half_size = (hi - lo) * 0.5;\n"
 "  vec2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
-"  vec2 at = mid + (kind == 7u ? vec2(cos(extra.x) * local.x - sin(extra.x) * local.y, sin(extra.x) * local.x + cos(extra.x) * local.y) : local);\n"
+"  vec2 at = mid + (kind == 7u || kind == 11u ? vec2(cos(extra.x) * local.x - sin(extra.x) * local.y, sin(extra.x) * local.x + cos(extra.x) * local.y) : local);\n"
+"  if (kind == 0u || kind == 3u || kind == 6u || kind == 10u) at.x -= extra.w * local.y;\n"
 "  gl_Position = vec4(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0, 0.0, 1.0);\n"
 "  spot = kind == 20u ? at : local;\n"
 "  p = kind == 20u ? rect : extra;\n"
@@ -218,8 +222,15 @@ static const char *const PAINT =
 "    float d = leg(at, vec2(k * 0.38, 0.0), vec2(-k * 0.3, k * 0.66)) - p.y * 0.5;\n"
 "    return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  }\n"
-"  if (kind == 6u) return over(mix(fill, edge, p.x > 0.5 ? uv.x : uv.y), 1.0);\n"
-"  float d = box(spot, half_size, min(p.x, min(half_size.x, half_size.y)));\n"
+"  if (kind == 6u) return over(mix(fill, edge, p.x > 0.5 ? uv.x : uv.y), clamp(0.5 - box(spot, half_size, min(p.y, min(half_size.x, half_size.y))) / px, 0.0, 1.0));\n"
+"  if (kind == 10u) return over(vec4(texture(picture, filling(uv, half_size * 2.0, vec2(p.y, 1.0)), -0.5).rgb * fill.rgb, fill.a), clamp(0.5 - box(spot, half_size, p.x) / px, 0.0, 1.0));\n"
+"  if (kind == 12u) {\n"
+"    float y = clamp(spot.y / half_size.y, -1.0, 1.0);\n"
+"    float f = abs(spot.x) - half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
+"    return over(mix(fill, edge, uv.y), clamp(0.5 - f / max(fwidth(f), 1e-4), 0.0, 1.0));\n"
+"  }\n"
+"  float d = box(spot, half_size, kind == 11u ? 0.0 : min(p.x, min(half_size.x, half_size.y)));\n"
+"  if (kind == 11u) return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  if (p.z > 0.0) { float a = clamp(0.5 - d / (p.z * 2.0), 0.0, 1.0); return over(fill, a * a * (3.0 - 2.0 * a)); }\n"
 "  float cover = clamp(0.5 - d / px, 0.0, 1.0);\n"
 "  if (p.y <= 0.0) return over(fill, cover);\n"
@@ -252,6 +263,9 @@ static const uint8_t SEMIBOLD[] = {
 static const uint8_t HEAVY[] = {
 #embed "pc/nunito-heavy.ttf"
 };
+static const uint8_t ICONS[] = {
+#embed "pc/icons.ttf"
+};
 
 static struct {
     SDL_Window *window;
@@ -273,16 +287,25 @@ static struct {
     Face faces[FACES];
     uint32_t faces_len;
     double next, due, tap;
+    Uint32 picked;
     bool aiming, grabbed, quiet;
     float sense, spot_x, spot_y;
     Texture pictures[PICTURES];
     uint32_t pictures_len;
     Touch touches[RING];
     uint32_t head, tail, flags;
-    float scale;
+    float scale, small;
+    uint32_t times;
     Report report;
     double photons[TAPS], gpu_sum, lead_sum;
 } g = { .scale = 1.0f };
+
+static struct {
+    Thumb all[THUMBS];
+    SDL_Mutex *lock;
+    SDL_Semaphore *work;
+    uint64_t frame;
+} t;
 
 typedef struct { uint32_t id; float gain, pan; double at; } Shot;
 typedef struct { const float *data; uint32_t len, at; float left, right; } Voice;
@@ -324,6 +347,13 @@ double bc_now(void) { return SDL_GetTicksNS() * 1e-9; }
 
 int64_t bc_wall(void) { return time(NULL); }
 
+int64_t bc_zone(void) {
+    time_t now = time(NULL);
+    struct tm here = *localtime(&now), there = *gmtime(&now);
+    int days = here.tm_year != there.tm_year ? here.tm_year - there.tm_year : here.tm_yday - there.tm_yday;
+    return (days * 24 + here.tm_hour - there.tm_hour) * 3600 + (here.tm_min - there.tm_min) * 60;
+}
+
 static char *text_of(const uint8_t *bytes, size_t len) {
     char *out = calloc(len + 1, 1);
     memcpy(out, bytes, len);
@@ -348,6 +378,11 @@ static uint32_t key_code(SDL_Scancode key) {
         [SDL_SCANCODE_L] = 38, [SDL_SCANCODE_J] = 39, [SDL_SCANCODE_APOSTROPHE] = 40, [SDL_SCANCODE_K] = 41, [SDL_SCANCODE_SEMICOLON] = 42, [SDL_SCANCODE_BACKSLASH] = 43, [SDL_SCANCODE_COMMA] = 44,
         [SDL_SCANCODE_SLASH] = 45, [SDL_SCANCODE_N] = 46, [SDL_SCANCODE_M] = 47, [SDL_SCANCODE_PERIOD] = 48, [SDL_SCANCODE_TAB] = 49, [SDL_SCANCODE_SPACE] = 50, [SDL_SCANCODE_GRAVE] = 51,
         [SDL_SCANCODE_BACKSPACE] = 52, [SDL_SCANCODE_ESCAPE] = 54, [SDL_SCANCODE_KP_ENTER] = 77, [SDL_SCANCODE_F3] = 100, [SDL_SCANCODE_F4] = 119, [SDL_SCANCODE_F2] = 121, [SDL_SCANCODE_F1] = 123,
+        [SDL_SCANCODE_F5] = 97, [SDL_SCANCODE_F6] = 98, [SDL_SCANCODE_F7] = 99, [SDL_SCANCODE_F8] = 101, [SDL_SCANCODE_F9] = 102, [SDL_SCANCODE_F10] = 110, [SDL_SCANCODE_F11] = 104,
+        [SDL_SCANCODE_F12] = 112, [SDL_SCANCODE_INSERT] = 115, [SDL_SCANCODE_HOME] = 116, [SDL_SCANCODE_PAGEUP] = 117, [SDL_SCANCODE_DELETE] = 118, [SDL_SCANCODE_END] = 120,
+        [SDL_SCANCODE_PAGEDOWN] = 122, [SDL_SCANCODE_NUMLOCKCLEAR] = 72, [SDL_SCANCODE_KP_PERIOD] = 66, [SDL_SCANCODE_KP_MULTIPLY] = 68, [SDL_SCANCODE_KP_PLUS] = 70, [SDL_SCANCODE_KP_DIVIDE] = 76,
+        [SDL_SCANCODE_KP_MINUS] = 79, [SDL_SCANCODE_KP_0] = 83, [SDL_SCANCODE_KP_1] = 84, [SDL_SCANCODE_KP_2] = 85, [SDL_SCANCODE_KP_3] = 86, [SDL_SCANCODE_KP_4] = 87, [SDL_SCANCODE_KP_5] = 88,
+        [SDL_SCANCODE_KP_6] = 89, [SDL_SCANCODE_KP_7] = 90, [SDL_SCANCODE_KP_8] = 92, [SDL_SCANCODE_KP_9] = 93,
         [SDL_SCANCODE_LEFT] = 124, [SDL_SCANCODE_RIGHT] = 125, [SDL_SCANCODE_DOWN] = 126, [SDL_SCANCODE_UP] = 127,
     };
     return (size_t)key < sizeof table && table[key] ? table[key] - 1u : UNNAMED + (uint32_t)key;
@@ -444,8 +479,20 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.3.1", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.4.0", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
+}
+
+static void put_icon(void) {
+    static const uint8_t file[] = {
+#embed "pc/icon.png"
+    };
+    int w = 0, h = 0, kinds = 0;
+    uint8_t *bits = stbi_load_from_memory(file, sizeof file, &w, &h, &kinds, 4);
+    SDL_Surface *icon = bits ? SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, bits, w * 4) : NULL;
+    if (icon) SDL_SetWindowIcon(g.window, icon);
+    SDL_DestroySurface(icon);
+    free(bits);
 }
 
 static bool prepare(float w, float h, SDL_WindowFlags more) {
@@ -484,15 +531,28 @@ static bool prepare(float w, float h, SDL_WindowFlags more) {
 
 static void fit(void) {
     float scale = SDL_GetWindowDisplayScale(g.window);
-    if (scale <= 0.0f || scale == g.scale) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(g.window, &w, &h);
+    if (scale <= 0.0f || w <= 0 || h <= 0) return;
+    scale *= MAX(0.25f, floorf(MIN(w / scale / WIDE, h / scale / TALL) * (g.small > 0.0f ? g.small : 1.0f) * 64.0f) / 64.0f);
+    if (scale == g.scale) return;
     g.scale = scale;
     clear_atlas();
 }
 
 static double period(void) {
     const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g.window));
-    return 1.0 / (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f);
+    return 1.0 / (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f) / MAX(g.times, 1);
 }
+
+uint32_t bc_full(uint32_t on) {
+    if (on < 2) SDL_SetWindowFullscreen(g.window, on == 1);
+    return on < 2 ? on : (SDL_GetWindowFlags(g.window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void bc_zoom(float k) { g.small = k; }
+
+void bc_frames(uint32_t times) { g.times = times; }
 
 static uint32_t give_up(void) {
     fprintf(stderr, "%s\n", SDL_GetError());
@@ -506,6 +566,7 @@ uint32_t bc_open(float w, float h) {
     SDL_Rect room = { 0, 0, 1 << 14, 1 << 14 };
     SDL_GetDisplayUsableBounds(screen, &room);
     if (!prepare(MIN(w * grow, room.w * 0.9f), MIN(h * grow, room.h * 0.9f), SDL_WINDOW_RESIZABLE)) return give_up();
+    put_icon();
     SDL_SetWindowMinimumSize(g.window, (int)MIN(900 * grow, room.w * 0.9f), (int)MIN(600 * grow, room.h * 0.9f));
     SDL_GL_SetSwapInterval(0);
     SDL_StartTextInput(g.window);
@@ -562,6 +623,29 @@ void bc_aim(uint32_t on, float sense) {
     g.grabbed = SDL_SetWindowRelativeMouseMode(g.window, true);
 }
 
+static void bring(char *path) {
+    if (g.brought_len < BROUGHT) g.brought[g.brought_len++] = path;
+    else SDL_free(path);
+    g.flags |= TOUCHED;
+}
+
+static void SDLCALL chosen(void *ctx, const char *const *files, int filter) {
+    for (; files && *files; files++) {
+        SDL_Event e = { .user = { .type = g.picked, .data1 = SDL_strdup(*files) } };
+        SDL_PushEvent(&e);
+    }
+}
+
+void bc_pick(uint32_t folder) {
+    static const SDL_DialogFileFilter kinds[] = { { "osu! maps", "osz" } };
+    if (!g.picked) g.picked = SDL_RegisterEvents(1);
+    if (folder) {
+        SDL_ShowOpenFolderDialog(chosen, NULL, g.window, NULL, false);
+        return;
+    }
+    SDL_ShowOpenFileDialog(chosen, NULL, g.window, kinds, 1, NULL, true);
+}
+
 static void take(const SDL_Event *e) {
     double now = bc_now();
     Touch t = { .at = e->common.timestamp * 1e-9 };
@@ -577,8 +661,7 @@ static void take(const SDL_Event *e) {
             push(t);
             break;
         case SDL_EVENT_DROP_FILE:
-            if (g.brought_len < BROUGHT) g.brought[g.brought_len++] = SDL_strdup(e->drop.data);
-            g.flags |= TOUCHED;
+            bring(SDL_strdup(e->drop.data));
             break;
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
@@ -627,6 +710,9 @@ static void take(const SDL_Event *e) {
             t.x = g.spot_x;
             t.y = e->wheel.y * 72.0f;
             push(t);
+            break;
+        default:
+            if (e->type == g.picked) bring(e->user.data1);
             break;
     }
 }
@@ -684,6 +770,10 @@ static void take_cover(void) {
     free(soft.bits);
 }
 
+static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
+
+static GLuint picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown].id : shown >= PICTURES && shown < PICTURES + THUMBS ? t.all[shown - PICTURES].skin.id : 0; }
+
 static void read_clocks(void) {
     while (g.clock_tail != g.clock_head) {
         GLuint64 ready = 0, ns = 0;
@@ -721,6 +811,7 @@ static void wipe_mask(const Inst *body, int h) {
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     double began = bc_now();
     int w = g.target.w, h = g.target.h;
+    t.frame++;
     if (!g.target.id) SDL_GetWindowSizeInPixels(g.window, &w, &h);
     if (w == 0 || h == 0) return;
     if (g.fence) {
@@ -764,14 +855,16 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     GLuint bound[] = { g.atlas.id, g.now.id, g.now_soft.id, g.was.id, g.was_soft.id, g.now.id };
     for (uint32_t i = 0; i < 6; i++) bind(i, bound[i]);
     for (size_t i = 0; i < n;) {
-        uint32_t kind = items[i].kind, shown = kind == PICTURE ? (uint32_t)items[i].q : PICTURES;
+        uint32_t kind = items[i].kind, shown = shown_in(&items[i]);
         size_t j = i + 1;
         for (; kind != BODY && j < n && items[j].kind != BODY && (items[j].kind == CAPSULE) == (kind == CAPSULE); j++) {
-            if (items[j].kind != PICTURE) continue;
-            if (shown == PICTURES) shown = (uint32_t)items[j].q;
-            if ((uint32_t)items[j].q != shown) break;
+            uint32_t other = shown_in(&items[j]);
+            if (other == UINT32_MAX) continue;
+            if (shown == UINT32_MAX) shown = other;
+            if (other != shown) break;
         }
-        if (shown < g.pictures_len) bind(5, g.pictures[shown].id);
+        GLuint picture = picture_of(shown);
+        if (picture) bind(5, picture);
         if (kind == CAPSULE) {
             bind(6, 0);
             gl.BindFramebuffer(GL_FRAMEBUFFER, g.mask_frame);
@@ -887,6 +980,73 @@ void bc_cover(const uint8_t *path, size_t len) {
     SDL_Thread *worker = g.target.id ? NULL : SDL_CreateThread(load_cover, "cover", job);
     if (worker) SDL_DetachThread(worker);
     else load_cover(job);
+}
+
+static void read_thumb(Thumb *one, char *path) {
+    Image whole = open_image(path), small = { 0 };
+    if (whole.bits) small = shrink(whole, THUMB_SIDE);
+    free(whole.bits);
+    free(path);
+    SDL_LockMutex(t.lock);
+    one->bits = small;
+    one->state = small.bits ? READ : BROKEN;
+    SDL_UnlockMutex(t.lock);
+}
+
+static int SDLCALL read_thumbs(void *ctx) {
+    for (;;) {
+        SDL_WaitSemaphore(t.work);
+        SDL_LockMutex(t.lock);
+        Thumb *best = NULL;
+        for (int i = 0; i < THUMBS; i++) if (t.all[i].state == WANTED && (!best || t.all[i].used > best->used)) best = &t.all[i];
+        char *path = best ? SDL_strdup(best->path) : NULL;
+        if (best) best->state = BUSY;
+        SDL_UnlockMutex(t.lock);
+        if (best) read_thumb(best, path);
+    }
+    return 0;
+}
+
+uint32_t bc_thumb(const uint8_t *path, size_t len, Room *out) {
+    if (!t.lock) {
+        t.lock = SDL_CreateMutex();
+        t.work = SDL_CreateSemaphore(0);
+        if (!g.target.id) SDL_DetachThread(SDL_CreateThread(read_thumbs, "thumbs", NULL));
+    }
+    SDL_LockMutex(t.lock);
+    Thumb *one = NULL, *spare = NULL;
+    for (int i = 0; i < THUMBS && !one; i++) {
+        Thumb *it = &t.all[i];
+        if (it->path && strlen(it->path) == len && !memcmp(it->path, path, len)) one = it;
+        else if (it->state != BUSY && (it->state == EMPTY || it->used + 2 < t.frame) && (!spare || it->used < spare->used)) spare = it;
+    }
+    bool fresh = !one && spare;
+    if (fresh) {
+        one = spare;
+        forget(one->skin);
+        free(one->bits.bits);
+        free(one->path);
+        *one = (Thumb){ .path = text_of(path, len), .state = g.target.id ? BUSY : WANTED };
+    }
+    if (one) one->used = t.frame;
+    SDL_UnlockMutex(t.lock);
+    if (!one) return THUMBS;
+    if (fresh && g.target.id) read_thumb(one, SDL_strdup(one->path));
+    else if (fresh) SDL_SignalSemaphore(t.work);
+    SDL_LockMutex(t.lock);
+    if (one->state == READ) {
+        gl.ActiveTexture(GL_TEXTURE0 + 5);
+        one->skin = upload(one->bits, true);
+        free(one->bits.bits);
+        one->bits.bits = NULL;
+        one->at = g.target.id ? -1.0 : bc_now();
+        one->state = SHOWN;
+    }
+    bool shown = one->state == SHOWN;
+    SDL_UnlockMutex(t.lock);
+    if (!shown) return THUMBS;
+    *out = (Room){ (float)one->skin.w, (float)one->skin.h, 1, (float)MIN(10.0, bc_now() - one->at) };
+    return (uint32_t)(one - t.all);
 }
 
 static void hang_film(const uint8_t *bits, int w, int h) {
@@ -1027,14 +1187,14 @@ static Face *spare_face(uint32_t code) {
 #endif
 
 static const stbtt_fontinfo *font_for(uint32_t code, uint32_t weight) {
-    static stbtt_fontinfo own[3];
+    static stbtt_fontinfo own[4];
     static bool open;
     if (!open) {
-        const uint8_t *files[] = { REGULAR, SEMIBOLD, HEAVY };
-        for (int i = 0; i < 3; i++) stbtt_InitFont(&own[i], files[i], 0);
+        const uint8_t *files[] = { REGULAR, SEMIBOLD, HEAVY, ICONS };
+        for (int i = 0; i < 4; i++) stbtt_InitFont(&own[i], files[i], 0);
         open = true;
     }
-    const stbtt_fontinfo *first = &own[MIN(weight, 2)];
+    const stbtt_fontinfo *first = &own[MIN(weight, 3)];
     if (stbtt_FindGlyphIndex(first, (int)code)) return first;
     Face *spare = spare_face(code);
     return spare ? &spare->info : first;
@@ -1524,6 +1684,15 @@ void bc_song_roll(uint32_t on) {
 }
 
 uint32_t bc_song_over(void) { return atomic_load(&a.ended) && atomic_load(&a.read) == atomic_load(&a.wrote); }
+
+void bc_song_wave(float *out, size_t n) {
+    uint64_t read = atomic_load_explicit(&a.read, memory_order_acquire), wrote = atomic_load_explicit(&a.wrote, memory_order_acquire);
+    bool live = a.tape && a.rolling && atomic_load(&a.ready) && a.pos >= 0;
+    for (size_t i = 0; i < n; i++) {
+        const float *s = a.tape + ((read + i) % TAPE) * 2;
+        out[i] = live && read + i < wrote ? (s[0] + s[1]) * 0.5f : 0.0f;
+    }
+}
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
 

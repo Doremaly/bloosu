@@ -1,0 +1,93 @@
+namespace bloosu
+
+const DEEP: u32 = 0xFF1B1315
+const BASE: u32 = 0xFF291E20
+const RAISED: u32 = 0xFF38292C
+const BRIGHT: u32 = 0xFF49373A
+const ROSE: u32 = 0xFFFF6680
+const RED: u32 = 0xFFFF4058
+const DARK_RED: u32 = 0xFFCF0D2B
+const PURPLE: u32 = 0xFF6644CC
+const AMBER: u32 = 0xFFEEAA00
+const LIME: u32 = 0xFFA5CC00
+const PINK: u32 = 0xFFEE3399
+const GREY: u32 = 0xFF555555
+const SPECTRUM: [(f64, u32); 11] = [(0.1, 0xFF4290FB), (1.25, 0xFF4FC0FF), (2.0, 0xFF4FFFD5), (2.5, 0xFF7CFF4F), (3.3, 0xFFF6F05C), (4.2, 0xFFFF8068), (4.9, 0xFFFF4E6F), (5.8, 0xFFC645B8), (6.7, 0xFF6563DE), (7.7, 0xFF18158E), (9.0, 0xFF000000)]
+
+const ICON_PLAY: u32 = 0xE000
+const ICON_RANDOM: u32 = 0xE001
+const ICON_FOLDER: u32 = 0xE002
+const ICON_CLOSE: u32 = 0xE003
+const ICON_GEAR: u32 = 0xE004
+const ICON_HOME: u32 = 0xE005
+const ICON_NOTE: u32 = 0xE006
+const ICON_CLOCK: u32 = 0xE007
+const ICON_TEMPO: u32 = 0xE008
+const ICON_SEARCH: u32 = 0xE009
+const ICON_DOWN: u32 = 0xE00B
+const ICON_LEFT: u32 = 0xE00C
+const ICON_STAR: u32 = 0xE00D
+const ICON_MODS: u32 = 0xE00E
+const ICON_SLIDERS: u32 = 0xE00F
+const ICON_PAUSE: u32 = 0xE010
+const ICON_NEXT: u32 = 0xE011
+const ICON_BACK: u32 = 0xE012
+const ICON_CIRCLE: u32 = 0xE013
+const ICON_SLIDER: u32 = 0xE014
+const ICON_SPINNER: u32 = 0xE015
+const ICON_RETRY: u32 = 0xE016
+const ICON_EYE: u32 = 0xE017
+const ICON_SOUND: u32 = 0xE018
+const ICON_MOUSE: u32 = 0xE019
+const ICON_BRUSH: u32 = 0xE01A
+const ICON_RING: u32 = 0xE01C
+
+fn linear(a: u32, b: u32, k: f32) -> u32 {
+    let out: u32 = 0
+    for s in [0u32, 8, 16] {
+        let (x, y) = ((((a >> s) & 255).to_f32() / 255.0).pow(2.2), (((b >> s) & 255).to_f32() / 255.0).pow(2.2))
+        out |= ((x + (y - x) * k).pow(1.0 / 2.2) * 255.0).round().to_u32() << s
+    }
+    0xFF000000 | out
+}
+
+pub fn star_tone(stars: f64) -> u32 {
+    if stars < SPECTRUM[0].0 { return 0xFFAAAAAA }
+    for i in 1..SPECTRUM.len() {
+        let (from, to) = (SPECTRUM[i - 1], SPECTRUM[i])
+        if stars <= to.0 { return linear(from.1, to.1, ((stars - from.0) / (to.0 - from.0)).to_f32()) }
+    }
+    0xFF000000
+}
+
+pub fn star_ink(stars: f64) -> u32 { if stars < 6.5 { 0xD0000000 } else { 0xFFFFD966 } }
+
+pub fn rank_tone(grade: str) -> u32 {
+    match grade {
+        "SS" => 0xFFDE31AE,
+        "S" => 0xFF02B5C3,
+        "A" => 0xFF88DA20,
+        "B" => 0xFFE3B130,
+        "C" => 0xFFFF8E5D,
+        _ => 0xFFFF5A5A,
+    }
+}
+
+pub fn glide(from: f32, to: f32, passed: f64, slow: f64) -> f32 {
+    let next = from + (to - from) * (1.0 - (-passed / slow).exp()).to_f32()
+    if (to - next).abs() < 0.0005 { to } else { next }
+}
+
+pub fn lerp(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+pub fn stagger(k: f32, i: u64) -> f32 { ((k - i.to_f32() * 0.07) / 0.72).clamp(0.0, 1.0) }
+
+pub fn Paint.stars_tag(mut c: Paint, at: P, stars: f64, size: f32) -> f32 needs { Mac } {
+    let label = if stars > 0.0 { fixed(stars, 2) } else { "–" }
+    let wide = measure(label, size, .Bold) + size * 2.5
+    let ink = star_ink(stars)
+    c.plate(Area { x: at.x, y: at.y - size * 0.75, w: wide, h: size * 1.5 }, size * 0.75, star_tone(stars))
+    c.icon(ICON_STAR, P { x: at.x + size * 1.15, y: at.y }, size * 0.85, ink)
+    c.write(label, P { x: at.x + size * 1.75, y: at.y }, size, .Bold, ink, 0.0)
+    wide
+}

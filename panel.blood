@@ -1,57 +1,106 @@
 namespace bloosu
 
 const KEYS: [str; 51] = ["A", "S", "D", "F", "H", "G", "Z", "X", "C", "V", "§", "B", "Q", "W", "E", "R", "Y", "T", "1", "2", "3", "4", "6", "5", "=", "9", "7", "-", "8", "0", "]", "O", "U", "[", "I", "P", "Return", "L", "J", "'", "K", ";", "\\", ",", "/", "N", "M", ".", "Tab", "Space", "`"]
-const OPTIONS: u64 = 14
-const LEFT_KEY: u64 = 7
-const RIGHT_KEY: u64 = 8
+const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (122, "F1"), (120, "F2"), (99, "F3"), (118, "F4"), (96, "F5"), (97, "F6"), (98, "F7"), (100, "F8"), (101, "F9"), (109, "F10"), (103, "F11"), (111, "F12"), (123, "Left arrow"), (124, "Right arrow"), (125, "Down arrow"), (126, "Up arrow"), (115, "Home"), (119, "End"), (116, "Page up"), (121, "Page down"), (117, "Delete"), (82, "Keypad 0"), (83, "Keypad 1"), (84, "Keypad 2"), (85, "Keypad 3"), (86, "Keypad 4"), (87, "Keypad 5"), (88, "Keypad 6"), (89, "Keypad 7"), (91, "Keypad 8"), (92, "Keypad 9"), (65, "Keypad ."), (67, "Keypad *"), (69, "Keypad +"), (75, "Keypad /"), (78, "Keypad -"), (81, "Keypad ="), (71, "Num lock"), (105, "F13"), (107, "F14"), (113, "F15"), (114, "Insert")]
+const PANEL: f32 = 484.0
+const RAIL: f32 = 56.0
+const ROWS: f32 = 144.0
+const COLUMNS: [(str, u64, u64, u32); 3] = [("Difficulty reduction", 0, 3, 0xFFB2FF66), ("Difficulty increase", 3, 10, 0xFFFF6680), ("Automation", 10, 11, 0xFF66CCFF)]
+const COLUMN: f32 = 310.0
 
-struct Row { name: str, value: str, part: Option<f64> = .None }
+@derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool }
 
-fn key_name(code: u32) -> str { if code.to_u64() < KEYS.len() { KEYS[code.to_u64()].clone() } else { "key $code" } }
-
-fn on_off(on: bool) -> str { if on { "on" } else { "off" } }
+pub fn key_name(code: u32) -> str {
+    if code == NO_KEY { return "none" }
+    if code.to_u64() < KEYS.len() { return KEYS[code.to_u64()].clone() }
+    for (n, name) in MORE_KEYS { if n == code { return name.clone() } }
+    "key $code"
+}
 
 fn percent(v: f64) -> str { "${fixed(v * 100.0, 0)}%" }
 
-fn App.rows_of(a: App) -> Vec<Row> {
-    let s = a.settings
-    let offset = if s.offset == 0.0 { "0 ms" } else { "${fixed(s.offset.abs(), 0)} ms ${if s.offset < 0.0 { "later" } else { "earlier" }}" }
-    [
-        Row { name: "Music", value: percent(s.music), part: .Some(s.music) },
-        Row { name: "Hit sounds", value: percent(s.effects), part: .Some(s.effects) },
-        Row { name: "Notes", value: offset, part: .Some((s.offset + 150.0) / 300.0) },
-        Row { name: "Background light", value: percent(s.light), part: .Some(s.light) },
-        Row { name: "Cursor size", value: "${fixed(s.cursor, 2)}×", part: .Some((s.cursor - 0.5) / 1.5) },
-        Row { name: "Raw mouse", value: on_off(s.raw) },
-        Row { name: "Mouse sensitivity", value: if s.raw { "${fixed(s.sense, 2)}×" } else { "from the system" }, part: if s.raw { .Some((s.sense - 0.1) / 3.9) } else { .None } },
-        Row { name: "Left key", value: if a.waiting == LEFT_KEY { "press a key" } else { key_name(s.left) } },
-        Row { name: "Right key", value: if a.waiting == RIGHT_KEY { "press a key" } else { key_name(s.right) } },
-        Row { name: "Hit with mouse buttons", value: on_off(s.clicks) },
-        Row { name: "Skin", value: if s.skin.is_empty() { "built in" } else { s.skin.clone() } },
-        Row { name: "Sounds from the map", value: on_off(s.map_sounds) },
-        Row { name: "Hit error bar", value: on_off(s.errors) },
-        Row { name: "Video", value: on_off(s.video) },
-    ]
+fn told(v: f64, unit: Unit) -> str {
+    match unit {
+        .Percent => percent(v),
+        .Times => "${fixed(v, 2)}×",
+        .Shift => if v == 0.0 { "0 ms" } else { "${fixed(v.abs(), 0)} ms ${if v < 0.0 { "later" } else { "earlier" }}" },
+    }
 }
 
-fn App.changed(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
-    if i == 0 { Mac.song_volume(a.settings.music.to_f32()) }
-    if i == 1 { Mac.hit(a.kit.find(1, NAMES[0], 0, TAP), a.settings.effects.to_f32(), 0.0, 0.0) }
+fn word_of(words: str, i: u64) -> str {
+    let all = words.split("|")
+    all[i % all.len()].clone()
+}
+
+fn App.value_text(a: App, k: Knob) -> str {
+    let v = a.settings.value(k.id)
+    match k.dial {
+        .Flag => "",
+        .Slide(_, _, _, unit) => if k.id is .Sense && !a.settings.raw { "from the system" } else { told(v, unit) },
+        .Words(words) => word_of(words, v.to_u64()),
+        .Key => if a.waiting is .Some(id) && id == k.id { "press a key" } else { key_name(v.to_u32()) },
+        .Skin => if a.settings.skin.is_empty() { "built in" } else { a.settings.skin.clone() },
+        .Folder => if a.settings.folder.is_empty() { "found by itself" } else { a.settings.folder.clone() },
+    }
+}
+
+fn App.lines(a: App) -> Vec<Line> {
+    let out: Vec<Line> = []
+    let y = ROWS
+    let part = PARTS.len()
+    let hunt = std.text.ascii_lower_str(a.hunt.trim())
+    for i in 0..KNOBS.len() {
+        let k = KNOBS[i]
+        if k.id is .Frames && std.os.target() is .MacOs { continue }
+        if !std.text.ascii_lower_str("${k.name} ${PARTS[k.part].0}").contains(hunt) { continue }
+        let opens = k.part != part
+        part = k.part
+        if opens { y += 54.0 }
+        let h: f32 = if k.dial is .Slide(_, _, _, _) { 58.0 } else { 42.0 }
+        out.push(Line { at: i, y, h, opens })
+        y += h + 4.0
+    }
+    out
+}
+
+fn App.line_area(a: App, l: Line) -> Area { Area { x: RAIL + 28.0, y: l.y - a.slid, w: PANEL - RAIL - 42.0, h: l.h } }
+
+fn revert_area(row: Area) -> Area { Area { x: row.x - 26.0, y: row.y, w: 26.0, h: row.h } }
+
+fn slider_area(row: Area) -> Area { Area { x: row.x + 22.0, y: row.y + 30.0, w: row.w - 44.0, h: 20.0 } }
+
+fn rail_area(k: u64) -> Area { Area { x: 0.0, y: 96.0 + k.to_f32() * 54.0, w: RAIL, h: 54.0 } }
+
+fn App.slide_to(mut a: App, y: f32) {
+    let end: f32 = 0.0
+    for l in a.lines() { if l.opens { end = l.y - ROWS - 54.0 } }
+    a.slid_to = y.clamp(0.0, end)
+}
+
+fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
+    match id {
+        .Master | .Music => Mac.song_volume(a.settings.loud()),
+        .Effects => Mac.hit(a.kit.find(1, NAMES[0], 0, TAP), a.settings.level(), 0.0, 0.0),
+        .Stereo | .FirstBreak => a.tune_kit(),
+        .Small => Mac.zoom(a.settings.small.to_f32()),
+        .Frames => Mac.frames(1u32 << a.settings.frames.to_u32()),
+        .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
+        .MenuMusic => a.mind_music(),
+        _ => {}
+    }
     a.keep()
 }
 
-fn App.set_part(mut a: App, i: u64, part: f64) {
-    let v = part.clamp(0.0, 1.0)
-    let steps = (v * 100.0).round() / 100.0
-    match i {
-        0 => { a.settings.music = steps }
-        1 => { a.settings.effects = steps }
-        2 => { a.settings.offset = (v * 300.0 - 150.0).round() }
-        3 => { a.settings.light = steps }
-        4 => { a.settings.cursor = ((0.5 + v * 1.5) * 20.0).round() / 20.0 }
-        6 => { if a.settings.raw { a.settings.sense = ((0.1 + v * 3.9) * 100.0).round() / 100.0 } }
-        _ => {}
-    }
+fn App.tune_kit(mut a: App) {
+    a.kit.stereo = a.settings.stereo.to_f32()
+    a.kit.early = a.settings.first_break
+}
+
+fn App.slide(mut a: App, i: u64, v: f64) {
+    let k = KNOBS[i]
+    let .Slide(low, high, step, _) = k.dial else { return }
+    let whole = (1.0 / step).round()
+    a.settings.put(k.id, (v.clamp(low, high) * whole).round() / whole)
 }
 
 fn App.next_skin(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
@@ -64,159 +113,318 @@ fn App.next_skin(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
 }
 
 fn App.nudge(mut a: App, i: u64, up: bool) needs { Mac, std.sys.Fs } {
+    let k = KNOBS[i]
+    let v = a.settings.value(k.id)
     let way = if up { 1.0 } else { -1.0 }
-    match i {
-        0 => { a.settings.music = ((a.settings.music + way * 0.05) * 100.0).round().clamp(0.0, 100.0) / 100.0 }
-        1 => { a.settings.effects = ((a.settings.effects + way * 0.05) * 100.0).round().clamp(0.0, 100.0) / 100.0 }
-        2 => { a.settings.offset = (a.settings.offset + way).clamp(-150.0, 150.0) }
-        3 => { a.settings.light = ((a.settings.light + way * 0.05) * 100.0).round().clamp(0.0, 100.0) / 100.0 }
-        4 => { a.settings.cursor = ((a.settings.cursor + way * 0.05) * 20.0).round().clamp(10.0, 40.0) / 20.0 }
-        5 => { a.settings.raw = !a.settings.raw }
-        6 => { a.settings.sense = ((a.settings.sense + way * 0.01) * 100.0).round().clamp(10.0, 400.0) / 100.0 }
-        9 => { a.settings.clicks = !a.settings.clicks }
-        10 => a.next_skin(up),
-        11 => { a.settings.map_sounds = !a.settings.map_sounds }
-        12 => { a.settings.errors = !a.settings.errors }
-        13 => { a.settings.video = !a.settings.video }
-        _ => {
-            a.waiting = i
+    match k.dial {
+        .Flag => a.settings.put(k.id, 1.0 - v),
+        .Slide(_, _, step, unit) => {
+            if k.id is .Sense && !a.settings.raw { return }
+            a.slide(i, v + way * step * (if unit is .Percent { 5.0 } else { 1.0 }))
+        }
+        .Words(words) => {
+            let n = words.split("|").len().to_f64()
+            a.settings.put(k.id, (v + way + n) % n)
+        }
+        .Key => {
+            a.waiting = .Some(k.id)
+            return
+        }
+        .Skin => a.next_skin(up),
+        .Folder => {
+            Mac.pick(1)
             return
         }
     }
-    a.changed(i)
+    a.changed(k.id)
 }
 
-fn option_area(r: Room, i: u64) -> Area {
-    let x = list_width(r) + 40.0
-    let h = ((r.h - FOOT - 24.0 - 96.0) / OPTIONS.to_f32()).min(42.0)
-    Area { x: x - 12.0, y: 96.0 + i.to_f32() * h, w: r.w - x - 40.0 + 24.0, h }
+fn App.revert(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    let id = KNOBS[i].id
+    if id is .Folder {
+        a.adopt("")
+        return
+    }
+    if id is .Skin {
+        a.settings.skin = ""
+        a.wear()
+    } else if KNOBS[i].dial is .Key { a.settings.bind(id, Settings {}.value(id).to_u32()) } else { a.settings.put(id, Settings {}.value(id)) }
+    a.changed(id)
 }
 
-fn slider_area(row: Area) -> Area { Area { x: row.x + row.w * 0.42, y: row.y, w: row.w * 0.33, h: row.h } }
-
-fn App.drag(mut a: App, i: u64, r: Room) {
-    let s = slider_area(option_area(r, i))
-    let part = ((a.pointer.x - s.x) / s.w).to_f64()
-    a.set_part(i, part)
+fn App.drag(mut a: App, i: u64) {
+    let .Slide(low, high, _, _) = KNOBS[i].dial else { return }
+    for l in a.lines() {
+        if l.at != i { continue }
+        let s = slider_area(a.line_area(l))
+        let part = ((a.pointer.x - s.x) / s.w).to_f64()
+        a.slide(i, low + part * (high - low))
+    }
 }
 
-fn App.click_options(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
-    let rows = a.rows_of()
-    for i in 0..OPTIONS {
-        let area = option_area(r, i)
+fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.pointer.x >= PANEL {
+        a.panel = .None
+        return
+    }
+    let lines = a.lines()
+    if a.pointer.x < RAIL {
+        for k in 0..PARTS.len() {
+            if !rail_area(k).holds(a.pointer) { continue }
+            for l in lines {
+                if KNOBS[l.at].part != k { continue }
+                a.slide_to(l.y - ROWS - 54.0)
+                return
+            }
+        }
+        return
+    }
+    if a.pointer.y < ROWS - 10.0 { return }
+    for l in lines {
+        let area = a.line_area(l)
+        if revert_area(area).holds(a.pointer) && !a.settings.is_plain(KNOBS[l.at].id) {
+            a.revert(l.at)
+            return
+        }
         if !area.holds(a.pointer) { continue }
-        a.row = i
-        if rows[i].part is .Some(_) {
-            if slider_area(area).inset(-10.0).holds(a.pointer) {
-                a.dragged = .Some(i)
-                a.drag(i, r)
+        a.row = l.at
+        if KNOBS[l.at].dial is .Slide(_, _, _, _) {
+            if a.pointer.y >= area.y + 22.0 && (!(KNOBS[l.at].id is .Sense) || a.settings.raw) {
+                a.dragged = .Some(l.at)
+                a.drag(l.at)
             }
             return
         }
-        a.nudge(i, true)
+        a.nudge(l.at, true)
         return
     }
-}
-
-fn mod_area(r: Room, i: u64) -> Area {
-    let x = list_width(r) + 40.0
-    let w = (r.w - x - 40.0 - 10.0) / 2.0
-    let h = ((r.h - FOOT - 24.0 - 100.0) / 6.0).min(74.0)
-    Area { x: x + (i % 2).to_f32() * (w + 10.0), y: 100.0 + (i / 2).to_f32() * h, w, h: h - 8.0 }
 }
 
 fn App.flip_mod(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     a.mods = a.mods.toggled(MODS[i])
+    a.row = i
     a.peek()
 }
 
-fn App.click_mods(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
-    for i in 0..MODS.len() {
-        if !mod_area(r, i).holds(a.pointer) { continue }
-        a.row = i
-        a.flip_mod(i)
-        return
-    }
+fn mod_top(r: Room) -> f32 { (r.h - 75.0 - 520.0) / 2.0 + 24.0 }
+
+fn column_x(r: Room, k: u64) -> f32 { r.w / 2.0 - COLUMN * 1.5 - 14.0 + k.to_f32() * (COLUMN + 14.0) }
+
+fn mod_area(r: Room, i: u64) -> Area {
+    let k: u64 = 0
+    for n in 0..COLUMNS.len() { if i >= COLUMNS[n].1 { k = n } }
+    let y = mod_top(r) + 98.0 + (i - COLUMNS[k].1).to_f32() * 58.0
+    Area { x: column_x(r, k) - SLANT * (y - mod_top(r) - 200.0), y, w: COLUMN, h: 53.0 }
+}
+
+fn clear_area(r: Room) -> Area { Area { x: r.w / 2.0 + COLUMN * 1.5 - 130.0 + SLANT * 200.0, y: mod_top(r) - 2.0, w: 130.0, h: 36.0 } }
+
+fn App.mod_spots(a: App, r: Room) -> Vec<Button> {
+    let out = [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_CLEAR, area: clear_area(r) }]
+    for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
+    for i in 0..MODS.len() { out.push(Button { id: SPOT_MOD + i, area: mod_area(r, i) }) }
+    out
 }
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
-    if t.kind == TYPED { return true }
+    if a.panel is .Mods { return a.touch_mods(t, r) }
     if a.dragged is .Some(i) {
-        if t.kind == MOVED || t.kind == RELEASED { a.drag(i, r) }
+        if t.kind == MOVED || t.kind == RELEASED { a.drag(i) }
         if t.kind == RELEASED {
             a.dragged = .None
-            a.changed(i)
-        }
+            a.changed(KNOBS[i].id)
+        } else if KNOBS[i].id is .Music | .Master { Mac.song_volume(a.settings.loud()) }
         return true
     }
-    if t.kind != PRESSED || t.code >= MOUSE { return false }
-    if a.waiting > 0 {
-        if t.code != ESCAPE {
-            let (left, right) = (a.settings.left, a.settings.right)
-            if a.waiting == LEFT_KEY {
-                a.settings.left = t.code
-                if t.code == right { a.settings.right = left }
-            } else {
-                a.settings.right = t.code
-                if t.code == left { a.settings.left = right }
+    if t.kind == SCROLLED { a.slide_to(a.slid_to - t.y) }
+    if t.kind == TYPED && !a.mute && a.waiting is .None && !(t.code == 32 && a.hunt.is_empty()) {
+        std.text.push_scalar(mut a.hunt, t.code)
+        a.slide_to(0.0)
+    }
+    if t.kind == RELEASED { a.mute = false }
+    if t.kind != PRESSED { return true }
+    a.mute = false
+    if a.waiting is .Some(id) {
+        a.waiting = .None
+        a.mute = true
+        if t.code < MOUSE {
+            if t.code != ESCAPE {
+                a.settings.bind(id, if t.code == BACKSPACE { NO_KEY } else { t.code })
+                a.keep()
             }
-            a.keep()
+            return true
         }
-        a.waiting = 0
+    }
+    if t.code >= MOUSE {
+        if t.code == MOUSE { a.click_options() }
         return true
     }
-    let mods = a.panel is .Mods
-    let count = if mods { MODS.len() } else { OPTIONS }
-    let step: u64 = if mods { 2 } else { 1 }
+    let lines = a.lines()
+    let at: Option<u64> = .None
+    for i in 0..lines.len() { if lines[i].at == a.row { at = .Some(i) } }
     match t.code {
-        ESCAPE => { a.panel = .None }
-        UP => { a.row = if a.row >= step { a.row - step } else { a.row } }
-        DOWN => { a.row = if a.row + step < count { a.row + step } else { a.row } }
-        LEFT_ARROW => { if !mods { a.nudge(a.row, false) } else if a.row > 0 { a.row -= 1 } }
-        RIGHT_ARROW => { if !mods { a.nudge(a.row, true) } else if a.row + 1 < count { a.row += 1 } }
-        ENTER | SPACE => { if mods { a.flip_mod(a.row) } else { a.nudge(a.row, true) } }
-        _ => return t.code == BACKSPACE,
+        ESCAPE => if a.hunt.is_empty() { a.panel = .None } else {
+            a.hunt = ""
+            a.slide_to(0.0)
+        },
+        BACKSPACE => {
+            let end: u64 = 0
+            for (n, _) in a.hunt.char_indices() { end = n }
+            a.hunt = a.hunt[..end].clone()
+            a.slide_to(0.0)
+        }
+        UP | DOWN => {
+            if lines.is_empty() { return true }
+            let next = if at is .Some(i) { if t.code == DOWN { std.num.min(i + 1, lines.len() - 1) } else if i > 0 { i - 1 } else { 0 } } else { 0 }
+            a.row = lines[next].at
+            a.slide_to(lines[next].y - a.height / 2.0)
+        }
+        LEFT_ARROW => { if at is .Some(_) { a.nudge(a.row, false) } }
+        RIGHT_ARROW | ENTER => { if at is .Some(_) { a.nudge(a.row, true) } }
+        _ => {}
+    }
+    true
+}
+
+fn App.touch_mods(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if t.kind != PRESSED { return true }
+    let picked = a.row < MODS.len()
+    match t.code {
+        MOUSE => a.click(r),
+        ESCAPE | TAB | F1 => { a.panel = .None }
+        UP => { a.row = if picked && a.row > 0 { a.row - 1 } else { 0 } }
+        DOWN => { a.row = if picked { std.num.min(a.row + 1, MODS.len() - 1) } else { 0 } }
+        ENTER | SPACE => { if picked { a.flip_mod(a.row) } }
+        _ => {}
     }
     true
 }
 
 fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
-    let x = list_width(r) + 40.0
-    c.write("Mods", P { x, y: 66.0 }, 27.0, .Bold, WHITE, 0.0)
-    c.write("score ×${fixed(a.mods.worth(false), 2)}", P { x: r.w - 40.0, y: 68.0 }, 15.0, .Bold, faded(WHITE, 0.7), 1.0)
-    for i in 0..MODS.len() {
-        let m = MODS[i]
-        let area = mod_area(r, i)
-        let on = a.mods.has(m)
-        let near = area.holds(a.pointer) || i == a.row
-        c.plate(area, 12.0, if on { WHITE } else if near { 0x30FFFFFF } else { 0x18FFFFFF })
-        let ink = if on { INK } else { WHITE }
-        let middle = area.y + area.h / 2.0
-        c.write(m.short(), P { x: area.x + 32.0, y: middle }, 17.0, .Round, ink, 0.5)
-        c.write(fitted(m.title(), 14.0, .Bold, area.w - 78.0), P { x: area.x + 64.0, y: middle - 10.0 }, 14.0, .Bold, ink, 0.0)
-        c.write(fitted(m.about(), 12.0, .Plain, area.w - 78.0), P { x: area.x + 64.0, y: middle + 10.0 }, 12.0, .Plain, faded(ink, 0.6), 0.0)
+    let k = a.flow.mods
+    if k <= 0.01 { return }
+    let veil = c.veil
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xE4000000, k))
+    let top = mod_top(r)
+    c.veil = veil * k
+    c.slide = P { y: (1.0 - k) * 160.0 }
+    let left = column_x(r, 0) + SLANT * 200.0
+    c.print("Mods", P { x: left, y: top + 8.0 }, 27.0, .Bold, WHITE, 0.0)
+    c.print("Change how a map plays. Some raise the score, some lower it", P { x: left, y: top + 35.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
+    let clear = clear_area(r)
+    c.slab(clear, 8.0, if a.mods.bits != 0 { lit(PINK, a.warm[SPOT_CLEAR]) } else { lit(BRIGHT, a.warm[SPOT_CLEAR]) })
+    c.write("clear all", P { x: clear.x + clear.w / 2.0, y: clear.y + 18.0 }, 14.0, .Bold, faded(WHITE, if a.mods.bits != 0 { 1.0 } else { 0.5 }), 0.5)
+    let score = "score ×${fixed(a.mods.worth(false), 2)}"
+    let wide = measure(score, 15.0, .Bold) + 36.0
+    let tag = Area { x: clear.x - 12.0 - wide, y: clear.y, w: wide, h: 36.0 }
+    c.slab(tag, 8.0, BRIGHT)
+    c.write(score, P { x: tag.x + wide / 2.0, y: tag.y + 18.0 }, 15.0, .Bold, if a.mods.worth(false) > 1.0 { ROSE } else if a.mods.worth(false) < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.5)
+    for n in 0..COLUMNS.len() {
+        let (name, first, last, tone) = COLUMNS[n]
+        let j = stagger(k, n)
+        c.slide = P { y: (1.0 - soften(j)) * 200.0 }
+        c.veil = veil * j
+        let y = top + 56.0
+        let head = Area { x: column_x(r, n) - SLANT * (y - top - 200.0), y, w: COLUMN, h: 36.0 }
+        c.slab(head, 8.0, tone)
+        c.write(name, P { x: head.x + 24.0, y: y + 18.0 }, 15.0, .Bold, INK, 0.0)
+        for i in first..last {
+            let area = mod_area(r, i)
+            let m = MODS[i]
+            let on = a.mods.has(m)
+            let h = a.warm[SPOT_MOD + i].max(if i == a.row { 0.6 } else { 0.0 })
+            c.shadow(area, 8.0, 8.0, 0x59000000, SLANT)
+            c.slab(area, 8.0, if on { lit(tone, h) } else { lit(BASE, h * 0.6) })
+            c.slab(Area { x: area.x, y: area.y, w: 66.0, h: area.h }, 8.0, if on { mixed(tone, INK, 0.22) } else { BRIGHT })
+            let ink = if on { INK } else { WHITE }
+            let middle = area.y + area.h / 2.0
+            c.write(m.short(), P { x: area.x + 33.0, y: middle }, 19.0, .Round, if on { INK } else { tone }, 0.5)
+            c.write(m.title(), P { x: area.x + 82.0, y: middle - 9.0 }, 14.5, .Bold, ink, 0.0)
+            c.write(m.about(), P { x: area.x + 78.0, y: middle + 10.0 }, 12.0, .Plain, faded(ink, 0.65), 0.0)
+        }
+    }
+    c.slide = P {}
+    c.veil = veil
+}
+
+fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
+    let k = KNOBS[l.at]
+    let area = a.line_area(l)
+    if l.opens {
+        c.icon(PARTS[k.part].1, P { x: area.x + 10.0, y: area.y - 24.0 }, 18.0, ROSE)
+        c.write(PARTS[k.part].0, P { x: area.x + 30.0, y: area.y - 24.0 }, 20.0, .Bold, ROSE, 0.0)
+    }
+    if !a.settings.is_plain(k.id) {
+        let back = revert_area(area)
+        let near = back.holds(a.pointer)
+        c.disc(P { x: back.x + 12.0, y: back.y + back.h / 2.0 }, 9.0, if near { ROSE } else { BRIGHT })
+        c.icon(ICON_RETRY, P { x: back.x + 12.0, y: back.y + back.h / 2.0 }, 11.0, if near { WHITE } else { ROSE })
+    }
+    let over = area.holds(a.pointer) || l.at == a.row
+    c.plate(area, 9.0, if over { RAISED } else { faded(RAISED, 0.45) })
+    let end = area.x + area.w - 14.0
+    let value = a.value_text(k)
+    let y = area.y + (if k.dial is .Slide(_, _, _, _) { 17.0 } else { area.h / 2.0 })
+    c.write(k.name, P { x: area.x + 14.0, y }, 14.0, .Bold, faded(WHITE, 0.92), 0.0)
+    match k.dial {
+        .Flag => {
+            let yes = a.settings.value(k.id) > 0.5
+            let pill = Area { x: end - 44.0, y: y - 10.0, w: 44.0, h: 20.0 }
+            c.frame(pill, 10.0, if yes { ROSE } else { DEEP }, ROSE, 2.0)
+            c.disc(P { x: pill.x + (if yes { 34.0 } else { 10.0 }), y }, 5.5, if yes { WHITE } else { faded(ROSE, 0.7) })
+        }
+        .Slide(low, high, _, _) => {
+            c.write(value, P { x: end, y }, 13.0, .Bold, faded(WHITE, 0.75), 1.0)
+            let s = slider_area(area)
+            let middle = s.y + s.h / 2.0 - 1.0
+            c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w + 16.0, h: 6.0 }, 3.0, DEEP)
+            if k.id is .Sense && !a.settings.raw { return }
+            let part = ((a.settings.value(k.id) - low) / (high - low)).clamp(0.0, 1.0).to_f32()
+            c.plate(Area { x: s.x - 8.0, y: middle - 3.0, w: s.w * part + 8.0, h: 6.0 }, 3.0, ROSE)
+            c.plate(Area { x: s.x + s.w * part - 17.0, y: middle - 8.0, w: 34.0, h: 16.0 }, 8.0, if a.dragged is .Some(n) && n == l.at { WHITE } else { ROSE })
+            c.plate(Area { x: s.x + s.w * part - 14.0, y: middle - 5.0, w: 28.0, h: 10.0 }, 5.0, if over { WHITE } else { faded(WHITE, 0.85) })
+        }
+        _ => {
+            let shown = fitted(value, 13.0, .Bold, 180.0)
+            let wide = measure(shown, 13.0, .Bold) + 26.0
+            c.plate(Area { x: end - wide, y: y - 13.0, w: wide, h: 26.0 }, 7.0, if a.waiting is .Some(id) && id == k.id { ROSE } else { BRIGHT })
+            c.write(shown, P { x: end - wide / 2.0, y }, 13.0, .Bold, WHITE, 0.5)
+        }
     }
 }
 
 fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.options
+    if k <= 0.01 { return }
     let r = c.room
-    let x = list_width(r) + 40.0
-    c.write("Settings", P { x, y: 66.0 }, 27.0, .Bold, WHITE, 0.0)
-    let rows = a.rows_of()
-    for i in 0..rows.len() {
-        let area = option_area(r, i)
-        let row = rows[i]
-        let middle = area.y + area.h / 2.0
-        if area.holds(a.pointer) || i == a.row { c.plate(area.inset(1.0), 9.0, 0x14FFFFFF) }
-        c.write(row.name, P { x, y: middle }, 14.0, .Bold, faded(WHITE, 0.9), 0.0)
-        c.write(fitted(row.value, 13.0, .Bold, area.w * (if row.part.is_some() { 0.22 } else { 0.5 })), P { x: area.x + area.w - 12.0, y: middle }, 13.0, .Bold, faded(WHITE, 0.7), 1.0)
-        if row.part is .Some(part) {
-            let s = slider_area(area)
-            let k = part.clamp(0.0, 1.0).to_f32()
-            c.plate(Area { x: s.x, y: middle - 2.0, w: s.w, h: 4.0 }, 2.0, 0x38FFFFFF)
-            c.plate(Area { x: s.x, y: middle - 2.0, w: (s.w * k).max(4.0), h: 4.0 }, 2.0, WHITE)
-            c.disc(P { x: s.x + s.w * k, y: middle }, 7.0, WHITE)
-        }
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0x8C000000, k))
+    c.slide = P { x: (k - 1.0) * (PANEL + 30.0) }
+    c.shadow(Area { x: -40.0, y: -40.0, w: PANEL + 40.0, h: r.h + 80.0 }, 0.0, 26.0, 0x99000000, 0.0)
+    c.plate(Area { x: 0.0, y: 0.0, w: PANEL, h: r.h }, 0.0, BASE)
+    let lines = a.lines()
+    let now = PARTS.len()
+    for l in lines {
+        let area = a.line_area(l)
+        if area.y < ROWS + 80.0 || now == PARTS.len() { now = KNOBS[l.at].part }
+        if area.y - 54.0 > r.h || area.y + area.h < ROWS - 30.0 { continue }
+        a.draw_line(mut c, l)
     }
+    if lines.is_empty() { c.write("Nothing found", P { x: RAIL + 28.0, y: ROWS + 30.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.0) }
+    c.plate(Area { x: RAIL, y: 0.0, w: PANEL - RAIL, h: ROWS - 14.0 }, 0.0, BASE)
+    c.ramp(Area { x: RAIL, y: ROWS - 14.0, w: PANEL - RAIL, h: 22.0 }, 0.0, BASE, faded(BASE, 0.0), false, 0.0)
+    c.write("Settings", P { x: RAIL + 28.0, y: 42.0 }, 27.0, .Bold, WHITE, 0.0)
+    c.write("Change the way Bloosu behaves", P { x: RAIL + 28.0, y: 68.0 }, 13.0, .Plain, ROSE, 0.0)
+    let box = Area { x: RAIL + 28.0, y: 88.0, w: PANEL - RAIL - 42.0, h: 34.0 }
+    c.plate(box, 8.0, DEEP)
+    if a.hunt.is_empty() { c.write("type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(fitted(a.hunt, 14.0, .Bold, box.w - 60.0), P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Bold, WHITE, 0.0) }
+    c.icon(ICON_SEARCH, P { x: box.x + box.w - 18.0, y: box.y + 17.0 }, 15.0, faded(WHITE, 0.7))
+    c.plate(Area { x: 0.0, y: 0.0, w: RAIL, h: r.h }, 0.0, DEEP)
+    for n in 0..PARTS.len() {
+        let area = rail_area(n)
+        let light = if n == now { 1.0 } else if area.holds(a.pointer) { 0.85 } else { 0.5 }
+        if n == now { c.plate(Area { x: 0.0, y: area.y + 13.0, w: 4.0, h: 28.0 }, 2.0, ROSE) }
+        c.icon(PARTS[n].1, P { x: RAIL / 2.0, y: area.y + 27.0 }, 20.0, faded(WHITE, light))
+    }
+    c.slide = P {}
 }

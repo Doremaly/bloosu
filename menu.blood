@@ -1,0 +1,177 @@
+namespace bloosu
+
+const VERSION: str = "0.4.0"
+const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
+const HIGH: f32 = 100.0
+const SHELF: f32 = 40.0
+const KEY_P: u32 = 35
+const KEY_O: u32 = 31
+const KEY_Q: u32 = 12
+const KEY_W: u32 = 13
+
+fn menu_middle(r: Room) -> f32 { r.h / 2.0 + 18.0 }
+
+fn strip_area(r: Room, i: u64) -> Area { Area { x: r.w / 2.0 - 188.0 + STRIP[i].0, y: menu_middle(r) - HIGH / 2.0, w: STRIP[i].1, h: HIGH } }
+
+fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 102.0, w: 31.0, h: 31.0 } }
+
+fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
+    let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }]
+    if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
+    if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: strip_area(r, i) }) } }
+    out
+}
+
+fn App.any_song(mut a: App) -> u64 {
+    let n = a.library.songs.len()
+    let next = a.draw_lot() % n
+    if next == a.song { (next + 1) % n } else { next }
+}
+
+fn App.next_song(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() { return }
+    a.trail.push(a.song)
+    let next = a.any_song()
+    a.held = false
+    a.choose(next, 0)
+}
+
+fn App.last_song(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() { return }
+    a.held = false
+    let last = a.trail.pop() ?? a.any_song()
+    a.choose(last, 0)
+}
+
+fn App.hold_music(mut a: App) needs { Mac } {
+    if a.library.songs.is_empty() { return }
+    a.held = !a.held
+    Mac.song_roll(if a.held { 0 } else { 1 })
+}
+
+fn App.to_select(mut a: App) needs { Mac } {
+    if a.library.songs.is_empty() {
+        a.say("add a map first")
+        return
+    }
+    if a.held { a.hold_music() }
+    if !a.unfolded() {
+        a.query = ""
+        a.low = 0.0
+        a.high = MOST
+        a.sift()
+    }
+    a.goal = a.centred()
+    a.scroll = a.goal
+    a.go(.Select)
+}
+
+fn App.do_menu(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
+    match id {
+        WARM_MARK => {
+            a.pulse.pressed = 1.0
+            if a.opened { a.to_select() } else { a.opened = true }
+        }
+        SPOT_GEAR => a.toggle_panel(.Options),
+        SPOT_HOME => { a.opened = false }
+        SPOT_NOTE | SPOT_PAUSE => a.hold_music(),
+        SPOT_LAST => a.last_song(),
+        SPOT_NEXT => a.next_song(),
+        _ => match id - SPOT_STRIP {
+            0 => a.toggle_panel(.Options),
+            1 => a.to_select(),
+            2 => {
+                if !a.library.songs.is_empty() {
+                    a.next_song()
+                    let chart = a.draw_lot() % a.library.songs[a.song].charts.len()
+                    let song = a.song
+                    a.choose(song, chart)
+                }
+                a.to_select()
+            }
+            3 => Mac.pick(0),
+            _ => { a.quit = true }
+        },
+    }
+}
+
+fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind != PRESSED { return }
+    match t.code {
+        ESCAPE => { a.opened = false }
+        ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK),
+        KEY_O => a.toggle_panel(.Options),
+        KEY_Q => { a.quit = a.opened }
+        LEFT_ARROW => a.last_song(),
+        RIGHT_ARROW => a.next_song(),
+        MOUSE => { if a.spot_at(r) is .Some(id) { a.do_menu(id) } }
+        _ => {}
+    }
+}
+
+fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+fn App.draw_strip(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let k = a.flow.strip
+    if k <= 0.01 { return }
+    let y = menu_middle(r)
+    let high = HIGH * soften(k)
+    let whole = Area { x: -40.0, y: y - high / 2.0, w: r.w + 80.0, h: high }
+    c.shadow(whole, 0.0, 28.0, faded(0x90000000, k), 0.0)
+    c.plate(whole, 0.0, faded(0xE0261E21, k))
+    let hop = (1.0 - a.pulse.part) * (1.0 - a.pulse.part) * a.pulse.loud.min(1.0)
+    for i in 0..STRIP.len() {
+        let j = soften(stagger(k, if i == 0 { 0 } else { i - 1 }))
+        let h = a.warm[SPOT_STRIP + i]
+        let end = strip_area(r, i)
+        let from = r.w / 2.0 - 188.0
+        let area = Area { x: from + (end.x - from) * j, y: end.y + (HIGH - high) / 2.0, w: end.w * j, h: high }
+        c.shadow(area, 0.0, 14.0, faded(0x50000000, j), SLANT)
+        c.slab(area, 0.0, faded(lit(STRIP[i].2, h), j))
+        let x = area.x + area.w / 2.0 + (if i == 1 { 13.0 } else { 0.0 })
+        c.icon(STRIP[i].3, P { x, y: area.y + high * 0.42 - 3.0 * h - 7.0 * h * hop }, lerp(31.0, 36.0, h).round(), faded(WHITE, j * j))
+        c.print(STRIP[i].4, P { x: x + HIGH * -0.05, y: area.y + high * 0.75 }, 15.0, .Plain, faded(WHITE, j * j), 0.5)
+    }
+}
+
+fn App.draw_shelf(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: SHELF }, 0.0, 0xDC140E10)
+    for (i, icon) in [(SPOT_GEAR, ICON_GEAR), (SPOT_HOME, ICON_HOME)] {
+        let x = r.pad + (i - SPOT_GEAR).to_f32() * 46.0
+        let lit = (0.12 * a.warm[i]).max(if i == SPOT_HOME && !a.opened { 0.14 } else { 0.0 })
+        c.plate(Area { x: x + 2.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, lit))
+        c.icon(icon, P { x: x + 23.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, 0.85))
+    }
+    c.plate(Area { x: r.w - 146.0, y: 3.0, w: 42.0, h: 34.0 }, 6.0, faded(WHITE, 0.12 * a.warm[SPOT_NOTE]))
+    c.icon(ICON_NOTE, P { x: r.w - 125.0, y: SHELF / 2.0 }, 18.0, faded(WHITE, if a.held { 0.35 } else { 0.85 }))
+    let day = (Mac.wall() + Mac.zone()) % 86400
+    let gone = (a.now - a.born).max(0.0).to_i64()
+    c.write("${two(day / 3600)}:${two(day / 60 % 60)}", P { x: r.w - 16.0, y: 14.0 }, 14.0, .Bold, WHITE, 1.0)
+    c.write("running ${gone / 3600}:${two(gone / 60 % 60)}:${two(gone % 60)}", P { x: r.w - 16.0, y: 29.0 }, 9.5, .Plain, faded(WHITE, 0.6), 1.0)
+}
+
+fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    c.veil = a.flow.menu
+    a.draw_strip(mut c)
+    a.draw_shelf(mut c)
+    c.print("bloosu $VERSION", P { x: r.w / 2.0, y: r.h - 23.0 }, 12.0, .Plain, faded(WHITE, 0.62), 0.5)
+    if a.library.songs.is_empty() {
+        let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
+        c.print("No maps yet", P { x: r.w / 2.0, y }, 26.0, .Bold, WHITE, 0.5)
+        c.print("Drop an .osz file here or press add map. Maps are at osu.ppy.sh/beatmapsets", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+        c.print("If you have osu!, drop its folder here or choose it in the settings", P { x: r.w / 2.0, y: y + 54.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
+    } else {
+        let song = a.library.songs[a.song]
+        c.print(fitted(song.title, 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0, y: 67.0 }, 21.0, .Bold, WHITE, 1.0)
+        c.print(fitted(song.artist, 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0, y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85), 1.0)
+        for i in 0..3u64 {
+            let spot = control_area(r, i)
+            let icon = if i == 0 { ICON_BACK } else if i == 2 { ICON_NEXT } else if a.held { ICON_PLAY } else { ICON_PAUSE }
+            c.icon(icon, P { x: spot.x + 15.5, y: spot.y + 15.5 }, lerp(15.0, 18.0, a.warm[SPOT_LAST + i]).round(), faded(WHITE, 0.88))
+        }
+    }
+    c.veil = 1.0
+}

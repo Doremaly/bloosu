@@ -1,0 +1,90 @@
+namespace bloosu
+
+const WARM_MARK: u64 = 0
+const SPOT_GEAR: u64 = 1
+const SPOT_HOME: u64 = 2
+const SPOT_NOTE: u64 = 3
+const SPOT_LAST: u64 = 4
+const SPOT_PAUSE: u64 = 5
+const SPOT_NEXT: u64 = 6
+const SPOT_STRIP: u64 = 7
+const SPOT_BACK: u64 = 12
+const SPOT_MODS: u64 = 13
+const SPOT_RANDOM: u64 = 14
+const SPOT_OPTIONS: u64 = 15
+const SPOT_SCORES: u64 = 16
+const SPOT_DETAILS: u64 = 17
+const SPOT_ORDER: u64 = 18
+const SPOT_SORT: u64 = 19
+const SPOT_BY: u64 = 20
+const SPOT_HALT: u64 = 26
+const SPOT_RETRY: u64 = 29
+const SPOT_WATCH: u64 = 30
+const SPOT_MOD: u64 = 31
+const SPOT_CLEAR: u64 = 42
+const WARMS: u64 = 43
+
+@derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
+
+pub struct Flow {
+    menu: f32 = 0.0
+    strip: f32 = 0.0
+    select: f32 = 0.0
+    load: f32 = 0.0
+    mods: f32 = 0.0
+    options: f32 = 0.0
+    unfold: f32 = 1.0
+    shut: f32 = 0.0
+    step: f32 = 1.0
+    sorts: f32 = 0.0
+    tab: f32 = 0.0
+    halt: f32 = 0.0
+}
+
+fn App.spots(a: App, r: Room) -> Vec<Button> {
+    if a.panel is .Options { return [] }
+    match a.screen {
+        .Menu => a.menu_spots(r),
+        .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
+        .Load => [],
+        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i) } for i in 0..3u64] } else { [] },
+        .Results => [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }],
+    }
+}
+
+fn App.spot_at(a: App, r: Room) -> Option<u64> {
+    if a.screen is .Menu | .Select && !(a.panel is .Options) && a.over_mark() { return .Some(WARM_MARK) }
+    let found: Option<u64> = .None
+    for s in a.spots(r) { if (s.lean && s.area.catches(a.pointer)) || (!s.lean && s.area.holds(a.pointer)) { found = .Some(s.id) } }
+    found
+}
+
+fn App.warm_up(mut a: App, r: Room) {
+    let over = a.spot_at(r) ?? WARMS
+    for i in 0..WARMS { a.warm[i] = glide(a.warm[i], if i == over { 1.0 } else { 0.0 }, a.passed, 0.05) }
+}
+
+fn on(yes: bool) -> f32 { if yes { 1.0 } else { 0.0 } }
+
+fn App.move_on(mut a: App) {
+    let t = a.passed
+    a.flow.menu = glide(a.flow.menu, on(a.screen is .Menu), t, 0.08)
+    a.flow.strip = glide(a.flow.strip, on(a.screen is .Menu && a.opened), t, 0.1)
+    a.flow.select = glide(a.flow.select, on(a.screen is .Select), t, 0.1)
+    a.flow.load = glide(a.flow.load, on(a.screen is .Load), t, 0.12)
+    a.flow.mods = glide(a.flow.mods, on(a.screen is .Select && a.panel is .Mods), t, 0.09)
+    a.flow.options = glide(a.flow.options, on(a.panel is .Options), t, 0.08)
+    a.flow.unfold = glide(a.flow.unfold, 1.0, t, 0.08)
+    a.flow.shut = glide(a.flow.shut, 0.0, t, 0.08)
+    a.flow.step = glide(a.flow.step, 1.0, t, 0.07)
+    a.flow.sorts = glide(a.flow.sorts, on(a.sorting), t, 0.05)
+    a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
+    a.flow.halt = glide(a.flow.halt, on(a.halt is .Menu | .Failed), t, 0.07)
+}
+
+pub fn Paint.print(mut c: Paint, text: str, at: P, size: f32, weight: Weight, fill: u32, align: f32) needs { Mac } {
+    c.write(text, P { x: at.x, y: at.y + (size / 16.0).clamp(1.0, 2.0) }, size, weight, faded(0x8C000000, (fill >> 24).to_f32() / 255.0), align)
+    c.write(text, at, size, weight, fill, align)
+}
+
+pub fn lit(tone: u32, k: f32) -> u32 { mixed(tone, 0xFFFFFFFF, 0.2 * k) }

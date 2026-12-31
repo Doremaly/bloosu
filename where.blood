@@ -29,6 +29,11 @@ pub fn find_stable(homes: Vec<str>) -> Option<str> needs { std.sys.Fs } {
     .None
 }
 
+pub fn is_osu(dir: str) -> bool needs { std.sys.Fs } {
+    for sign in ["client.realm", "osu!.db", "Songs"] { if std.sys.Fs.exists("$dir/$sign") catch { std.sys.IoError { .. } => false } { return true } }
+    plain(dir).ends_with("/songs")
+}
+
 pub fn screen_needs() -> str { if std.os.target() is .MacOs { "Metal" } else { "OpenGL 3.3" } }
 
 pub fn set_in(text: str, key: str) -> Option<str> {

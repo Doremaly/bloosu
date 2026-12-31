@@ -18,26 +18,58 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
     }
 }
 
+fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac } fails { Broken } {
+    c.start()
+    a.now += 10.0
+    a.passed = 10.0
+    a.pulse.loud = 1.0
+    a.pulse.part = 0.35
+    for i in 0..BINS {
+        let x = i.to_f32() / BINS.to_f32()
+        a.pulse.bars[i] = ((x * 340.0).sin() * (x * 74.0).sin()).abs() * (-3.2 * x).exp() * 0.36
+    }
+    a.carry_mark(c.room)
+    a.warm_up(c.room)
+    a.move_on()
+    a.scroll = a.goal
+    a.slid = a.slid_to
+    a.draw_lobby(mut c)
+    shoot(c, path)?
+}
+
 pub fn take_shots(move library: Library, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
     if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
     let c = Paint {}
-    let a = App { library: move library, home: "", play: Play.new(Beatmap {}), today: Mac.wall() }
+    let a = App { library: move library, home: "", settings: Settings {}, play: Play.new(Beatmap {}), today: Mac.wall() }
     c.start()
     a.height = c.room.h
     a.sift()
     a.rank()
     a.watch(name)?
-    a.scroll = a.centred()
-    a.draw_select(mut c)
-    shoot(c, "$out/select.png")?
+    a.screen = .Menu
+    a.shoot_lobby(mut c, "$out/menu.png")?
+    a.opened = true
+    a.pointer = P { x: 640.0, y: 418.0 }
+    a.shoot_lobby(mut c, "$out/menu-open.png")?
+    a.pointer = P {}
+    a.screen = .Select
+    a.shoot_lobby(mut c, "$out/select.png")?
+    a.detailed = true
+    a.sorting = true
+    a.shoot_lobby(mut c, "$out/details.png")?
+    a.detailed = false
+    a.sorting = false
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
-        c.start()
-        a.draw_select(mut c)
-        shoot(c, "$out/$title.png")?
+        a.shoot_lobby(mut c, "$out/$title.png")?
     }
+    a.panel = .None
+    a.screen = .Load
+    a.shoot_lobby(mut c, "$out/load.png")?
+    a.screen = .Play
     a.shoot_play(mut c, "$out/play", times)?
     a.halt = .Menu
+    a.move_on()
     a.draw_halt(mut c)
     shoot(c, "$out/pause.png")?
     a.play.reach(std.f64.INFINITY)
