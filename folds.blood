@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Fold { None, Sort, Group, Pile }
+@derive(Copy, Eq) pub enum Fold { None, Sort, Group, Pile, Rank }
 
 const FOLDS: [Fold; 3] = [.Sort, .Group, .Pile]
 const FOLD_LINES: u64 = 24
@@ -26,8 +26,9 @@ fn fold_line(r: Room, fold: Fold, i: u64) -> Area {
 fn plus_area(line: Area) -> Area { Area { x: line.x + line.w - 38.0, y: line.y, w: 38.0, h: line.h } }
 
 fn App.fold_names(a: App, fold: Fold) -> Vec<str> {
+    if a.retro() && !(fold is .None | .Pile) { return a.old_names(fold) }
     match fold {
-        .None => [],
+        .None | .Rank => [],
         .Sort => SORTS.to_vec(),
         .Group => GROUPS.to_vec(),
         .Pile => {
@@ -38,6 +39,8 @@ fn App.fold_names(a: App, fold: Fold) -> Vec<str> {
         }
     }
 }
+
+fn App.line_of(a: App, r: Room, fold: Fold, i: u64) -> Area { if a.retro() { old_line(r, fold, i) } else { fold_line(r, fold, i) } }
 
 fn App.fold_room(a: App, r: Room, fold: Fold) -> u64 { std.num.min(std.num.min(a.fold_names(fold).len(), FOLD_LINES), ((r.h - 134.0 - 162.0) / FOLD_STEP).max(3.0).to_u64()) }
 
@@ -55,7 +58,7 @@ fn App.roll_fold(mut a: App, r: Room, y: f32) {
 fn App.fold_spots(a: App, r: Room, mut out: Vec<Button>) {
     if a.fold is .None { return }
     for i in 0..a.fold_room(r, a.fold) {
-        let line = fold_line(r, a.fold, i)
+        let line = a.line_of(r, a.fold, i)
         out.push(Button { id: SPOT_BY + i, area: line })
         let at = a.fold_from + i
         if a.fold is .Pile && at > 0 && at <= a.piles.len() { out.push(Button { id: SPOT_PLUS + i, area: plus_area(line) }) }
@@ -76,14 +79,31 @@ fn App.pick_line(mut a: App, fold: Fold, i: u64) needs { Mac, std.sys.Fs } {
             return
         }
         .Sort => { a.settings.sort = at }
-        .Group => { a.settings.group = at }
+        .Group => {
+            if at >= GROUPS.len() {
+                a.turn_fold(.Pile)
+                return
+            }
+            a.settings.group = at
+        }
+        .Rank => {
+            a.settings.order = at
+            a.stack.jump(0.0)
+            a.keep()
+            a.peek()
+            return
+        }
     }
     a.keep()
     a.resift()
 }
 
 fn App.fold_value(a: App, fold: Fold) -> str {
+    let own = a.retro()
     match fold {
+        .Rank => OLD_ORDERS[a.settings.order % OLD_ORDERS.len()].clone(),
+        .Sort if own => OLD_SORTS[a.settings.sort % OLD_SORTS.len()].clone(),
+        .Group if own => OLD_GROUPS[a.settings.group % GROUPS.len()].clone(),
         .Sort => SORTS[a.settings.sort % SORTS.len()].clone(),
         .Group => GROUPS[a.settings.group % GROUPS.len()].clone(),
         _ => if a.pile.is_empty() { "All maps" } else { a.pile.clone() },

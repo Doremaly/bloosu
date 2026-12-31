@@ -20,6 +20,7 @@ pub struct App {
     map: Option<Beatmap> = .None
     play: Play
     look: Look = Look {}
+    suit: Suit = Suit {}
     kit: Kit = Kit {}
     mods: Mods = Mods {}
     watching: Option<Reel> = .None
@@ -57,6 +58,8 @@ pub struct App {
     rest: P = P {}
     scroll: Drift = Drift {}
     height: f32 = 800.0
+    grow: f32 = 1.0
+    dated: i64 = 0
     heard: Option<u64> = .None
     chosen: f64 = 0.0
     sung: Speed = Speed {}
@@ -146,6 +149,7 @@ fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catc
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.wears_at = std.f64.INFINITY
     a.look = Look {}
+    a.suit = Suit {}
     a.kit.strip()
     a.play.album = Album {}
     Mac.pictures_clear()
@@ -153,6 +157,7 @@ pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
         if a.library.skins[i].name != a.settings.skin { continue }
         a.look = Look.load(a.library.skins[i])
         a.kit.wear(a.library.skins[i].files)
+        if a.retro() { a.suit = Suit.of(a.library.skins[i].files, a.look.fonts[1]) }
     }
 }
 
@@ -176,12 +181,16 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
         a.play.album.close()
+        a.suit.close()
         a.watching = .None
         a.watched = Mods {}
         a.player = ""
         a.old = 0
     }
-    if screen is .Results { a.play.earn(a.play.game.map.objects.len()) }
+    if screen is .Results {
+        a.play.earn(a.play.game.map.objects.len())
+        if a.retro() { a.suit.open(a.skin_files(), grade_file(a.play.game.score.grade(), a.play.game.map.mods.names())) }
+    }
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {
         hush()
@@ -265,6 +274,8 @@ fn App.skin_files(a: App) -> Map<str, str> {
 
 fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     if a.wears_at.is_finite() { a.wear() }
+    a.suit.close()
+    a.suit.rest()
     let watching = a.watching is .Some(_)
     let map = a.read_map(if watching { a.watched } else { a.mods.rolled((Mac.now() * 1000000.0).floor() % 2147483647.0) }) catch {
         std.sys.IoError { path, .. } => {
@@ -513,6 +524,7 @@ fn App.replay_name(a: App) -> str { if a.player.is_empty() { "replay" } else { "
 
 fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
     a.today = Mac.wall()
+    a.dated = a.today
     let g = a.play.game
     let chart = a.library.songs[a.song].charts[a.chart]
     let past = Past {
@@ -535,7 +547,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
 
 pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.sys.Fs } {
     c.start()
-    a.height = c.room.h
+    a.fit(c.room)
     let gone = now - a.drawn
     a.drawn = now
     a.now = now
@@ -546,6 +558,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     }
     a.appraise()
     if now >= a.wears_at { a.wear() }
+    if a.suit.look() { a.stir(now) }
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
     if a.screen is .Load && now - a.since > LOADING && a.play.album.waits.is_empty() { a.launch() }
     a.listen()
@@ -733,6 +746,7 @@ pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std
     a.watching = .Some(move reel)
     a.player = if past.own { "" } else { past.player() }
     a.old = past.old
+    a.dated = past.date
     if !results {
         a.start()
         return true

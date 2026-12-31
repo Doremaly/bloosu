@@ -104,9 +104,11 @@ fn App.fits(a: App, c: Chart) -> bool {
     if a.kept is .Some(k) { k.contains(c.md5) } else { true }
 }
 
+fn App.apart(a: App) -> bool { a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK }
+
 fn App.matching(mut a: App) -> Vec<Seat> {
     let words = std.text.ascii_lower_str(a.query).split(" ")
-    let apart = a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK
+    let apart = a.apart()
     let rows: Vec<Seat> = []
     a.found = 0
     for i in 0..a.library.songs.len() {
@@ -201,26 +203,42 @@ fn App.clear_filter(mut a: App) {
     a.kept = .None
 }
 
-struct Rack { heads: u64 = 0, shelf: u64 = NOWHERE, count: u64 = 0, row: u64 = NOWHERE, tall: f32 = 0.0, gone: u64 = 0, left: f32 = 0.0, spread: f32 = 1.0 }
+struct Rack { heads: u64 = 0, shelf: u64 = NOWHERE, count: u64 = 0, row: u64 = NOWHERE, tall: f32 = 0.0, gone: u64 = 0, left: f32 = 0.0, spread: f32 = 1.0, pitch: f32, step: f32, lead: f32, fold: f32, head_step: f32, gap: f32 }
 
 fn App.rack(a: App) -> Rack {
     let placed = a.entry != NOWHERE
-    Rack {
+    let n = a.shown.len().to_f32()
+    let k = Rack {
         heads: if a.settings.group > 0 { a.shelves.len() } else { 0 },
         shelf: a.shelf,
         count: if a.shelf < a.shelves.len() { a.shelves[a.shelf].entries.len() } else { 0 },
         row: a.entry,
-        tall: if a.shown.is_empty() { 0.0 } else { a.shown.len().to_f32() * (CHART_H + GAP) + 5.0 },
+        tall: if a.shown.is_empty() { 0.0 } else { n * (CHART_H + GAP) + 5.0 },
         gone: a.shut_at,
         left: if placed { a.shut_tall * a.flow.shut } else { 0.0 },
         spread: a.flow.spread,
+        pitch: SONG_H + GAP,
+        step: CHART_H + GAP,
+        lead: SONG_H + GAP,
+        fold: SONG_H - CHART_H,
+        head_step: HEAD_TALL + GAP,
+        gap: GAP,
     }
+    if !a.retro() { return k }
+    k.step = LEVEL_STEP * a.grow
+    k.pitch = if a.apart() { k.step } else { SET_STEP * a.grow }
+    k.head_step = SET_STEP * a.grow
+    k.lead = 0.0
+    k.fold = 0.0
+    k.gap = 0.0
+    if !a.shown.is_empty() { k.tall = n * k.step - k.pitch }
+    k
 }
 
-fn Rack.base(k: Rack) -> f32 { if k.heads > 0 && k.shelf != NOWHERE { (k.shelf + 1).to_f32() * (HEAD_TALL + GAP) } else { 0.0 } }
+fn Rack.base(k: Rack) -> f32 { if k.heads > 0 && k.shelf != NOWHERE { (k.shelf + 1).to_f32() * k.head_step } else { 0.0 } }
 
 fn Rack.within(k: Rack, i: u64, unfold: f32) -> f32 {
-    let y = i.to_f32() * (SONG_H + GAP)
+    let y = i.to_f32() * k.pitch
     if i > k.row { y += k.tall * unfold }
     if i > k.gone { y += k.left }
     if k.row > k.gone { y -= k.left }
@@ -229,10 +247,10 @@ fn Rack.within(k: Rack, i: u64, unfold: f32) -> f32 {
 
 fn Rack.song(k: Rack, i: u64, unfold: f32) -> f32 { k.base() + k.within(i, unfold) * k.spread }
 
-fn Rack.chart(k: Rack, i: u64, unfold: f32) -> f32 { k.base() + (k.within(k.row, unfold) + lerp(SONG_H - CHART_H, SONG_H + GAP + i.to_f32() * (CHART_H + GAP), unfold)) * k.spread }
+fn Rack.chart(k: Rack, i: u64, unfold: f32) -> f32 { k.base() + (k.within(k.row, unfold) + lerp(k.fold, k.lead + i.to_f32() * k.step, unfold)) * k.spread }
 
 fn Rack.head(k: Rack, i: u64, unfold: f32) -> f32 {
-    let y = i.to_f32() * (HEAD_TALL + GAP)
+    let y = i.to_f32() * k.head_step
     if k.shelf != NOWHERE && i > k.shelf { y + k.within(k.count, unfold) * k.spread } else { y }
 }
 
@@ -244,8 +262,9 @@ fn App.shown_at(a: App) -> u64 {
 }
 
 fn App.centred(a: App) -> f32 {
-    let from = a.rack().base() + a.entry.to_f32() * (SONG_H + GAP)
-    if a.shown.is_empty() { from + SONG_H / 2.0 } else { from + SONG_H + GAP + a.shown_at().to_f32() * (CHART_H + GAP) + CHART_H / 2.0 }
+    let k = a.rack()
+    let from = k.base() + a.entry.to_f32() * k.pitch
+    if a.shown.is_empty() { from + (k.pitch - k.gap) / 2.0 } else { from + k.lead + a.shown_at().to_f32() * k.step + (k.step - k.gap) / 2.0 }
 }
 
 pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } { a.land(song, chart, a.find(song, chart)) }

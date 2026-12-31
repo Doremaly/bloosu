@@ -79,6 +79,7 @@ pub struct Game {
     relaxed: bool = false
     thumb: Thumb = Thumb {}
     clicks: Vec<u8> = []
+    life: Vec<Breath> = []
 }
 
 pub fn Game.new(move map: Beatmap) -> Game {
@@ -146,6 +147,7 @@ fn Game.note(mut g: Game, i: u64, verdict: Verdict, place: P, offset: f64, node:
     if whole { g.leave(i) }
     if verdict is .SmallBonus | .LargeBonus { g.lean_on(i, 2) }
     g.feel(i, verdict, stop, whole)
+    g.life.push(Breath { at: g.now, level: g.health.level.to_f32() })
     g.events.push(Event { at: g.now, object: i, verdict, place, offset, node, whole: whole && g.map.objects[i].kind is .Slider })
 }
 

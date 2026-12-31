@@ -122,6 +122,10 @@ fn Paint.count(mut c: Paint, area: Area, name: str, value: str, share: f32, tone
 }
 
 fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
+    if a.retro() {
+        a.draw_podium(mut c, now)
+        return
+    }
     let r = c.room
     let song = a.library.songs[a.song]
     let chart = song.charts[a.chart]

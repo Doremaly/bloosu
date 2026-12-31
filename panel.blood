@@ -100,6 +100,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Frames => Mac.frames(1u32 << a.settings.frames.to_u32()),
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
+        .Style => a.restyle(),
         _ => {}
     }
     a.keep()

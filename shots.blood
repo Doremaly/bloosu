@@ -24,6 +24,8 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
 fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
     for _ in 0..200u32 { a.appraise() }
     c.start()
+    a.fit(c.room)
+    a.suit.rest()
     a.now += 10.0
     a.passed = 10.0
     a.pulse.loud = 1.0

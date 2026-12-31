@@ -1,0 +1,102 @@
+namespace bloosu
+
+@derive(Copy) struct Leaf { id: u32, shrink: f32, pic: Pic = Pic {} }
+
+pub struct Suit { leaves: Vec<Leaf> = [], spots: Map<str, (u64, u64)> = Map.new(), waits: bool = false, own: u64 = 0, first: u32 = PICTURES }
+
+const CARD: str = "menu-button-background"
+const EXIT: str = "menu-back"
+const GRADE: str = "ranking-grade"
+const BENCH: [str; 23] = ["songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x"]
+const STAGE: [str; 10] = ["ranking-panel", "ranking-graph", "ranking-maxcombo", "ranking-accuracy", "ranking-perfect", "ranking-title", "ranking-retry", "ranking-replay", "pause-retry", "pause-replay"]
+const BESIDE: f64 = 2.2
+
+fn Suit.hang(mut s: Suit, files: Map<str, str>, name: str) -> bool needs { Mac } {
+    for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
+        let .Some(path) = files.lookup("$name$tail") else { continue }
+        let id = Mac.picture_later(path, WIDEST)
+        if id >= PICTURES { return false }
+        s.leaves.push(Leaf { id, shrink })
+        s.waits = true
+        return true
+    }
+    false
+}
+
+fn Suit.take(mut s: Suit, files: Map<str, str>, key: str, name: str, frames: u64) needs { Mac } {
+    let from = s.leaves.len()
+    for i in 0..frames { if !s.hang(files, "$name-$i") { break } }
+    if s.leaves.len() == from { let _ = s.hang(files, name) }
+    if s.leaves.len() > from { s.spots.insert(key.clone(), (from, s.leaves.len() - from)) }
+}
+
+pub fn Suit.of(files: Map<str, str>, digits: str) -> Suit needs { Mac } {
+    let s = Suit {}
+    for name in BENCH { s.take(files, name, if name == "score-x" { "${plain(digits)}-x" } else { name.clone() }, 0) }
+    s.take(files, EXIT, EXIT, FRAMES)
+    s.own = s.leaves.len()
+    s
+}
+
+pub fn Suit.open(mut s: Suit, files: Map<str, str>, grade: str) needs { Mac } {
+    s.close()
+    s.first = Mac.pictures_count()
+    for name in STAGE { s.take(files, name, name, 1) }
+    s.take(files, GRADE, "ranking-$grade", 0)
+}
+
+pub fn Suit.close(mut s: Suit) needs { Mac } {
+    if s.first >= PICTURES { return }
+    Mac.pictures_cut(s.first)
+    s.first = PICTURES
+    s.leaves = s.leaves.slice(0, s.own)
+    for name in STAGE { let _ = s.spots.remove(name) }
+    let _ = s.spots.remove(GRADE)
+}
+
+pub fn Suit.rest(mut s: Suit) needs { Mac } {
+    let size = Room {}
+    if s.waits { for l in s.leaves { if l.id < PICTURES && l.pic.w == 0.0 { let _ = Mac.picture_wait(l.id, mut size) } } }
+    let _ = s.look()
+}
+
+pub fn Suit.look(mut s: Suit) -> bool needs { Mac } {
+    if !s.waits { return false }
+    let (size, came) = (Room {}, false)
+    s.waits = false
+    for i in 0..s.leaves.len() {
+        let l = s.leaves[i]
+        if l.pic.w > 0.0 || l.id >= PICTURES { continue }
+        match Mac.picture_ready(l.id, mut size) {
+            0 => { s.waits = true }
+            1 => {
+                s.leaves[i].pic = Pic { id: l.id, w: size.w * l.shrink, h: size.h * l.shrink }
+                came = true
+            }
+            _ => { s.leaves[i].id = PICTURES }
+        }
+    }
+    came
+}
+
+pub fn Suit.pic(s: Suit, name: str, at: f64, rate: f64) -> Option<Pic> {
+    let .Some((from, n)) = s.spots.lookup(name) else { return .None }
+    let beat = if rate > 0.0 { rate } else { n.to_f64() }
+    let l = s.leaves[from + (at.max(0.0) * beat).to_u64() % n]
+    if l.id < PICTURES { .Some(l.pic) } else { .None }
+}
+
+pub fn grade_file(grade: str, mods: str) -> str {
+    let name = match grade {
+        "SS" => "x",
+        "S" => "s",
+        _ => return std.text.ascii_lower_str(grade),
+    }
+    let shorts = mods.split(" ")[0].clone()
+    for i in 0..shorts.len() / 2 { if shorts[i * 2..i * 2 + 2] == "HD" || shorts[i * 2..i * 2 + 2] == "FL" { return "${name}h" } }
+    name
+}
+
+fn App.pic(a: App, name: str) -> Option<Pic> { a.suit.pic(name, a.now, a.look.rate) }
+
+fn Paint.pin(mut c: Paint, p: Pic, at: P, hold: P, k: f32, tint: u32) { if p.w > 0.0 { c.picture(p, P { x: at.x + p.w * k * (0.5 - hold.x), y: at.y + p.h * k * (0.5 - hold.y) }, k, 0.0, tint, false) } }

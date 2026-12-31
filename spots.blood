@@ -24,7 +24,8 @@ const SPOT_CLEAR: u64 = 77
 const SPOT_TUNE: u64 = 78
 const SPOT_BY: u64 = 80
 const SPOT_PLUS: u64 = 104
-const WARMS: u64 = 128
+const SPOT_TAB: u64 = 128
+const WARMS: u64 = 136
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -55,7 +56,7 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => [],
         .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i) } for i in 0..3u64] } else { [] },
-        .Results => [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }],
+        .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }] },
     }
 }
 

@@ -1,0 +1,571 @@
+namespace bloosu
+
+@derive(Copy) pub struct Sheet { k: f32, w: f32, h: f32 }
+
+@derive(Copy, Eq) enum Tile { Fresh, Played, Mate, Chosen, Shut, Open }
+
+struct Dye { top: u32, line: u32, cards: [u32; 6], ink: u32, tab: u32, tab_on: u32, group: u32, sort: u32, hunt: u32, feet: [u32; 3], panel: u32, bar: u32, bar_ink: u32, life: u32, ranks: [u32; 5], hits: [u32; 4] }
+
+const DYES: [Dye; 2] = [
+    Dye { top: 0xFF0B0D12, line: 0xFF3D63FF, cards: [0xFFE8388C, 0xFFF0791E, 0xFF1D8FF0, 0xFFFFFFFF, 0xFF22304F, 0xFF3D63FF], ink: 0xFF10131A, tab: 0xFFC3122F, tab_on: 0xFFFFFFFF, group: 0xFF7FB2E8, sort: 0xFF9ED36A, hunt: 0xFFB6EE4A, feet: [0xFFE8388C, 0xFF8FD11E, 0xFF1D8FF0], panel: 0xFF1F57B0, bar: 0xFFD9C49A, bar_ink: 0xFF2A2417, life: 0xFF8FE35A, ranks: [0xFFFFD35A, 0xFF7BD88F, 0xFF5AA9FF, 0xFFC98CFF, 0xFFFF5A5F], hits: [0xFF7FD0FF, 0xFF8FE35A, 0xFFFFD35A, 0xFFFF5468] },
+    Dye { top: 0xFF0D0B0B, line: 0xFFC4122E, cards: [0xFF7D0F22, 0xFF2B2626, 0xFFC4122E, 0xFFF2ECE4, 0xFF17110F, 0xFF4A3D3A], ink: 0xFF17110F, tab: 0xFF2B2626, tab_on: 0xFFF2ECE4, group: 0xFFF2ECE4, sort: 0xFFF2ECE4, hunt: 0xFFFF5468, feet: [0xFFC4122E, 0xFFC4122E, 0xFFC4122E], panel: 0xFF17110F, bar: 0xFFC4122E, bar_ink: 0xFFFFFFFF, life: 0xFFC4122E, ranks: [0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4], hits: [0xFFF2ECE4, 0xFFF2ECE4, 0xFFF2ECE4, 0xFFFF4A60] },
+]
+const TINTS: [u32; 6] = [0xFFE9388C, 0xFFF07A21, 0xFF0096EC, 0xFFFFFFFF, 0xFF2C4A7D, 0xFF6E9BEB]
+const TABS: [(str, u64); 5] = [("Collections", GROUP_PILES), ("Recently played", GROUP_LAST), ("By artist", 1), ("By difficulty", GROUP_STARS), ("No grouping", 0)]
+const OLD_GROUPS: [str; 12] = ["No grouping", "By artist", "By mapper", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank", "By title", "One collection…"]
+const OLD_SORTS: [str; 6] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added"]
+const OLD_ORDERS: [str; 4] = ["Local ranking, by score", "Local ranking, by accuracy", "Local ranking, by combo", "Local ranking, newest first"]
+const PAGE: (f32, f32) = (1366.0, 768.0)
+const NARROWEST: f32 = 1024.0
+const SET_STEP: f32 = 77.0
+const LEVEL_STEP: f32 = 93.0
+const ROW_TOP: f32 = 154.0
+const ROW_STEP: f32 = 53.0
+const ROW_WIDE: f32 = 382.0
+const BROW: f32 = 80.0
+const BROW_LOW: f32 = 146.0
+const BEND: (f32, f32) = (366.0, 520.0)
+const CREASE: f32 = 112.0
+const BASE_H: f32 = 88.0
+const THREAD: f32 = 3.0
+const FEET_X: [f32; 3] = [316.0, 393.0, 470.0]
+const SHOT: (f32, f32) = (115.0, 86.0)
+const CARD_EDGE: f32 = 9.0
+
+pub fn Room.sheet(r: Room) -> Sheet {
+    let k = (r.h / PAGE.1).min(r.w / NARROWEST)
+    Sheet { k, w: r.w / k, h: r.h / k }
+}
+
+fn Sheet.at(s: Sheet, x: f32, y: f32) -> P { P { x: x * s.k, y: y * s.k } }
+
+fn Sheet.area(s: Sheet, x: f32, y: f32, w: f32, h: f32) -> Area { Area { x: x * s.k, y: y * s.k, w: w * s.k, h: h * s.k } }
+
+fn Sheet.right(s: Sheet, x: f32) -> f32 { s.w - PAGE.0 + x }
+
+fn App.retro(a: App) -> bool { a.settings.style > 0 }
+
+fn App.dye(a: App) -> Dye { DYES[if a.settings.style > 1 { 1 } else { 0 }] }
+
+fn App.restyle(mut a: App) needs { Mac, std.sys.Fs } {
+    a.low = 0.0
+    a.high = MOST
+    a.stack.jump(0.0)
+    a.wear()
+    a.resift()
+}
+
+pub fn App.fit(mut a: App, r: Room) {
+    let k = r.sheet().k
+    if a.retro() && k != a.grow { a.scroll.jump(a.scroll.at * k / a.grow) }
+    a.grow = k
+    a.height = r.h
+}
+
+fn App.crest(a: App, r: Room) -> f32 { if a.retro() { CREASE * r.sheet().k } else { CREST } }
+
+fn App.sole(a: App, r: Room) -> f32 { r.h - (if a.retro() { BASE_H * r.sheet().k } else { FOOT }) }
+
+fn App.row_step(a: App) -> f32 { if a.retro() { ROW_STEP * a.grow } else { LINE } }
+
+fn App.rows_top(a: App) -> f32 { if a.retro() { ROW_TOP * a.grow } else { BOARD } }
+
+fn App.rows_tall(a: App, r: Room) -> f32 {
+    if !a.retro() { return board_tall(r) }
+    let s = r.sheet()
+    (((s.h - BASE_H - ROW_TOP) / ROW_STEP).max(1.0).floor() * ROW_STEP - 5.0) * s.k
+}
+
+fn App.old_row(a: App, r: Room, place: u64) -> Area {
+    let s = r.sheet()
+    Area { x: 0.0, y: r.snap((ROW_TOP + place.to_f32() * ROW_STEP) * s.k - a.stack.at), w: ROW_WIDE * s.k, h: (ROW_STEP - 5.0) * s.k }
+}
+
+fn old_middle(r: Room) -> f32 { r.h / 2.0 - 32.0 * r.sheet().k }
+
+fn old_card(r: Room, top: f32, step: f32, x: f32) -> Area {
+    let s = r.sheet()
+    let y = r.snap(top + step / 2.0 - SHOT.1 * s.k / 2.0)
+    Area { x: (s.right(x) - CARD_EDGE) * s.k, y, w: r.w - (s.right(x) - CARD_EDGE) * s.k + 20.0, h: SHOT.1 * s.k }
+}
+
+fn Area.tight(a: Area, step: f32) -> Area { Area { x: a.x, y: a.y + (a.h - step) / 2.0, w: a.w, h: step } }
+
+fn old_curve(r: Room, y: f32) -> f32 { 838.0 + (((y - old_middle(r)).abs() / r.sheet().k - LEVEL_STEP) / SET_STEP * 12.0).max(0.0) }
+
+fn App.old_head(a: App, r: Room, k: Rack, i: u64) -> Area {
+    let y = k.head(i, a.flow.unfold) - a.scroll.at + old_middle(r)
+    old_card(r, y, k.head_step, old_curve(r, y + k.head_step / 2.0) - 24.0 * (if i == k.shelf { a.flow.spread } else { 0.0 }))
+}
+
+fn App.old_song(a: App, r: Room, k: Rack, i: u64) -> Area {
+    let y = k.song(i, a.flow.unfold) - a.scroll.at + old_middle(r)
+    old_card(r, y, k.pitch, if i == k.row { lerp(769.0, 754.0, a.flow.step) } else { old_curve(r, y + k.pitch / 2.0) })
+}
+
+fn App.old_chart(a: App, r: Room, k: Rack, i: u64) -> Area {
+    let y = k.chart(i, a.flow.unfold) - a.scroll.at + old_middle(r)
+    old_card(r, y, k.step, if a.shown[i] == a.chart { lerp(769.0, 754.0, a.flow.step) } else { 769.0 })
+}
+
+fn old_combo(r: Room, fold: Fold) -> Area {
+    let s = r.sheet()
+    match fold {
+        .Rank => s.area(9.0, 117.0, 306.0, 24.0),
+        .Sort => s.area(s.right(1160.0), 29.0, 190.0, 24.0),
+        _ => s.area(s.right(888.0), 29.0, 190.0, 24.0),
+    }
+}
+
+fn old_line(r: Room, fold: Fold, i: u64) -> Area {
+    let (top, k) = (old_combo(r, fold), r.sheet().k)
+    let wide = if fold is .Pile { top.w + 60.0 * k } else { top.w }
+    Area { x: top.x + top.w - wide, y: top.y + top.h + (3.0 + i.to_f32() * 25.0) * k, w: wide, h: 24.0 * k }
+}
+
+fn tab_area(r: Room, i: u64) -> Area {
+    let s = r.sheet()
+    s.area(s.right(738.0 + i.to_f32() * 118.5), 57.0, 117.0, 22.0)
+}
+
+fn App.old_back(a: App, r: Room) -> Area {
+    let s = r.sheet()
+    if a.pic(EXIT) is .Some(p) { return s.area(0.0, s.h - p.h.clamp(44.0, 150.0), p.w.clamp(60.0, 230.0), p.h.clamp(44.0, 150.0)) }
+    s.area(-20.0, 710.0 + s.h - PAGE.1, 110.0, 44.0)
+}
+
+fn old_foot(r: Room, i: u64) -> Area {
+    let s = r.sheet()
+    s.area(FEET_X[i], s.h - BASE_H, 75.0, BASE_H)
+}
+
+fn App.retro_spots(a: App, r: Room) -> Vec<Button> {
+    let out = [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }, Button { id: SPOT_ORDER, area: old_combo(r, .Rank), lean: false }]
+    for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: old_foot(r, i), lean: false }) }
+    for i in 0..TABS.len() { out.push(Button { id: SPOT_TAB + i, area: tab_area(r, i), lean: false }) }
+    for i in 0..2u64 { out.push(Button { id: SPOT_SORT + i, area: old_combo(r, FOLDS[i]), lean: false }) }
+    a.fold_spots(r, mut out)
+    out
+}
+
+fn App.pick_tab(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    a.settings.group = TABS[i].1
+    a.keep()
+    a.resift()
+}
+
+fn App.old_names(a: App, fold: Fold) -> Vec<str> {
+    match fold {
+        .Sort => OLD_SORTS.to_vec(),
+        .Group => OLD_GROUPS.to_vec(),
+        _ => OLD_ORDERS.to_vec(),
+    }
+}
+
+pub fn Sheet.letter(s: Sheet, size: f32) -> f32 { (size * s.k * 2.0).round() / 2.0 }
+
+fn Paint.words(mut c: Paint, s: Sheet, text: str, x: f32, y: f32, size: f32, weight: Weight, tone: u32, align: f32) needs { Mac } { c.write(text, s.at(x, y), s.letter(size), weight, tone, align) }
+
+fn Paint.cut(mut c: Paint, s: Sheet, text: str, x: f32, y: f32, size: f32, weight: Weight, tone: u32, wide: f32) needs { Mac } { c.words(s, fitted(text, s.letter(size), weight, (wide * s.k).max(0.0)), x, y, size, weight, tone, 0.0) }
+
+fn brow_at(x: f32) -> f32 {
+    let t = ((BEND.1 - x) / (BEND.1 - BEND.0)).clamp(0.0, 1.0)
+    BROW + (BROW_LOW - BROW) * t * t * (3.0 - 2.0 * t)
+}
+
+fn Paint.brow(mut c: Paint, s: Sheet, d: Dye) {
+    let r = c.room
+    c.plate(Area { x: 0.0, y: -r.h / 3.0, w: r.w, h: r.h / 3.0 + BROW * s.k }, 0.0, d.top)
+    c.plate(s.area(0.0, BROW - 1.0, BEND.0, BROW_LOW - BROW + 1.0), 0.0, d.top)
+    let step = 2.0 / r.scale
+    let x = r.snap(BEND.0 * s.k)
+    while x < BEND.1 * s.k {
+        c.plate(Area { x, y: (BROW - 1.0) * s.k, w: step, h: (brow_at((x + step / 2.0) / s.k) - BROW + 1.0) * s.k }, 0.0, d.top)
+        x += step
+    }
+    c.plate(s.area(0.0, BROW_LOW - THREAD / 2.0, BEND.0, THREAD), 0.0, d.line)
+    c.plate(s.area(BEND.1, BROW - THREAD / 2.0, s.w - BEND.1, THREAD), 0.0, d.line)
+    let from = s.at(BEND.0, BROW_LOW)
+    for i in 1..=24u64 {
+        let across = lerp(BEND.0, BEND.1, i.to_f32() / 24.0)
+        let to = s.at(across, brow_at(across))
+        c.bar(from, (to.y - from.y).to_f64().atan2((to.x - from.x).to_f64()).to_f32(), -0.5, from.far(to) + 1.0, THREAD * s.k, d.line)
+        from = to
+    }
+}
+
+fn Paint.lay(mut c: Paint, p: Pic, y: f32, k: f32) {
+    if p.w <= 0.0 { return }
+    let (w, h, wide) = (p.w * k, p.h * k, c.room.w)
+    if w < wide {
+        let stretched = (wide - w) * p.w / 4.0
+        c.sprite(p.id, P { x: wide - stretched / 2.0, y: y + h / 2.0 }, P { x: stretched, y: h }, 0.0, WHITE, false, w - 1.0, wide)
+    }
+    c.pin(p, P { x: 0.0, y }, P {}, k, WHITE)
+}
+
+fn Paint.combo_box(mut c: Paint, s: Sheet, area: Area, text: str, warm: f32) needs { Mac } {
+    c.frame(area, 5.0 * s.k, mixed(0xFF000000, 0xFF3A3A3A, warm), faded(WHITE, 0.75), 1.5 * s.k)
+    let y = area.y + area.h / 2.0
+    c.write(fitted(text, s.letter(16.0), .Plain, area.w - 40.0 * s.k), P { x: area.x + 8.0 * s.k, y }, s.letter(16.0), .Plain, WHITE, 0.0)
+    c.icon(ICON_DOWN, P { x: area.x + area.w - 15.0 * s.k, y }, s.letter(12.0), WHITE)
+}
+
+fn brief(v: f64) -> str {
+    let out = fixed(v, 1)
+    if out.ends_with(".0") { out[..out.len() - 2].clone() } else { out }
+}
+
+fn long_clock(ms: f64) -> str { if ms < 600000.0 { "0${clock(ms)}" } else { clock(ms) } }
+
+fn App.draw_facts_of(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let song = a.library.songs[a.song]
+    let chart = song.charts[a.chart]
+    let rate = a.mods.rate()
+    let low = (c.room.pad / s.k).max(38.0)
+    if a.pic("songselect-top") is .None && c.room.pad == 0.0 { for y in [15.0f32, 23.0] { c.chevron(s.at(20.0, y), 9.0 * s.k, 3.0 * s.k, -std.f32.PI / 2.0, d.line) } }
+    c.cut(s, "${song.artist} - ${song.title} [${chart.name}]", low, 14.0, 24.0, .Plain, WHITE, s.w - low - 12.0)
+    c.cut(s, "Mapped by ${song.mapper}", low, 33.0, 15.0, .Plain, WHITE, s.right(790.0) - low)
+    let f = a.facts
+    c.words(s, "Length: ${long_clock(chart.length / rate)} BPM: ${fixed(chart.bpm * rate, 0)} Objects: ${f.circles + f.sliders + f.spinners}", 6.0, 51.0, 16.0, .Bold, WHITE, 0.0)
+    c.words(s, "Circles: ${f.circles} Sliders: ${f.sliders} Spinners: ${f.spinners}", 6.0, 69.0, 15.0, .Plain, WHITE, 0.0)
+    if a.map is .Some(m) {
+        let (approach, hard) = quick_level(m)
+        c.words(s, "CS:${brief(m.size.to_f64())} AR:${brief(approach)} OD:${brief(hard)} HP:${brief(m.drain.to_f64())} Stars:${fixed(a.stars_of(chart), 2)}", 6.0, 86.0, 12.5, .Plain, WHITE, 0.0)
+    }
+}
+
+fn App.draw_old_tabs(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let own = a.pic("selection-tab")
+    for i in 0..TABS.len() {
+        let area = tab_area(c.room, i)
+        let on = a.settings.group == TABS[i].1
+        let warm = a.warm[SPOT_TAB + i]
+        if own is .Some(p) { c.pin(p, P { x: area.x, y: 55.0 * s.k }, P {}, s.k, if on { WHITE } else { lit(d.tab, warm) }) } else {
+            let tone = if on { d.tab_on } else { lit(d.tab, warm) }
+            c.plate(area, 5.0 * s.k, tone)
+            c.plate(Area { x: area.x, y: area.y + area.h / 2.0, w: area.w, h: area.h / 2.0 }, 0.0, tone)
+        }
+        c.write(TABS[i].0, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, s.letter(13.0), .Bold, if on { 0xFF10131A } else { WHITE }, 0.5)
+    }
+}
+
+fn App.draw_hunt(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let own = a.pic("songselect-top") is .Some(_)
+    let x = s.right(1016.0)
+    let count = "${a.found} ${if a.found == 1 { "song" } else { "songs" }}${if a.pile.is_empty() { "" } else { " in ${a.pile}" }}"
+    let told = !a.query.is_empty() || !a.pile.is_empty()
+    if !own {
+        c.plate(s.area(x - 14.0, BROW + THREAD / 2.0, s.w - x + 14.0, CREASE - BROW - THREAD / 2.0), 0.0, faded(d.top, 0.9))
+        c.words(s, "Search:", x, 97.0, 15.0, .Bold, d.hunt, 0.0)
+    }
+    let from = x + measure("Search: ", s.letter(15.0), .Bold) / s.k + 2.0
+    let room = s.w - from - 12.0 - (if told { measure(count, s.letter(13.0), .Plain) / s.k + 12.0 } else { 0.0 })
+    if a.query.is_empty() { if !own { c.words(s, "type to search!", from, 97.0, 15.0, .Bold, WHITE, 0.0) } } else { c.cut(s, a.query, from, 97.0, 15.0, .Bold, WHITE, room) }
+    if told { c.words(s, count, s.w - 12.0, 97.0, 13.0, .Plain, faded(WHITE, 0.8), 1.0) }
+}
+
+fn App.draw_choices(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let r = c.room
+    let own = a.pic("songselect-top") is .Some(_)
+    let (group, sort) = (old_combo(r, .Group), old_combo(r, .Sort))
+    for (name, box, tone) in [("Group", group, d.group), ("Sort", sort, d.sort)] { c.write(name, P { x: box.x - 8.0 * s.k, y: box.y + box.h / 2.0 + s.k }, s.letter(26.0), .Plain, if own { WHITE } else { tone }, 1.0) }
+    c.combo_box(s, sort, OLD_SORTS[a.settings.sort % OLD_SORTS.len()], a.warm[SPOT_SORT])
+    c.combo_box(s, group, if a.pile.is_empty() { OLD_GROUPS[a.settings.group % GROUPS.len()].clone() } else { a.pile.clone() }, a.warm[SPOT_SORT + 1])
+    c.combo_box(s, old_combo(r, .Rank), OLD_ORDERS[a.settings.order % OLD_ORDERS.len()], a.warm[SPOT_ORDER])
+}
+
+fn App.draw_drop(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let k = a.flow.sorts
+    if k <= 0.01 { return }
+    let names = a.fold_names(a.folded)
+    let room = a.fold_room(c.room, a.folded)
+    let chosen = a.fold_value(a.folded)
+    let (first, last) = (old_line(c.room, a.folded, 0), old_line(c.room, a.folded, std.num.max(std.num.min(room, names.len()), 1) - 1))
+    c.plate(Area { x: first.x, y: first.y, w: first.w, h: (last.y + last.h - first.y) * k }, 3.0 * s.k, faded(d.top, k))
+    for i in 0..room {
+        let at = a.fold_from + i
+        if at >= names.len() { break }
+        let line = old_line(c.room, a.folded, i)
+        let area = Area { x: line.x, y: line.y - (1.0 - k) * i.to_f32() * 12.0 * s.k, w: line.w, h: line.h }
+        let y = area.y + area.h / 2.0
+        let warm = if a.fold is .None { 0.0 } else { a.warm[SPOT_BY + i] }
+        let on = names[at] == chosen
+        c.plate(area, 3.0 * s.k, faded(if on { mixed(d.line, WHITE, 0.15 * warm) } else { mixed(d.top, d.line, 0.12 + 0.5 * warm) }, k))
+        let more = (at == names.len() - 1 || i + 1 < room) && (at == 0 || i > 0)
+        c.write(fitted(names[at], s.letter(15.0), .Plain, area.w - (if a.folded is .Pile { 76.0 } else { 16.0 }) * s.k), P { x: area.x + 8.0 * s.k, y }, s.letter(15.0), .Plain, faded(WHITE, if more { k } else { k * 0.6 }), 0.0)
+        if !(a.folded is .Pile) || at == 0 || at > a.piles.len() { continue }
+        let x = area.x + area.w - 16.0 * s.k
+        c.write("${a.piles[at - 1].maps.len()}", P { x: x - 16.0 * s.k, y }, s.letter(12.0), .Plain, faded(WHITE, 0.7 * k), 1.0)
+        let held = a.holds(at - 1)
+        c.disc(P { x, y }, 8.0 * s.k, faded(mixed(d.top, if held { BAD } else { GOOD }, 0.5 + 0.5 * (if a.fold is .None { 0.0 } else { a.warm[SPOT_PLUS + i] })), k))
+        c.plate(Area { x: x - 4.0 * s.k, y: y - s.k, w: 8.0 * s.k, h: 2.0 * s.k }, 0.0, faded(WHITE, k))
+        if !held { c.plate(Area { x: x - s.k, y: y - 4.0 * s.k, w: 2.0 * s.k, h: 8.0 * s.k }, 0.0, faded(WHITE, k)) }
+    }
+}
+
+fn App.draw_rank(a: App, mut c: Paint, grade: str, mods: str, at: P, size: f32, k: f32, tone: u32) needs { Mac } {
+    let pic = a.pic("ranking-${grade_file(grade, mods)}-small") ?? (a.pic("ranking-${grade_file(grade, "")}-small") ?? Pic {})
+    if pic.id < PICTURES { c.pin(pic, at, P { x: 0.5, y: 0.5 }, k, WHITE) } else { c.write(grade, at, size, .Round, tone, 0.5) }
+}
+
+fn Dye.rank(d: Dye, grade: str) -> u32 {
+    match grade {
+        "SS" | "S" => d.ranks[0],
+        "A" => d.ranks[1],
+        "B" => d.ranks[2],
+        "C" => d.ranks[3],
+        _ => d.ranks[4],
+    }
+}
+
+fn App.draw_rows(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let r = c.room
+    let veil = c.veil
+    let near: Option<u64> = if a.panel is .None && a.screen is .Select { a.past_at(r) } else { .None }
+    let (top, tall) = (a.rows_top(), a.rows_tall(r))
+    let own = a.pic(CARD)
+    if a.board.is_empty() {
+        c.plate(a.old_row(r, 0), 0.0, faded(d.top, 0.8))
+        c.words(s, "No scores yet", 16.0, ROW_TOP + 24.0, 18.0, .Plain, faded(WHITE, 0.7), 0.0)
+        return
+    }
+    for place in 0..a.board.len() {
+        let area = a.past_area(r, place)
+        let out = (top - area.y).max(area.y + area.h - top - tall)
+        if out > SLIPPING { continue }
+        c.veil = veil * (1.0 - out.max(0.0) / SLIPPING)
+        let past = a.library.pasts[a.board[place]]
+        let over = near == .Some(place)
+        let y = (area.y + area.h / 2.0) / s.k
+        if own is .Some(p) { c.pin(p, s.at(4.0, y), P { y: 0.5 }, s.k * 0.55, faded(if over { 0xFF404040 } else { 0xFF000000 }, 0.6)) } else { c.plate(area, 0.0, faded(if over { mixed(d.top, d.line, 0.35) } else { d.top }, if place % 2 == 0 { 0.86 } else { 0.72 })) }
+        a.draw_rank(mut c, past.grade, past.mods, s.at(70.0, y), s.letter(if past.grade.len() > 1 { 28.0 } else { 38.0 }), s.k, d.rank(past.grade))
+        c.words(s, "${place + 1}", 26.0, y, 22.0, .Bold, WHITE, 0.5)
+        let mods = if past.mods.is_empty() { "no mods" } else { past.mods.clone() }
+        c.cut(s, past.player(), 100.0, y - 10.0, 20.0, .Plain, WHITE, 262.0 - measure(mods, s.letter(12.5), .Plain) / s.k)
+        c.words(s, "Score: ${grouped(past.total)} (${past.best}x)", 100.0, y + 11.0, 15.0, .Plain, WHITE, 0.0)
+        c.words(s, mods, 376.0, y - 15.0, 12.5, .Plain, WHITE, 1.0)
+        c.words(s, "${fixed(past.accuracy * 100.0, 2)}%", 376.0, y, 12.5, .Plain, WHITE, 1.0)
+        c.words(s, old_day(past.date), 376.0, y + 15.0, 12.5, .Plain, WHITE, 1.0)
+    }
+    c.veil = veil
+}
+
+fn old_day(date: i64) -> str needs { Mac } { std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: date * 1000000000 }, Mac.zone()), "%d.%m.%Y") }
+
+fn App.draw_card(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, tall: f32, card: Tile, back: str, over: bool) -> P needs { Mac } {
+    let kind = match card {
+        .Fresh => 0,
+        .Played => 1,
+        .Mate => 2,
+        .Chosen => 3,
+        .Shut => 4,
+        .Open => 5,
+    }
+    let warm: f32 = if over { 1.0 } else { 0.0 }
+    let middle = area.y + area.h / 2.0
+    let head = card is .Shut | .Open
+    let left = area.x + CARD_EDGE * s.k
+    if a.pic(CARD) is .Some(p) {
+        c.pin(p, P { x: area.x, y: middle }, P { y: 0.5 }, s.k, faded(lit(TINTS[kind], warm), 0.95))
+        if head || a.look.age < BESIDE { return P { x: left + 20.0 * s.k, y: middle } }
+        c.thumb(Area { x: left, y: area.y, w: SHOT.0 * s.k, h: area.h }, 0.0, back, if card is .Mate | .Chosen { 1.0 } else { 0.7 }, 0.0)
+        return P { x: left + (SHOT.0 + 16.0) * s.k, y: middle }
+    }
+    let y = c.room.snap(middle - tall / 2.0)
+    let h = c.room.snap(middle + tall / 2.0) - y
+    c.plate(Area { x: left, y, w: c.room.w - left + 20.0, h }, 0.0, lit(d.cards[kind], warm))
+    if head { return P { x: left + 20.0 * s.k, y: middle } }
+    c.thumb(Area { x: left, y, w: SHOT.0 * s.k, h }, 0.0, back, if card is .Mate | .Chosen { 1.0 } else { 0.8 }, 0.0)
+    P { x: left + (SHOT.0 + 16.0) * s.k, y: middle }
+}
+
+fn App.card_ink(a: App, d: Dye, card: Tile) -> u32 {
+    if a.pic(CARD) is .None { return if card is .Chosen { d.ink } else { WHITE } }
+    if card is .Chosen { a.look.ink ?? 0xFF000000 } else { a.look.faint ?? WHITE }
+}
+
+fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64, chart: u64, card: Tile, over: bool) needs { Mac } {
+    let one = a.library.songs[song]
+    let chosen = song == a.song && chart == a.chart
+    let level = one.charts[chart]
+    let at = a.draw_card(mut c, s, d, area, SHOT.1 * s.k, card, one.back, over)
+    let ink = a.card_ink(d, card)
+    let (x, y) = (at.x / s.k, at.y / s.k)
+    let soft = faded(ink, if card is .Mate { 0.55 } else { 1.0 })
+    let from = x
+    if a.top_of(level) is .Some(i) {
+        let past = a.library.pasts[i]
+        let small = a.pic("ranking-${grade_file(past.grade, "")}-small")
+        if (small ?? Pic {}).w <= 60.0 {
+            let tone = d.rank(past.grade)
+            a.draw_rank(mut c, past.grade, past.mods, s.at(x + 14.0, y - 16.0), s.letter(if past.grade.len() > 1 { 22.0 } else { 32.0 }), s.k, if card is .Chosen && tone == d.cards[3] { ink } else { tone })
+            from += 38.0
+        }
+    }
+    let room = s.w - from - 14.0
+    c.cut(s, one.title, from, y - 26.0, 21.0, .Plain, soft, room)
+    c.cut(s, "${one.artist} // ${one.mapper}", from, y - 6.0, 15.0, .Plain, soft, room)
+    c.cut(s, level.name, x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
+    let stars = if chosen { a.stars_of(level) } else { level.stars }
+    let star = a.pic("star")
+    for n in 0..10u64 {
+        let part = ((stars - n.to_f64()).clamp(0.35, 1.0) * 10.0).ceil().to_f32() / 10.0
+        let tone = faded(ink, if stars > n.to_f64() { 1.0 } else { 0.4 })
+        let spot = s.at(x + 10.0 + n.to_f32() * 27.0, y + 31.0)
+        if star is .Some(p) { c.pin(p, spot, P { x: 0.5, y: 0.5 }, s.k * 0.5 * part, tone) } else { c.icon(ICON_STAR, spot, s.letter(19.0 * part), tone) }
+    }
+}
+
+fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, i: u64, over: bool) needs { Mac } {
+    let e = a.shelves[a.shelf].entries[i]
+    let played = false
+    for k in e.charts { if a.top_of(a.library.songs[e.song].charts[k]) is .Some(_) { played = true } }
+    let card: Tile = if played { .Played } else { .Fresh }
+    if e.solo {
+        a.draw_level(mut c, s, d, area, e.song, e.charts[0], if i == a.entry { .Chosen } else { card }, over)
+        return
+    }
+    let one = a.library.songs[e.song]
+    let at = a.draw_card(mut c, s, d, area, (SET_STEP - 5.0) * s.k, card, one.back, over)
+    let ink = a.card_ink(d, card)
+    let lower: f32 = if a.pic(CARD) is .None { 11.0 } else { 0.0 }
+    let (x, y) = (at.x / s.k, at.y / s.k + lower)
+    c.cut(s, one.title, x, y - 26.0, 21.0, .Plain, ink, s.w - x - 14.0)
+    c.cut(s, "${one.artist} // ${one.mapper}", x, y - 5.0, 15.0, .Plain, ink, s.w - x - 14.0)
+}
+
+fn App.draw_shelf_card(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, i: u64, over: bool) needs { Mac } {
+    let one = a.shelves[i]
+    let card: Tile = if i == a.shelf { .Open } else { .Shut }
+    let at = a.draw_card(mut c, s, d, area, (SET_STEP - 5.0) * s.k, card, "", over)
+    let count = "${one.entries.len()}"
+    let right = s.w - 24.0
+    c.cut(s, one.label.name, at.x / s.k, at.y / s.k, 21.0, .Plain, WHITE, right - at.x / s.k - 60.0)
+    c.words(s, count, right, at.y / s.k, 17.0, .Plain, faded(WHITE, 0.75), 1.0)
+}
+
+fn App.draw_cards(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let r = c.room
+    let k = a.rack()
+    let over = if a.screen is .Select { a.item_at(r) } else { Item.None }
+    let veil = c.veil
+    let (top, end) = (a.crest(r) - SHOT.1 * 1.4 * s.k, a.sole(r) + 20.0 * s.k)
+    let middle = old_middle(r)
+    for i in 0..k.heads {
+        let area = a.old_head(r, k, i)
+        if area.y > top && area.y < end { a.draw_shelf_card(mut c, s, d, area, i, if over is .Head(n) { n == i } else { false }) }
+    }
+    c.veil = veil * k.spread
+    let below: Vec<u64> = []
+    for i in 0..k.count {
+        let area = a.old_song(r, k, i)
+        if area.y < top || area.y > end || (i == k.row && !a.shown.is_empty()) { continue }
+        if area.y + area.h / 2.0 >= middle || i == k.row {
+            below.push(i)
+            continue
+        }
+        a.draw_set(mut c, s, d, area, i, if over is .Song(n) { n == i } else { false })
+    }
+    while !below.is_empty() {
+        let i = below.pop() ?? 0
+        a.draw_set(mut c, s, d, a.old_song(r, k, i), i, if over is .Song(n) { n == i } else { false })
+    }
+    for pass in 0..2u64 {
+        for n in 0..a.shown.len() {
+            let i = a.shown.len() - 1 - n
+            let chosen = a.shown[i] == a.chart
+            if chosen != (pass == 1) { continue }
+            let area = a.old_chart(r, k, i)
+            if area.y < top || area.y > end { continue }
+            a.draw_level(mut c, s, d, area, a.song, a.shown[i], if chosen { .Chosen } else { .Mate }, if over is .Chart(m) { m == i } else { false })
+        }
+    }
+    c.veil = veil
+    if a.shelves.is_empty() { c.words(s, "No maps found", s.right(870.0), old_middle(r) / s.k, 24.0, .Plain, WHITE, 0.0) }
+}
+
+fn App.draw_ground(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let r = c.room
+    if a.pic("songselect-bottom") is .Some(p) {
+        if p.w > 0.0 { c.sprite(p.id, P { x: r.w / 2.0, y: r.h - p.h * s.k / 2.0 }, P { x: r.w, y: p.h * s.k }, 0.0, WHITE, false, 0.0, 0.0) }
+        return
+    }
+    let y = r.h - BASE_H * s.k
+    c.plate(Area { x: 0.0, y, w: r.w, h: r.h / 3.0 }, 0.0, d.top)
+    c.plate(Area { x: 0.0, y: y - THREAD * s.k / 2.0, w: r.w, h: THREAD * s.k }, 0.0, d.line)
+}
+
+fn App.draw_way_back(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let warm = a.warm[SPOT_BACK]
+    if a.pic(EXIT) is .Some(p) {
+        c.pin(p, P { x: 0.0, y: c.room.h }, P { y: 1.0 }, s.k, mixed(0xFFDDDDDD, WHITE, warm))
+        return
+    }
+    let area = a.old_back(c.room)
+    c.slab(Area { x: area.x, y: area.y, w: area.w + 8.0 * warm * s.k, h: area.h }, 0.0, lit(d.feet[0], warm))
+    let y = area.y + area.h / 2.0
+    c.icon(ICON_LEFT, P { x: 17.0 * s.k, y }, s.letter(15.0), WHITE)
+    c.write("back", P { x: 32.0 * s.k, y }, s.letter(19.0), .Plain, WHITE, 0.0)
+}
+
+fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
+    let r = c.room
+    let words = [("Mods", "F1", "selection-mods"), ("Random", "F2", "selection-random"), ("Options", "F4", "selection-options")]
+    if a.pic("selection-mode") is .Some(p) { c.pin(p, P { x: 224.0 * s.k, y: r.h }, P { y: 1.0 }, s.k, WHITE) }
+    for i in 0..3u64 {
+        let area = old_foot(r, i)
+        let warm = a.warm[SPOT_MODS + i]
+        if a.pic(words[i].2) is .Some(p) {
+            c.pin(p, P { x: area.x, y: r.h }, P { y: 1.0 }, s.k, WHITE)
+            if a.pic("${words[i].2}-over") is .Some(q) { c.pin(q, P { x: area.x, y: r.h }, P { y: 1.0 }, s.k, faded(WHITE, warm)) }
+            continue
+        }
+        c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: area.h }, 0.0, lit(mixed(d.top, WHITE, 0.09), warm))
+        c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: 4.0 * s.k }, 0.0, d.feet[i])
+        c.write(words[i].0, P { x: area.x + area.w / 2.0, y: area.y + 42.0 * s.k }, s.letter(16.0), .Plain, WHITE, 0.5)
+        c.write(words[i].1, P { x: area.x + area.w - 7.0 * s.k, y: area.y + 76.0 * s.k }, s.letter(12.0), .Plain, faded(WHITE, 0.7), 1.0)
+    }
+    if a.pic("mode-osu-small") is .Some(p) { c.pin(p, P { x: 270.0 * s.k, y: r.h - 57.0 * s.k }, P { x: 0.5, y: 0.5 }, s.k, WHITE) }
+    if a.mods.bits == 0 { return }
+    let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
+    let place = old_foot(r, 0)
+    let area = Area { x: place.x, y: place.y - 32.0 * s.k, w: measure(label, s.letter(15.0), .Bold) + 24.0 * s.k, h: 26.0 * s.k }
+    c.plate(area, 3.0 * s.k, d.feet[0])
+    c.write(label, P { x: area.x + 12.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(15.0), .Bold, WHITE, 0.0)
+}
+
+fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.select
+    let away = 1.0 - k
+    let (s, d) = (c.room.sheet(), a.dye())
+    c.veil = k
+    c.slide = P { x: away * 620.0 }
+    a.draw_cards(mut c, s, d)
+    a.draw_rail(mut c, .Songs)
+    c.slide = P { x: away * -660.0 }
+    a.draw_rows(mut c, s, d)
+    a.draw_rail(mut c, .Board)
+    c.slide = P { y: away * -170.0 * s.k }
+    if a.pic("songselect-top") is .Some(p) { c.lay(p, 0.0, s.k) } else { c.brow(s, d) }
+    a.draw_old_tabs(mut c, s, d)
+    c.slide = P { y: away * 130.0 * s.k }
+    a.draw_ground(mut c, s, d)
+    a.draw_old_feet(mut c, s, d)
+    a.draw_way_back(mut c, s, d)
+    c.slide = P { y: away * -170.0 * s.k }
+    a.draw_facts_of(mut c, s, d)
+    a.draw_hunt(mut c, s, d)
+    a.draw_choices(mut c, s, d)
+    a.draw_drop(mut c, s, d)
+    c.slide = P {}
+    a.draw_mods(mut c)
+    let shown = a.flow.mods
+    if shown > 0.01 {
+        c.veil = k * shown
+        c.slide = P { y: (1.0 - shown) * 110.0 }
+        a.draw_feet(mut c)
+        c.slide = P {}
+    }
+    c.veil = 1.0
+}

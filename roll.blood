@@ -55,9 +55,10 @@ fn App.send_off(mut a: App, roll: Roll, d: Drift) {
 
 fn App.reach_of(a: App, r: Room, roll: Roll) -> Reach {
     let at = a.drift(roll).at
+    let (top, tall) = (a.crest(r), a.rows_tall(r))
     match roll {
-        .Songs => Reach { rail: Area { x: r.w - 9.0, y: CREST + 10.0, w: 5.0, h: r.h - CREST - 210.0 }, most: a.rack().whole(), at },
-        .Board => Reach { rail: Area { x: 5.0, y: BOARD, w: 5.0, h: board_tall(r) }, most: (a.board.len().to_f32() * LINE - GAP - board_tall(r)).max(0.0), at },
+        .Songs => Reach { rail: Area { x: r.w - 9.0, y: top + 10.0, w: 5.0, h: r.h - top - 210.0 }, most: a.rack().whole(), at },
+        .Board => Reach { rail: Area { x: if a.retro() { ROW_WIDE * a.grow + 2.0 } else { 5.0 }, y: a.rows_top(), w: 5.0, h: tall }, most: (a.board.len().to_f32() * a.row_step() - (if a.retro() { 5.0 * a.grow } else { GAP }) - tall).max(0.0), at },
         .Options => Reach { rail: Area { x: PANEL - 9.0, y: ROWS, w: 5.0, h: r.h - ROWS - 10.0 }, most: a.slide_end(), at },
     }
 }
@@ -134,8 +135,8 @@ fn Grip.freed(g: Grip, t: Touch) -> bool { t.kind == RELEASED && t.code == (if g
 
 fn App.roll_at(a: App, r: Room) -> Option<Roll> {
     if !(a.fold is .None) || !(a.panel is .None) || a.spot_at(r) is .Some(_) { return .None }
-    if a.pointer.x > r.w / 2.0 { return if a.pointer.y > CREST && a.pointer.y < r.h - FOOT { .Some(.Songs) } else { .None } }
-    if !a.detailed && a.pointer.y > BOARD && a.pointer.y < r.h - 90.0 { .Some(.Board) } else { .None }
+    if a.pointer.x > r.w / 2.0 { return if a.pointer.y > a.crest(r) && a.pointer.y < a.sole(r) { .Some(.Songs) } else { .None } }
+    if (a.retro() || !a.detailed) && a.pointer.y > a.rows_top() && a.pointer.y < a.sole(r).min(r.h - 90.0) { .Some(.Board) } else { .None }
 }
 
 fn App.come_back(mut a: App) { if a.grip is .None && a.dragged is .None && a.panel is .None && a.fold is .None && a.entry != NOWHERE { a.scroll.aim(a.centred(), STEADY) } }
