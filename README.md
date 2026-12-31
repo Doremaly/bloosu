@@ -53,7 +53,12 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 60 settings with a search and a way back to the default for each one
+- song select and results in the layout of osu!stable, with the pictures of your skin or two flat colour sets: Settings →
+  Menus
+- animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
+  notes fall while the song slows down
+- practice: play one part of a map in a loop, from the pause menu or from the place where you failed
+- 61 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - all 46 mods of osu!lazer with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
@@ -167,11 +172,14 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   always those of the replay. This takes about 15 ms.
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
 - **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is drawn by Bloosu.
-- **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
+- **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
+  does the same for maps from `.osz` files.
+- **Practice** never saves a score and cannot be failed. It starts at a new combo at least four seconds before the chosen
+  place, and notes keep the numbers, the colours and the Wind Up speed of the whole map.
 
 ## Not here
 
-Playing online, other game modes, the editor, scores and replays of osu!stable, and star ratings with mods.
+Playing online, other game modes, the editor, and scores and replays of osu!stable.
 
 ## Credits
 
