@@ -40,3 +40,20 @@ jobs:
         run: |
           cp build/sdl/lib/x64/SDL3.dll .
           PATH="$PWD:$PATH" blood test
+      - name: Try
+        shell: pwsh
+        run: |
+          7z x -y -o"$pwd\try\osu" .github\library.7z | Out-Null
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z -OutFile try\mesa.7z
+          if ((Get-FileHash try\mesa.7z).Hash -ne "13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c") { throw "mesa has changed" }
+          7z x -y -otry\mesa try\mesa.7z x64\opengl32.dll x64\libgallium_wgl.dll x64\libglapi.dll x64\dxil.dll | Out-Null
+          Copy-Item -Recurse build\bloosu-windows-x64 try\app
+          Copy-Item try\mesa\x64\*.dll try\app
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          try\app\bloosu.exe --library "$pwd\try\osu" --verify 2>&1 | Out-String
+          .github\try.ps1 -App "$pwd\try\app" -Library "$pwd\try\osu" -Out "$pwd\try\out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: try
+          path: try/out
