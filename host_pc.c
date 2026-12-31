@@ -1162,16 +1162,6 @@ static Texture hang_picture(Image image) {
     return skin;
 }
 
-uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
-    if (g.pictures_len == PICTURES) return PICTURES;
-    char *name = text_of(path, len);
-    Image image = read_picture(name, most, out);
-    free(name);
-    if (!image.bits) return PICTURES;
-    g.pictures[g.pictures_len] = hang_picture(image);
-    return g.pictures_len++;
-}
-
 static void read_page(Page *job) {
     SDL_LockMutex(r.lock);
     bool wanted = job->turn == r.turn;
@@ -1243,6 +1233,12 @@ uint32_t bc_picture_ready(uint32_t i, Room *out) {
     if (hung != DRY) return hung;
     g.pictures[i] = hang_picture(image);
     return HUNG;
+}
+
+uint32_t bc_picture_wait(uint32_t i, Room *out) {
+    uint32_t hung;
+    while ((hung = bc_picture_ready(i, out)) == HANGS) SDL_DelayNS(100000);
+    return hung;
 }
 
 void bc_pictures_cut(uint32_t from) {

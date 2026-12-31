@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy) pub struct Pic { id: u32, w: f32, h: f32 }
+@derive(Copy) pub struct Pic { id: u32 = PICTURES, w: f32 = 0.0, h: f32 = 0.0 }
 
 pub struct Look {
     circle: Vec<Pic> = []
@@ -53,22 +53,26 @@ const MIDDLE: u32 = 512
 const LARGE: u32 = 1024
 const FRAMES: u64 = 120
 
-struct Shelf { files: Map<str, str>, sharp: bool = true }
+struct Shelf { files: Map<str, str>, sharp: bool = true, asking: bool = true, asked: Map<str, u32> = Map.new() }
 
-fn Shelf.load(s: Shelf, name: str, most: u32) -> Option<Pic> needs { Mac } {
+fn Shelf.load(mut s: Shelf, name: str, most: u32) -> Option<Pic> needs { Mac } {
     let size = Room {}
     for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
         if shrink < 1.0 && !s.sharp { continue }
         let .Some(path) = s.files.lookup("$name$tail") else { continue }
-        let id = Mac.picture(path, most, mut size)
-        if id < PICTURES { return .Some(Pic { id, w: size.w * shrink, h: size.h * shrink }) }
+        if s.asking {
+            if !s.asked.contains(path) { s.asked.insert(path.clone(), Mac.picture_later(path, most)) }
+            return .Some(Pic {})
+        }
+        let id = s.asked.lookup(path) ?? Mac.picture_later(path, most)
+        if id < PICTURES && Mac.picture_wait(id, mut size) == 1 { return .Some(Pic { id, w: size.w * shrink, h: size.h * shrink }) }
     }
     .None
 }
 
-fn Shelf.one(s: Shelf, name: str, most: u32) -> Vec<Pic> needs { Mac } { if s.load(name, most) is .Some(p) { [p] } else { [] } }
+fn Shelf.one(mut s: Shelf, name: str, most: u32) -> Vec<Pic> needs { Mac } { if s.load(name, most) is .Some(p) { [p] } else { [] } }
 
-fn Shelf.reel(s: Shelf, name: str, dash: str, most: u32) -> Vec<Pic> needs { Mac } {
+fn Shelf.reel(mut s: Shelf, name: str, dash: str, most: u32) -> Vec<Pic> needs { Mac } {
     let out: Vec<Pic> = []
     for i in 0..FRAMES {
         let .Some(p) = s.load("$name$dash$i", most) else { break }
@@ -77,7 +81,7 @@ fn Shelf.reel(s: Shelf, name: str, dash: str, most: u32) -> Vec<Pic> needs { Mac
     if out.is_empty() { s.one(name, MIDDLE) } else { out }
 }
 
-fn Shelf.font(s: Shelf, prefix: str, marks: [str]) -> Vec<Pic> needs { Mac } {
+fn Shelf.font(mut s: Shelf, prefix: str, marks: [str]) -> Vec<Pic> needs { Mac } {
     let out: Vec<Pic> = []
     let folder = plain(prefix)
     for i in 0..10u64 {
@@ -132,7 +136,13 @@ fn Look.read(mut k: Look, text: str) {
     for (_, c) in combos { k.colours.push(c) }
 }
 
-fn Look.gather(mut k: Look, s: Shelf) needs { Mac } {
+fn Look.gather(mut k: Look, move s: Shelf) needs { Mac } {
+    k.dress_from(mut s)
+    s.asking = false
+    k.dress_from(mut s)
+}
+
+fn Look.dress_from(mut k: Look, mut s: Shelf) needs { Mac } {
     k.circle = s.one("hitcircle", MIDDLE)
     k.over = s.reel("hitcircleoverlay", "-", MIDDLE)
     k.head = s.one("sliderstartcircle", MIDDLE)

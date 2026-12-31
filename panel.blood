@@ -117,13 +117,15 @@ fn App.slide(mut a: App, i: u64, v: f64) {
     a.settings.put(k.id, (v.clamp(low, high) * whole).round() / whole)
 }
 
+const CHANGING: f64 = 0.2
+
 fn App.next_skin(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
     let names: Vec<str> = [""]
     for s in a.library.skins { names.push(s.name.clone()) }
     let at: u64 = 0
     for i in 0..names.len() { if names[i] == a.settings.skin { at = i } }
     a.settings.skin = names[(at + (if up { 1 } else { names.len() - 1 })) % names.len()].clone()
-    a.wear()
+    a.wears_at = Mac.now() + CHANGING
 }
 
 fn App.nudge(mut a: App, i: u64, up: bool) needs { Mac, std.sys.Fs } {

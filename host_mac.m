@@ -930,14 +930,6 @@ static void hang_picture(uint32_t i, uint32_t turn, id<MTLTexture> skin, Room si
     os_unfair_lock_unlock(&g.lock);
 }
 
-uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
-    if (g.pictures_len == PICTURES) return PICTURES;
-    id<MTLTexture> skin = read_picture(path, len, most, out);
-    if (!skin) return PICTURES;
-    hang_picture(g.pictures_len, g.pictures_turn, skin, *out);
-    return g.pictures_len++;
-}
-
 uint32_t bc_picture_later(const uint8_t *path, size_t len, uint32_t most) {
     if (g.pictures_len == PICTURES) return PICTURES;
     uint32_t i = g.pictures_len++, turn = g.pictures_turn;
@@ -967,6 +959,12 @@ uint32_t bc_picture_ready(uint32_t i, Room *out) {
     uint32_t hung = g.hung[i];
     *out = g.sizes[i];
     os_unfair_lock_unlock(&g.lock);
+    return hung;
+}
+
+uint32_t bc_picture_wait(uint32_t i, Room *out) {
+    uint32_t hung;
+    while ((hung = bc_picture_ready(i, out)) == HANGS) usleep(100);
     return hung;
 }
 

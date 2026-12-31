@@ -63,6 +63,7 @@ pub struct App {
     sung: Speed = Speed {}
     asked: Speed = Speed {}
     asked_at: f64 = 0.0
+    wears_at: f64 = std.f64.INFINITY
     now: f64 = 0.0
     passed: f64 = 0.0
     born: f64 = 0.0
@@ -147,6 +148,7 @@ const RESUME: f32 = 28.0
 fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catch { std.sys.IoError { .. } => a.say("cannot save settings in ${folder(a.home)}") } }
 
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
+    a.wears_at = std.f64.INFINITY
     a.look = Look {}
     a.kit.skin = Map.new()
     a.play.album = Album {}
@@ -266,6 +268,7 @@ fn App.skin_files(a: App) -> Map<str, str> {
 }
 
 fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
+    if a.wears_at.is_finite() { a.wear() }
     let watching = a.watching is .Some(_)
     let map = a.read_map(if watching { a.watched } else { a.mods.rolled((Mac.now() * 1000000.0).floor() % 2147483647.0) }) catch {
         std.sys.IoError { path, .. } => {
@@ -543,6 +546,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         a.keep_music()
     }
     a.appraise()
+    if now >= a.wears_at { a.wear() }
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
     if a.screen is .Load && now - a.since > LOADING && a.play.album.waits.is_empty() { a.launch() }
     a.listen()
