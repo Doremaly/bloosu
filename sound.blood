@@ -11,6 +11,19 @@ pub const SILENT: u32 = 7
 pub const KICK: u32 = 8
 pub const HAT: u32 = 9
 pub const CLICK: u32 = 10
+pub const HOVER: u32 = 11
+pub const PRESS: u32 = 12
+pub const BACK: u32 = 13
+pub const SWITCH_ON: u32 = 14
+pub const SWITCH_OFF: u32 = 15
+pub const OPEN: u32 = 16
+pub const SHUT: u32 = 17
+pub const NOTCH: u32 = 18
+pub const SONG: u32 = 19
+pub const LEVEL: u32 = 20
+pub const LETTER: u32 = 21
+pub const BEGIN: u32 = 22
+pub const TONES: u32 = BEGIN - HOVER + 1
 
 @derive(Copy) struct Noise { seed: u32 = 0x9E3779B9, last: f32 = 0.0 }
 
@@ -65,7 +78,10 @@ pub fn synth(id: u32, rate: f64) -> Vec<f32> {
     out
 }
 
-pub fn load_sounds() needs { Mac } { for id in [TAP, WHISTLE, FINISH, CLAP, TICK, BREAK, BELL, KICK, HAT, CLICK] { Mac.sample(id, synth(id, Mac.audio_rate())) } }
+pub fn load_sounds() needs { Mac } {
+    for id in 0..=CLICK { if id != SILENT { Mac.sample(id, synth(id, Mac.audio_rate())) } }
+    Mac.clips(HOVER)
+}
 
 const BANKS: [str; 4] = ["normal", "normal", "soft", "drum"]
 const NAMES: [str; 4] = ["hitnormal", "hitwhistle", "hitfinish", "hitclap"]
@@ -93,6 +109,13 @@ fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> need
 }
 
 pub fn Kit.wear(mut k: Kit, files: Map<str, str>) needs { Mac } { k.skin = k.gather(files, true) }
+
+pub fn Kit.strip(mut k: Kit) needs { Mac } {
+    Mac.samples_clear()
+    k.loaded = Map.new()
+    k.skin = Map.new()
+    k.map = Map.new()
+}
 
 pub fn Kit.open(mut k: Kit, files: Map<str, str>) needs { Mac } { k.map = k.gather(files, false) }
 

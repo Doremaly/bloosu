@@ -75,7 +75,7 @@ fn App.flip_mod(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     a.mods = a.mods.toggled(MODS[i].id)
     a.row = i
     a.typing = .None
-    a.tuned_to = 0.0
+    a.tuned.aim(0.0, 0.05)
     if MODS[i].id is .DifficultyAdjust && a.mods.has(.DifficultyAdjust) { a.tuning = true }
     if a.turns().is_empty() { a.tuning = false }
     a.peek()
@@ -190,6 +190,8 @@ fn App.draw_mods(a: App, mut c: Paint) needs { Mac } {
     let tag = Area { x: tune.x - 10.0 - wide, y: clear.y, w: wide, h: HEAD_H }
     c.slab(tag, 8.0, BRIGHT)
     c.write(score, P { x: tag.x + wide / 2.0, y: tag.y + 18.0 }, 15.0, .Bold, if a.worth() > 1.0 { ROSE } else if a.worth() < 1.0 { 0xFFB2FF66 } else { WHITE }, 0.5)
+    let stars = a.stars_of(a.library.songs[a.song].charts[a.chart])
+    let _ = c.stars_tag(P { x: tag.x - 14.0 - measure(fixed(stars, 2), 16.0, .Bold) - 40.0, y: tag.y + 18.0 }, stars, 16.0)
     for n in 0..PACKS.len() {
         let p = PACKS[n]
         let j = stagger(k, p.column)

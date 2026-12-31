@@ -61,9 +61,9 @@ extern service Mac {
     fn thumb(path: [u8], mut out: Room) -> u32 = "bc_thumb";
     fn stable(mut out: [u8]) -> u64 = "bc_stable";
     fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";
-    fn picture(path: [u8], most: u32, mut out: Room) -> u32 = "bc_picture";
     fn picture_later(path: [u8], most: u32) -> u32 = "bc_picture_later";
     fn picture_ready(id: u32, mut out: Room) -> u32 = "bc_picture_ready";
+    fn picture_wait(id: u32, mut out: Room) -> u32 = "bc_picture_wait";
     fn pictures_cut(from: u32) = "bc_pictures_cut";
     fn pictures_clear() = "bc_pictures_clear";
     fn pictures_count() -> u32 = "bc_pictures_count";
@@ -80,6 +80,8 @@ extern service Mac {
     fn song_wave(mut out: [f32]) = "bc_song_wave";
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
+    fn samples_clear() = "bc_samples_clear";
+    fn clips(from: u32) = "bc_clips";
     fn loop_sound(slot: u32, id: u32, gain: f32, pan: f32) = "bc_loop";
     fn hit(id: u32, gain: f32, pan: f32, at: f64) = "bc_hit";
     fn cry(id: u32, gain: f32, rate: f64) = "bc_cry";

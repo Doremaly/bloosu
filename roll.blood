@@ -2,22 +2,63 @@ namespace bloosu
 
 const NUDGED: f32 = 6.0
 const RAIL_SIDE: f32 = 14.0
+const STEADY: f64 = 0.07
+const WHEEL: f64 = 0.1
+const TOUCHPAD: f64 = 0.02
+const REACHING: f64 = 0.05
+const FLING: f64 = 0.285
+const LAZIEST: f64 = 100.0
+const PRECISE: u32 = 1
 
 @derive(Copy, Eq) pub enum Roll { Songs, Board, Options }
 
-@derive(Copy) pub struct Grip { roll: Roll, from: P, goal: f32, bar: bool = false, moved: bool = false }
+@derive(Copy) pub struct Drift { at: f32 = 0.0, to: f32 = 0.0, slow: f64 = STEADY }
+
+@derive(Copy) pub struct Grip { roll: Roll, from: P, goal: f32, bar: bool = false, right: bool = false, moved: bool = false, y: f32 = 0.0, at: f64 = 0.0, pulled: f32 = 0.0, took: f64 = 0.0 }
 
 @derive(Copy) struct Reach { rail: Area, most: f32, at: f32 }
 
-fn App.reach_of(a: App, r: Room, roll: Roll) -> Reach {
+pub fn Drift.jump(mut d: Drift, v: f32) {
+    d.at = v
+    d.to = v
+}
+
+pub fn Drift.aim(mut d: Drift, v: f32, slow: f64) {
+    d.to = v
+    d.slow = slow
+}
+
+pub fn Drift.flow(mut d: Drift, passed: f64) { d.at = glide(d.at, d.to, passed, d.slow) }
+
+pub fn Drift.fling(mut d: Drift, speed: f64, most: f32) {
+    let to = (d.at + (speed * FLING).to_f32()).clamp(0.0, most)
+    d.aim(to, ((to - d.at).to_f64() / speed).clamp(TOUCHPAD, FLING))
+}
+
+fn Touch.pace(t: Touch) -> f64 { if t.code == PRECISE { TOUCHPAD } else { WHEEL } }
+
+fn App.drift(a: App, roll: Roll) -> Drift {
     match roll {
-        .Songs => Reach { rail: Area { x: r.w - 9.0, y: CREST + 10.0, w: 5.0, h: r.h - CREST - 210.0 }, most: a.rack().song(a.rows.len(), 1.0), at: a.scroll },
-        .Board => {
-            let room = board_room(r)
-            let more = if a.board.len() > room { a.board.len() - room } else { 0 }
-            Reach { rail: Area { x: 5.0, y: BOARD, w: 5.0, h: room.to_f32() * LINE - GAP }, most: more.to_f32() * LINE, at: a.board_at.to_f32() * LINE }
-        }
-        .Options => Reach { rail: Area { x: PANEL - 9.0, y: ROWS, w: 5.0, h: r.h - ROWS - 10.0 }, most: a.slide_end(), at: a.slid },
+        .Songs => a.scroll,
+        .Board => a.stack,
+        .Options => a.slid,
+    }
+}
+
+fn App.send_off(mut a: App, roll: Roll, d: Drift) {
+    match roll {
+        .Songs => { a.scroll = d }
+        .Board => { a.stack = d }
+        .Options => { a.slid = d }
+    }
+}
+
+fn App.reach_of(a: App, r: Room, roll: Roll) -> Reach {
+    let at = a.drift(roll).at
+    match roll {
+        .Songs => Reach { rail: Area { x: r.w - 9.0, y: CREST + 10.0, w: 5.0, h: r.h - CREST - 210.0 }, most: a.rack().whole(), at },
+        .Board => Reach { rail: Area { x: 5.0, y: BOARD, w: 5.0, h: board_tall(r) }, most: (a.board.len().to_f32() * LINE - GAP - board_tall(r)).max(0.0), at },
+        .Options => Reach { rail: Area { x: PANEL - 9.0, y: ROWS, w: 5.0, h: r.h - ROWS - 10.0 }, most: a.slide_end(), at },
     }
 }
 
@@ -31,46 +72,73 @@ fn App.on_rail(a: App, r: Room, roll: Roll) -> bool {
     s.most > 0.0 && (Area { x: s.rail.x - RAIL_SIDE / 2.0, y: s.rail.y, w: s.rail.w + RAIL_SIDE, h: s.rail.h }).holds(a.pointer)
 }
 
-fn App.roll_to(mut a: App, roll: Roll, to: f32, most: f32) {
-    let v = to.clamp(0.0, most)
-    match roll {
-        .Songs => {
-            a.goal = v
-            a.scroll = v
-        }
-        .Board => { a.board_at = (v / LINE).round().to_u64() }
-        .Options => {
-            a.slid_to = v
-            a.slid = v
-        }
+fn App.wheel(mut a: App, r: Room, roll: Roll, t: Touch) {
+    let d = a.drift(roll)
+    d.aim((d.to - t.y).clamp(0.0, a.reach_of(r, roll).most), t.pace())
+    a.send_off(roll, d)
+}
+
+fn App.grab(mut a: App, r: Room, roll: Roll, t: Touch) {
+    let d = a.drift(roll)
+    let g = Grip { roll, from: a.pointer, goal: d.at, bar: a.on_rail(r, roll), right: t.code == CLICK_RIGHT, y: a.pointer.y, at: t.at }
+    if !g.bar && !g.right {
+        d.jump(d.at)
+        a.send_off(roll, d)
     }
+    a.grip = .Some(g)
+    a.haul(r, t.at)
 }
 
-fn App.grab(mut a: App, r: Room, roll: Roll) {
-    a.grip = .Some(Grip { roll, from: a.pointer, goal: a.reach_of(r, roll).at, bar: a.on_rail(r, roll) })
-    a.haul(r)
-}
-
-fn App.haul(mut a: App, r: Room) {
+fn App.haul(mut a: App, r: Room, at: f64) {
     let .Some(g) = a.grip else { return }
     let s = a.reach_of(r, g.roll)
-    if g.bar {
+    let d = a.drift(g.roll)
+    if g.bar || g.right {
         let h = s.thumb().h
-        a.roll_to(g.roll, (a.pointer.y - s.rail.y - h / 2.0) / (s.rail.h - h).max(1.0) * s.most, s.most)
+        let to = ((a.pointer.y - s.rail.y - h / 2.0) / (s.rail.h - h).max(1.0)).clamp(0.0, 1.0) * s.most
+        if g.right { d.aim(to, REACHING) } else { d.jump(to) }
+        a.send_off(g.roll, d)
         return
     }
-    if !g.moved && (a.pointer.y - g.from.y).abs() < NUDGED { return }
-    a.grip = .Some(Grip { roll: g.roll, from: g.from, goal: g.goal, moved: true })
-    a.roll_to(g.roll, g.goal + g.from.y - a.pointer.y, s.most)
+    let gone = (at - g.at).max(0.0) * 1000.0
+    let kept = std.f64.pow(0.95, gone)
+    g.took = g.took * kept + gone
+    g.pulled = g.pulled * kept.to_f32() + g.y - a.pointer.y
+    g.y = a.pointer.y
+    g.at = at
+    g.moved = g.moved || (a.pointer.y - g.from.y).abs() >= NUDGED
+    a.grip = .Some(g)
+    if !g.moved { return }
+    d.jump((g.goal + g.from.y - a.pointer.y).clamp(0.0, s.most))
+    a.send_off(g.roll, d)
 }
 
-fn App.let_go(mut a: App) -> bool { if a.grip.take() is .Some(g) { !g.bar && !g.moved } else { false } }
+fn Grip.speed(g: Grip, at: f64) -> f64 {
+    if !g.moved || g.took <= 0.0 { return 0.0 }
+    let v = g.pulled.to_f64() / g.took * 1000.0
+    if (v * std.f64.pow(0.95, (at - g.at).max(0.0) * 1000.0)).abs() < LAZIEST { 0.0 } else { v }
+}
+
+fn App.let_go(mut a: App, r: Room, at: f64) -> bool {
+    let .Some(g) = a.grip.take() else { return false }
+    let v = g.speed(at - a.passed)
+    if v != 0.0 {
+        let d = a.drift(g.roll)
+        d.fling(v, a.reach_of(r, g.roll).most)
+        a.send_off(g.roll, d)
+    }
+    !g.bar && !g.right && !g.moved
+}
+
+fn Grip.freed(g: Grip, t: Touch) -> bool { t.kind == RELEASED && t.code == (if g.right { CLICK_RIGHT } else { MOUSE }) }
 
 fn App.roll_at(a: App, r: Room) -> Option<Roll> {
-    if a.sorting || !(a.panel is .None) || a.spot_at(r) is .Some(_) { return .None }
+    if !(a.fold is .None) || !(a.panel is .None) || a.spot_at(r) is .Some(_) { return .None }
     if a.pointer.x > r.w / 2.0 { return if a.pointer.y > CREST && a.pointer.y < r.h - FOOT { .Some(.Songs) } else { .None } }
     if !a.detailed && a.pointer.y > BOARD && a.pointer.y < r.h - 90.0 { .Some(.Board) } else { .None }
 }
+
+fn App.come_back(mut a: App) { if a.grip is .None && a.dragged is .None && a.panel is .None && a.fold is .None && a.entry != NOWHERE { a.scroll.aim(a.centred(), STEADY) } }
 
 fn App.draw_rail(a: App, mut c: Paint, roll: Roll) {
     let s = a.reach_of(c.room, roll)

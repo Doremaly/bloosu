@@ -1,0 +1,35 @@
+namespace bloosu
+
+fn winding() -> str {
+    let out = HEAD.clone()
+    for i in 0..60u64 {
+        let (x, y, at) = (i * 97 % 500, i * 61 % 380, 1000 + i * 180)
+        out.push(if i % 7 == 3 { "$x,$y,$at,2,0,L|${x + 30}:$y,1,30\n" } else { "$x,$y,$at,1,0\n" })
+    }
+    out
+}
+
+fn Beatmap.strength(m: Beatmap) -> Strength {
+    let r = Rater.of(m)
+    r.feed(m.mods, m.objects.len())
+    r.strength(m, m.objects.len())
+}
+
+test "stars and pp are the ones osu! gives" {
+    let played = Haul { great: 55, ok: 2, meh: 1, miss: 2, ticks_lost: 0, tails: 8, best: 40, accuracy: 0.9333, old: 0 }
+    let hard = Mods {}.toggled(.Hidden).toggled(.DoubleTime)
+    let old = Mods {}.toggled(.Flashlight).toggled(.Classic)
+    for (mods, stars, pp) in [(Mods {}, 5.87524853f64, 143.700742f64), (hard, 7.76389308, 335.615226), (old, 5.89114065, 141.697587)] {
+        let map = Beatmap.modded(winding(), mods)?
+        let s = map.strength()
+        assert (s.stars - stars).abs() < 0.00001
+        assert (s.pp(map, played) - pp).abs() < 0.001
+    }
+}
+
+test "a map rated in parts is rated the same as at once" {
+    let map = parsed(winding())?
+    let r = Rater.of(map)
+    for n in 0..=60u64 { r.feed(map.mods, n) }
+    assert r.strength(map, 60).stars == map.strength().stars
+}

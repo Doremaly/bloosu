@@ -5,9 +5,12 @@ namespace bloosu
     master: f64 = 1.0
     music: f64 = 0.5
     effects: f64 = 0.5
+    interface: f64 = 0.7
+    tone: u64 = 0
     stereo: f64 = 0.5
     first_break: bool = true
     menu_music: bool = true
+    mod_music: bool = true
     light: f64 = 0.24
     blur: f64 = 0.12
     breaks: bool = true
@@ -41,6 +44,7 @@ namespace bloosu
     total: bool = true
     share: bool = true
     combo: bool = true
+    pp: bool = true
     progress: bool = true
     keys: bool = false
     fps: bool = false
@@ -54,9 +58,12 @@ namespace bloosu
     small: f64 = 1.0
     frames: u64 = 0
     parallax: bool = true
+    lean: f64 = 1.0
+    lean_to: u64 = 0
     soft: bool = true
     folder: str = ""
     sort: u64 = 0
+    group: u64 = 0
     order: u64 = 0
     mode: u64 = 0
     fall: f64 = 8.0
@@ -64,7 +71,7 @@ namespace bloosu
     lane_keys: Vec<Vec<u32>> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Lean, LeanTo, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -74,7 +81,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 64] = [
+const KNOBS: [Knob; 69] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -83,11 +90,14 @@ const KNOBS: [Knob; 64] = [
     Knob { part: 1, id: .Master, name: "Overall volume", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Music, name: "Music", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Effects, name: "Hit sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Interface, name: "Interface sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Tone, name: "Kind of interface sounds", dial: .Words("wood|water") },
     Knob { part: 1, id: .Offset, name: "Audio offset", dial: .Slide(-500.0, 500.0, 1.0, .Shift) },
     Knob { part: 1, id: .Stereo, name: "Hit sounds in stereo", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .MapSounds, name: "Hit sounds from the map", dial: .Flag },
     Knob { part: 1, id: .FirstBreak, name: "Always play the first combo break", dial: .Flag },
     Knob { part: 1, id: .MenuMusic, name: "Music in the menu", dial: .Flag },
+    Knob { part: 1, id: .ModMusic, name: "Speed mods change the music in song select", dial: .Flag },
     Knob { part: 2, id: .Dim, name: "Background dim", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Blur, name: "Background blur", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Video, name: "Video", dial: .Flag },
@@ -99,6 +109,7 @@ const KNOBS: [Knob; 64] = [
     Knob { part: 3, id: .Total, name: "Score", dial: .Flag },
     Knob { part: 3, id: .Share, name: "Accuracy", dial: .Flag },
     Knob { part: 3, id: .Combo, name: "Combo", dial: .Flag },
+    Knob { part: 3, id: .Pp, name: "Performance points", dial: .Flag },
     Knob { part: 3, id: .Progress, name: "Progress of the song", dial: .Flag },
     Knob { part: 3, id: .Keys, name: "Pressed keys", dial: .Flag },
     Knob { part: 3, id: .Errors, name: "Hit error bar", dial: .Flag },
@@ -136,7 +147,8 @@ const KNOBS: [Knob; 64] = [
     Knob { part: 7, id: .Full, name: "Full screen", dial: .Flag },
     Knob { part: 7, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
-    Knob { part: 8, id: .Parallax, name: "Background follows the mouse", dial: .Flag },
+    Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
+    Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
     Knob { part: 8, id: .Soft, name: "Blurred background in song select", dial: .Flag },
     Knob { part: 9, id: .Folder, name: "osu! folder", dial: .Folder },
 ]
@@ -184,10 +196,13 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Master => s.master,
         .Music => s.music,
         .Effects => s.effects,
+        .Interface => s.interface,
+        .Tone => s.tone.to_f64(),
         .Stereo => s.stereo,
         .MapSounds => bit(s.map_sounds),
         .FirstBreak => bit(s.first_break),
         .MenuMusic => bit(s.menu_music),
+        .ModMusic => bit(s.mod_music),
         .Offset => s.offset,
         .Dim => 1.0 - s.light,
         .Blur => s.blur,
@@ -200,6 +215,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Total => bit(s.total),
         .Share => bit(s.share),
         .Combo => bit(s.combo),
+        .Pp => bit(s.pp),
         .Progress => bit(s.progress),
         .Keys => bit(s.keys),
         .Errors => bit(s.errors),
@@ -228,7 +244,8 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Full => bit(s.full),
         .Small => s.small,
         .Frames => s.frames.to_f64(),
-        .Parallax => bit(s.parallax),
+        .Lean => s.lean,
+        .LeanTo => s.lean_to.to_f64(),
         .Soft => bit(s.soft),
     }
 }
@@ -246,10 +263,13 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Master => { s.master = v }
         .Music => { s.music = v }
         .Effects => { s.effects = v }
+        .Interface => { s.interface = v }
+        .Tone => { s.tone = v.to_u64() }
         .Stereo => { s.stereo = v }
         .MapSounds => { s.map_sounds = on }
         .FirstBreak => { s.first_break = on }
         .MenuMusic => { s.menu_music = on }
+        .ModMusic => { s.mod_music = on }
         .Offset => { s.offset = v }
         .Dim => { s.light = ((1.0 - v) * 100.0).round() / 100.0 }
         .Blur => { s.blur = v }
@@ -262,6 +282,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Total => { s.total = on }
         .Share => { s.share = on }
         .Combo => { s.combo = on }
+        .Pp => { s.pp = on }
         .Progress => { s.progress = on }
         .Keys => { s.keys = on }
         .Errors => { s.errors = on }
@@ -290,7 +311,8 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Full => { s.full = on }
         .Small => { s.small = v }
         .Frames => { s.frames = v.to_u64() }
-        .Parallax => { s.parallax = on }
+        .Lean => { s.lean = v }
+        .LeanTo => { s.lean_to = v.to_u64() }
         .Soft => { s.soft = on }
     }
 }
@@ -324,7 +346,16 @@ fn mouse_of(text: str) -> Option<(bool, f64)> fails { std.json.Bad } {
 
 fn Settings.read(home: str, root: str) -> Settings needs { std.sys.Fs } {
     let text = std.sys.Fs.read_text(Settings.path(home)) catch { std.sys.IoError { .. } | std.Malformed { .. } => return Settings.first(root) }
-    std.json.decode<Settings>(text) catch { std.json.Bad { .. } => Settings {} }
+    Settings.told(text)
+}
+
+fn Settings.told(text: str) -> Settings {
+    let s = std.json.decode<Settings>(text) catch { std.json.Bad { .. } => Settings {} }
+    if !s.parallax {
+        s.parallax = true
+        s.lean = 0.0
+    }
+    s
 }
 
 fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {

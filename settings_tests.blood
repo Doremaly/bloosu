@@ -44,7 +44,7 @@ test "a slider starts inside its range" {
         all += 1
         if low <= v && v <= high && step > 0.0 && step < high - low { good += 1 }
     }
-    assert all == 12 && good == all
+    assert all == 14 && good == all
 }
 
 test "two actions never share a key" {
@@ -86,4 +86,11 @@ test "every number of lanes keeps its own keys" {
     assert back.keys_for(4) == [6u32, 7, 45, 46] && back.keys_for(5) == first_keys(5)
     s.bind_lanes(first_keys(4))
     assert s.lane_keys.is_empty()
+}
+
+test "a background that stood still stays still" {
+    assert Settings.told("{\"parallax\":false}").lean == 0.0 && Settings.told("{\"parallax\":true}").lean == 1.0
+    let s = Settings.told("{\"parallax\":false}")
+    s.lean = 1.5
+    assert Settings.told(std.json.encode(s)).lean == 1.5
 }

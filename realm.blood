@@ -152,6 +152,15 @@ pub fn Db.ints(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } 
     out
 }
 
+pub fn Db.maybes(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } {
+    let out: Map<u64, i64> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let v = ints(d.bytes, leaf.slot)?
+        for i in 1..std.num.min(v.len(), leaf.keys.len() + 1) { if v[i] != v[0] { out.insert(leaf.keys[i - 1], v[i]) } }
+    }
+    out
+}
+
 pub fn Db.times(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } {
     let out: Map<u64, i64> = Map.new()
     for leaf in d.leaves(table, column)? {
@@ -189,6 +198,28 @@ fn spread(b: [u8], at: u64, mut out: Vec<u64>) fails { Error } {
         return
     }
     for i in 1..v.len() - 1 { spread(b, v[i].to_u64(), mut out)? }
+}
+
+fn spell(b: [u8], at: u64, mut out: Vec<str>) fails { Error } {
+    if !node(b, at)?.inner {
+        for t in texts(b, at)? { out.push(t.clone()) }
+        return
+    }
+    let v = ints(b, at)?
+    for i in 1..v.len() - 1 { spell(b, v[i].to_u64(), mut out)? }
+}
+
+pub fn Db.words(d: Db, table: str, column: str) -> Map<u64, Vec<str>> fails { Error } {
+    let out: Map<u64, Vec<str>> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let v = ints(d.bytes, leaf.slot)?
+        for i in 0..std.num.min(v.len(), leaf.keys.len()) {
+            let row: Vec<str> = []
+            if v[i] != 0 { spell(d.bytes, v[i].to_u64(), mut row)? }
+            out.insert(leaf.keys[i], move row)
+        }
+    }
+    out
 }
 
 pub fn Db.lists(d: Db, table: str, column: str) -> Map<u64, Vec<u64>> fails { Error } {

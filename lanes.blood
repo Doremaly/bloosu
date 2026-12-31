@@ -4,7 +4,7 @@ pub const MANIA: u64 = 3
 pub const MOST_LANES: u64 = 18
 pub const MOST_KEYS: u64 = 10
 const HOLDS: u64 = 128
-const LENIENT: f64 = 1.5
+const RELEASE_EASE: f64 = 1.5
 const HARDER: f64 = 1.4
 const SPUN_LONG: f64 = 100.0
 const ROLLED: f64 = 2147483648.0
@@ -172,7 +172,7 @@ fn Game.free_lane(mut g: Game, k: u64) {
         let i = g.lanes[k].notes[j]
         if g.map.objects[i].start - g.now > g.windows.miss { return }
         if !g.fates[i].tracking { continue }
-        let verdict = g.windows.judge((g.now - g.map.objects[i].end) / LENIENT)
+        let verdict = g.windows.judge((g.now - g.map.objects[i].end) / RELEASE_EASE)
         if verdict is .Perfect | .Great | .Good | .Ok && (!g.fates[i].head.landed() || g.fates[i].broken) { verdict = .Meh }
         g.fates[i].tracking = false
         if verdict is .None { g.shut(i, false) } else { g.land_tail(i, verdict) }
@@ -185,7 +185,7 @@ fn Game.tick_lane(mut g: Game, k: u64) {
         if g.map.objects[i].start > g.now { break }
         if g.fates[i].done { continue }
         if g.fates[i].head is .None && g.now - g.map.objects[i].start > g.windows.meh { g.land(i, .Miss) }
-        if g.map.objects[i].kind is .Hold && (g.now - g.map.objects[i].end) / LENIENT > g.windows.meh { g.land_tail(i, .Miss) }
+        if g.map.objects[i].kind is .Hold && (g.now - g.map.objects[i].end) / RELEASE_EASE > g.windows.meh { g.land_tail(i, .Miss) }
     }
     while g.lanes[k].front < g.lanes[k].notes.len() && g.fates[g.lanes[k].notes[g.lanes[k].front]].done { g.lanes[k].front += 1 }
 }

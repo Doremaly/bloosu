@@ -67,7 +67,7 @@ fn App.lines(a: App) -> Vec<Line> {
     out
 }
 
-fn App.line_area(a: App, l: Line) -> Area { Area { x: RAIL + 28.0, y: l.y - a.slid, w: PANEL - RAIL - 42.0, h: l.h } }
+fn App.line_area(a: App, l: Line) -> Area { Area { x: RAIL + 28.0, y: l.y - a.slid.at, w: PANEL - RAIL - 42.0, h: l.h } }
 
 fn revert_area(row: Area) -> Area { Area { x: row.x - 26.0, y: row.y, w: 26.0, h: row.h } }
 
@@ -81,7 +81,7 @@ fn App.slide_end(a: App) -> f32 {
     end
 }
 
-fn App.slide_to(mut a: App, y: f32) { a.slid_to = y.clamp(0.0, a.slide_end()) }
+fn App.slide_to(mut a: App, y: f32) { a.slid.aim(y.clamp(0.0, a.slide_end()), 0.05) }
 
 fn App.rolls(a: App) -> bool {
     if a.pointer.x < RAIL || a.pointer.x >= PANEL || a.pointer.y < ROWS - 10.0 { return false }
@@ -118,13 +118,15 @@ fn App.slide(mut a: App, i: u64, v: f64) {
     a.settings.put(k.id, (v.clamp(low, high) * whole).round() / whole)
 }
 
+const CHANGING: f64 = 0.2
+
 fn App.next_skin(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
     let names: Vec<str> = [""]
     for s in a.library.skins { names.push(s.name.clone()) }
     let at: u64 = 0
     for i in 0..names.len() { if names[i] == a.settings.skin { at = i } }
     a.settings.skin = names[(at + (if up { 1 } else { names.len() - 1 })) % names.len()].clone()
-    a.wear()
+    a.wears_at = Mac.now() + CHANGING
 }
 
 fn App.nudge(mut a: App, i: u64, up: bool) needs { Mac, std.sys.Fs } {
@@ -219,6 +221,14 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.panel is .Mods { return a.touch_mods(t, r) }
+    if a.panel is .Quit {
+        a.touch_quit(t, r)
+        return true
+    }
+    if a.panel is .Piles {
+        a.touch_piles(t, r)
+        return true
+    }
     if a.dragged is .Some(i) {
         if t.kind == MOVED || t.kind == RELEASED { a.drag(i) }
         if t.kind == RELEASED {
@@ -227,12 +237,12 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         } else if KNOBS[i].id is .Music | .Master { Mac.song_volume(a.settings.loud()) }
         return true
     }
-    if a.grip is .Some(_) {
-        if t.kind == MOVED { a.haul(r) }
-        if t.kind == RELEASED && t.code == MOUSE && a.let_go() { a.click_options() }
+    if a.grip is .Some(g) {
+        if t.kind == MOVED { a.haul(r, t.at) }
+        if g.freed(t) && a.let_go(r, t.at) { a.click_options() }
         if t.kind == MOVED || t.kind == RELEASED { return true }
     }
-    if t.kind == SCROLLED { a.slide_to(a.slid_to - t.y) }
+    if t.kind == SCROLLED { a.wheel(r, .Options, t) }
     if t.kind == TYPED && !a.mute && a.waiting is .None && !(t.code == 32 && a.hunt.is_empty()) {
         std.text.push_scalar(mut a.hunt, t.code)
         a.slide_to(0.0)
@@ -261,7 +271,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         }
     }
     if t.code >= MOUSE {
-        if t.code == MOUSE { if a.rolls() { a.grab(r, .Options) } else { a.click_options() } }
+        if t.code == MOUSE { if a.rolls() { a.grab(r, .Options, t) } else { a.click_options() } }
         return true
     }
     let lines = a.lines()

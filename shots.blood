@@ -12,6 +12,7 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
         let at = first + (std.num.parse_f64(time) catch { std.Malformed { .. } => 0.0 }) * 1000.0
         a.play.reach(at)
         a.play.drain(a.kit, 0.0, 0.0)
+        a.play.earn(a.play.game.next)
         for _ in 0..12u32 { a.play.settle(100.0) }
         c.start()
         a.play.draw(mut c, a.play.album.look, a.settings, at)
@@ -20,7 +21,8 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
     }
 }
 
-fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac } fails { Broken } {
+fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    for _ in 0..200u32 { a.appraise() }
     c.start()
     a.now += 10.0
     a.passed = 10.0
@@ -33,9 +35,10 @@ fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac } fails { Br
     a.carry_mark(c.room)
     a.warm_up(c.room)
     a.move_on()
-    a.scroll = a.goal
-    a.slid = a.slid_to
-    a.tuned = a.tuned_to
+    a.scroll.jump(a.scroll.to)
+    a.stack.jump(a.stack.to)
+    a.slid.jump(a.slid.to)
+    a.tuned.jump(a.tuned.to)
     a.draw_lobby(mut c)
     shoot(c, path)?
 }
@@ -58,10 +61,10 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.screen = .Select
     a.shoot_lobby(mut c, "$out/select.png")?
     a.detailed = true
-    a.sorting = true
+    a.turn_fold(.Group)
     a.shoot_lobby(mut c, "$out/details.png")?
     a.detailed = false
-    a.sorting = false
+    a.fold = .None
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?
@@ -77,6 +80,7 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     shoot(c, "$out/pause.png")?
     a.play.reach(std.f64.INFINITY)
     a.play.drain(a.kit, 0.0, 0.0)
+    a.play.earn(a.play.game.map.objects.len())
     c.start()
     a.draw_results(mut c, a.since + 10.0)
     shoot(c, "$out/results.png")?

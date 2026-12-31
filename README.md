@@ -53,7 +53,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 55 settings with a search and a way back to the default for each one
+- 60 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - all 46 mods of osu!lazer with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
@@ -65,6 +65,11 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
 - search, sorting, a star range and a random song
+- songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection and more
+- your collections from osu!, and your own: make, rename and delete them, add and remove maps
+- star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
+- a count of plays for each map, from the moment it starts
+- sounds for buttons, lists and switches, made for Bloosu, wood or water
 - your osu!lazer scores next to each map, and replays you can watch
 - your own scores with their replays, kept apart from osu!
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
@@ -76,6 +81,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | click the circle, Enter, Space or P | open the menu, then play |
 | O | settings |
 | ← and → | previous and next song |
+| Esc | close the menu, then ask to quit |
 
 | In song select | |
 |---|---|
@@ -83,9 +89,12 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
+| click + or − at a collection | add or remove the chosen difficulty |
+| right click there | add or remove the whole song |
 | click a score | see its results, and watch the replay from there |
 | right click on Mods | turn all mods off |
-| drag a list or its bar | scroll |
+| drag a list or its bar | scroll; a list let go in motion rolls on |
+| hold the right button on the songs | go straight to that place of the list |
 | F11, on Mac ⌃⌘F | full screen |
 
 | On the mod screen | |
@@ -137,6 +146,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
   so the music would run 12 ms ahead of the notes.
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.
+- **Collections** of osu! are only read. The first change to one in Bloosu makes a copy next to your settings, and from
+  then on Bloosu shows the copy.
 - **Presses** are judged by the time of the key event, not by the frame they were seen in.
 - **Score** may differ from osu! on some replays. They store the cursor about 60 times a second, which is not enough
   to repeat every spinner turn and slider end. Hits always match.

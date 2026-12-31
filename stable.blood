@@ -4,6 +4,8 @@ const WITHOUT_SIZES: u32 = 20_191_106
 const WITH_STARS: u32 = 20_140_609
 const TICKS_BEFORE_1970: i64 = 621_355_968_000_000_000
 
+fn Tape.moment(mut t: Tape) -> i64 fails { BadReplay } { (t.take(8)?.load_u64_le(0).to_i64() - TICKS_BEFORE_1970) / 10_000_000 }
+
 fn Tape.real(mut t: Tape) -> f64 fails { BadReplay } { std.f64.from_bits(t.take(8)?.load_u64_le(0)) }
 
 fn Tape.small(mut t: Tape) -> f64 fails { BadReplay } { std.f32.from_bits(t.int()?).to_f64() }
@@ -33,7 +35,7 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
     let md5 = t.text()?
     let file = t.text()?
     let _ = t.take(7)?
-    let added = (t.take(8)?.load_u64_le(0).to_i64() - TICKS_BEFORE_1970) / 10_000_000
+    let added = t.moment()?
     let _ = t.take(if version < WITH_STARS { 1 } else { 4 })?
     let size = if version < WITH_STARS { t.take(1)?[0].to_f32() } else { t.small()?.to_f32() }
     let _ = t.take(if version < WITH_STARS { 10 } else { 16 })?
@@ -56,10 +58,12 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
     let _ = t.text()?
     let _ = t.take(2)?
     let _ = t.text()?
-    let _ = t.take(10)?
+    let unplayed = t.take(1)?[0] != 0
+    let played = t.moment()?
+    let _ = t.take(1)?
     let folder = t.text()?.replace("\\", "/").trim()
     let _ = t.take(if version < WITH_STARS { 20 } else { 18 })?
-    Entry { title, artist, mapper, audio, preview, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5, lanes: if mode == 3 { lanes_in(size) } else { 0 } } }
+    Entry { title, artist, mapper, audio, preview, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5, played: if unplayed { 0 } else { std.num.max(played, 0) }, lanes: if mode == 3 { lanes_in(size) } else { 0 } } }
 }
 
 pub fn read_list(bytes: [u8], songs: str) -> Vec<Song> fails { BadReplay } {
@@ -102,7 +106,9 @@ pub fn read_stable(root: str) -> Library needs { std.sys.Env, std.sys.Fs } fails
         let parts = path.split("/")
         if files.contains("skin.ini") || files.contains("hitcircle.png") || files.contains("hitcircle@2x.png") { skins.push(Skin { name: parts[parts.len() - 1].clone(), maker: "", files }) }
     }
-    Library { root: root.clone(), songs, skins, pasts: [] }
+    let piles: Vec<Pile> = []
+    if std.sys.Fs.exists("$root/collection.db")? { piles = read_piles(std.sys.Fs.read("$root/collection.db")?)? }
+    Library { root: root.clone(), songs, skins, pasts: [], piles }
 }
 
 pub fn read_folders(dir: str) -> Vec<Song> needs { std.sys.Fs } {

@@ -45,19 +45,23 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
     for i in 0..3u64 {
         let h = a.warm[SPOT_HALT + i]
         let place = halt_area(r, i)
-        let grown = 42.0 * h
         let (tone, icon): (u32, u32) = if failed && i == 0 { (HALT_TONES[1].0, ICON_RETRY) } else if failed && i == 1 { (0xFF3C8FD0, ICON_PLAY) } else { HALT_TONES[i] }
-        let area = Area { x: place.x - grown, y: place.y, w: place.w + grown * 2.0, h: place.h }
-        c.slide = P { x: (1.0 - soften(stagger(k, i))) * (if i % 2 == 0 { -260.0 } else { 260.0 }) }
-        c.shadow(Area { x: area.x, y: area.y + 3.0, w: area.w, h: area.h }, 10.0, 12.0 + 8.0 * h, mixed(0x80000000, faded(tone, 0.6), h), SLANT)
-        c.slab(area, 10.0, lit(tone, h * 0.6))
-        let wide = measure(words[i], 22.0, .Bold)
-        let x = area.x + area.w / 2.0
-        c.icon(icon, P { x: x - wide / 2.0 - 16.0, y: area.y + 36.0 }, 22.0, WHITE)
-        c.print(words[i], P { x: x + 14.0, y: area.y + 36.0 }, 22.0, .Bold, WHITE, 0.5)
+        c.choice(place, h, P { x: (1.0 - soften(stagger(k, i))) * (if i % 2 == 0 { -260.0 } else { 260.0 }) }, words[i], tone, icon)
     }
     c.slide = P {}
     c.veil = 1.0
+}
+
+fn Paint.choice(mut c: Paint, place: Area, h: f32, slide: P, word: str, tone: u32, icon: u32) needs { Mac } {
+    let grown = 42.0 * h
+    let area = Area { x: place.x - grown, y: place.y, w: place.w + grown * 2.0, h: place.h }
+    c.slide = slide
+    c.shadow(Area { x: area.x, y: area.y + 3.0, w: area.w, h: area.h }, 10.0, 12.0 + 8.0 * h, mixed(0x80000000, faded(tone, 0.6), h), SLANT)
+    c.slab(area, 10.0, lit(tone, h * 0.6))
+    let wide = measure(word, 22.0, .Bold)
+    let x = area.x + area.w / 2.0
+    c.icon(icon, P { x: x - wide / 2.0 - 16.0, y: area.y + 36.0 }, 22.0, WHITE)
+    c.print(word, P { x: x + 14.0, y: area.y + 36.0 }, 22.0, .Bold, WHITE, 0.5)
 }
 
 pub fn spread(slips: Vec<Slip>) -> (f64, f64) {
@@ -165,7 +169,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     let wide: f32 = 640.0
     c.print(fitted(song.title, 32.0, .Bold, wide), P { x: x + 22.0, y: y + 22.0 }, 32.0, .Bold, WHITE, 0.0)
     c.print(fitted(song.artist, 17.0, .Plain, wide), P { x: x + 16.0, y: y + 54.0 }, 17.0, .Plain, faded(WHITE, 0.85), 0.0)
-    let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, chart.stars, 13.0)
+    let tag = c.stars_tag(P { x: x + 10.0, y: y + 86.0 }, p.strength.stars, 13.0)
     let name = fitted(chart.title(), 15.0, .Bold, wide * 0.6)
     c.print(name, P { x: x + 20.0 + tag, y: y + 86.0 }, 15.0, .Bold, WHITE, 0.0)
     c.print(fitted("mapped by ${song.mapper}", 13.0, .Plain, 200.0), P { x: x + 32.0 + tag + measure(name, 15.0, .Bold), y: y + 86.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0)
@@ -179,9 +183,11 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     let note = if a.watches() { a.replay_name() } else if a.record { "new best" } else { "" }
     c.print(note, P { x: after, y: y + 172.0 }, 15.0, .Bold, if a.record { 0xFFFFD35A } else { faded(WHITE, 0.7) }, 0.0)
     let half = (wide - 10.0) / 2.0
-    c.count(Area { x: x - 16.0, y: y + 200.0, w: half, h: 68.0 }, "ACCURACY", "${fixed(s.accuracy() * 100.0, 2)}%", s.accuracy().to_f32(), 0xFF66CCFF)
+    let third = (wide - 20.0) / 3.0
     let best = std.num.max(p.game.full.best, 1)
-    c.count(Area { x: x - 6.0 + half, y: y + 200.0, w: half, h: 68.0 }, "MAX COMBO", "${s.best}x / ${p.game.full.best}x", s.best.to_f32() / best.to_f32(), ROSE)
+    let most = p.strength.most(p.game.map).max(1.0)
+    let top: [(str, str, f64, u32); 3] = [("ACCURACY", "${fixed(s.accuracy() * 100.0, 2)}%", s.accuracy(), 0xFF66CCFF), ("MAX COMBO", "${s.best}x / ${p.game.full.best}x", s.best.to_f64() / best.to_f64(), ROSE), ("PP", fixed(p.pp, 0), p.pp / most, 0xFFFFCC22)]
+    for i in 0..3u64 { c.count(Area { x: x - 16.0 + i.to_f32() * (third + 10.0), y: y + 200.0, w: third, h: 68.0 }, top[i].0, top[i].1, top[i].2.to_f32(), top[i].3) }
     if p.game.map.lanes > 0 { draw_lane_counts(mut c, t, P { x: x - 31.0, y: y + 276.0 }, wide) } else { draw_counts(mut c, t, x, y, wide) }
     let chart_area = Area { x: x - 70.0, y: y + 428.0, w: wide, h: 124.0 }
     c.slab(chart_area, 9.0, faded(BASE, 0.94))

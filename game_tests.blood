@@ -471,3 +471,26 @@ test "a map's skin covers the player's skin piece by piece" {
     assert whole.cursor[0].id == 22 && whole.middle.is_empty() && whole.trail[0].id == 8 && whole.spin_back.is_empty() && whole.spin_top[0].id == 23
     assert (Look {}).under(Look { arrow: pic(24) }).arrow.is_empty()
 }
+
+test "a held key counts once in a replay of an own play" {
+    let text = "${HEAD}100,100,2000,1,0\n300,300,2500,1,0\n"
+    let p = Play.new(parsed(text)?)
+    for (when, bit) in [(2000.0f64, 1u8), (2500.0, 2)] {
+        p.aim(when - 50.0, at(100.0, 100.0))
+        p.press(when, bit, true)
+        for i in 1..30u64 {
+            p.reach(when + i.to_f64() * 5.0 - 2.0)
+            p.aim(when + i.to_f64() * 5.0, at(100.0 + i.to_f32(), 100.0))
+        }
+        p.press(when + 150.0, bit, false)
+    }
+    p.resume(1)
+    let watched = Play.new(parsed(text)?)
+    watched.reel = .Some(Reel { frames: p.tape.clone(), exact: true })
+    let now: f64 = 1000.0
+    while now < 4000.0 {
+        now += 7.0
+        watched.reach(now)
+    }
+    assert p.counts == [1, 1, 0, 0] && watched.counts == p.counts
+}

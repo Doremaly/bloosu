@@ -1,0 +1,119 @@
+namespace bloosu
+
+fn easy_and_hard(move title: str, stars: f64) -> Song { Song { title: title.clone(), artist: "${title}ist", mapper: "someone", preview: 0.0, audio: "", back: "", charts: [Chart { name: "Easy", stars, length: 50000.0, bpm: 120.0, hash: "$title 1", md5: "$title 1" }, Chart { name: "Hard", stars: stars + 2.0, length: 90000.0, bpm: 180.0, hash: "$title 2", md5: "$title 2" }] } }
+
+fn three_songs() -> App { App { home: "", play: Play.new(Beatmap {}), screen: .Select, today: 100 * 86400, library: Library { songs: [easy_and_hard("Alpha", 1.5), easy_and_hard("beta", 2.2), easy_and_hard("7th", 1.1)] } } }
+
+fn App.told_groups(a: App) -> str {
+    let out = ""
+    for s in a.shelves {
+        out.push("${s.label.name}:")
+        for e in s.entries { for k in e.charts { out.push(" ${a.library.songs[e.song].charts[k].hash}") } }
+        out.push("; ")
+    }
+    out
+}
+
+test "every map gets into the group osu! puts it in" {
+    assert initial("artist").name == "A" && initial("Zebra").name == "Z" && initial("2hu").name == "0-9" && initial("初音").name == "Other" && initial("").name == "Other" && initial("[x]").name == "Other"
+    assert tempo_label(59.4).name == "Under 60 BPM" && tempo_label(59.6).name == "60 - 70 BPM" && tempo_label(180.0).name == "180 - 190 BPM" && tempo_label(299.4).name == "290 - 300 BPM" && tempo_label(300.0).name == "Over 300 BPM"
+    assert star_label(0.99).name == "Below 1 star" && star_label(0.996).name == "1 star" && star_label(5.31).name == "5 stars" && star_label(22.0).name == "Over 15 stars"
+    assert length_label(60000.0).name == "1 minute or less" && length_label(60001.0).name == "2 minutes or less" && length_label(400000.0).name == "10 minutes or less" && length_label(700000.0).name == "Over 10 minutes"
+    let day: i64 = 86400
+    for (days, name) in [(0i64, "Today"), (1, "Yesterday"), (6, "Last week"), (7, "Last month"), (30, "1 month ago"), (149, "4 months ago"), (150, "Over 5 months ago")] { assert date_label(1000 * day - days * day, 1000 * day).name == name }
+    assert date_label(0, 1000 * day).name == "Never" && rank_label("").name == "Unplayed" && rank_label("SS").order < rank_label("D").order
+}
+
+test "without groups there is one list, by title or by what was asked" {
+    let a = three_songs()
+    a.sift()
+    assert a.told_groups() == ": Alpha 1 Alpha 2 beta 1 beta 2 7th 1 7th 2; "
+    a.settings.sort = SORT_STARS
+    a.sift()
+    assert a.told_groups() == ": 7th 1 Alpha 1 beta 1 7th 2 Alpha 2 beta 2; " && a.found == 3
+}
+
+test "a set stays whole in a group by title and comes apart by stars" {
+    let a = three_songs()
+    a.settings.group = 10
+    a.sift()
+    assert a.told_groups() == "0-9: 7th 1 7th 2; A: Alpha 1 Alpha 2; B: beta 1 beta 2; "
+    a.settings.group = GROUP_STARS
+    a.sift()
+    assert a.told_groups() == "1 star: Alpha 1 7th 1; 2 stars: beta 1; 3 stars: Alpha 2 7th 2; 4 stars: beta 2; "
+    a.settings.group = 3
+    a.sift()
+    assert a.told_groups() == "120 - 130 BPM: Alpha 1 beta 1 7th 1; 180 - 190 BPM: Alpha 2 beta 2 7th 2; "
+}
+
+test "a map shows in each of its collections, and one collection can be picked" {
+    let a = three_songs()
+    a.piles = [Pile { name: "Aim", maps: ["beta 2", "Alpha 1", "no such map"] }, Pile { name: "Warm", maps: ["beta 1", "beta 2"] }]
+    a.index_piles()
+    a.settings.group = GROUP_PILES
+    a.sift()
+    assert a.told_groups() == "Aim: Alpha 1 beta 2; Warm: beta 1 beta 2; Not in a collection: Alpha 2 7th 1 7th 2; "
+    a.pile = "Warm"
+    a.index_piles()
+    a.settings.group = 0
+    a.sift()
+    assert a.told_groups() == ": beta 1 beta 2; "
+    a.pile = "gone"
+    a.index_piles()
+    a.sift()
+    assert a.pile.is_empty() && a.found == 3
+}
+
+test "the last play counts from osu! and from here" {
+    let a = three_songs()
+    a.library.songs[0].charts[0].played = 99 * 86400
+    a.memos.insert("beta 1", Memo { chart: "beta 1", plays: 3, last: 100 * 86400 })
+    a.lasts.insert("beta 2", 50 * 86400)
+    a.settings.group = GROUP_LAST
+    a.sift()
+    assert a.told_groups() == "Today: beta 1; Yesterday: Alpha 1; 1 month ago: beta 2; Never: Alpha 2 7th 1 7th 2; "
+    a.song = 1
+    assert a.plays() == 3
+    a.chart = 1
+    assert a.plays() == 0
+}
+
+test "closed groups are below the open one, and the list knows its length" {
+    let a = three_songs()
+    a.settings.group = 10
+    a.sift()
+    a.song = 0
+    let closed = a.rack()
+    assert closed.whole() == 3.0 * (HEAD_TALL + GAP) && closed.head(2, 1.0) == 2.0 * (HEAD_TALL + GAP)
+    a.shelf = 1
+    a.seat()
+    let k = a.rack()
+    let first = 2.0 * (HEAD_TALL + GAP)
+    assert k.song(0, 1.0) == first && k.chart(0, 1.0) == first + SONG_H + GAP
+    assert k.head(1, 1.0) == HEAD_TALL + GAP && k.head(2, 1.0) == first + SONG_H + GAP + 2.0 * (CHART_H + GAP) + 5.0
+    assert k.whole() == k.head(2, 1.0) + HEAD_TALL + GAP
+    assert a.centred() == first + SONG_H + GAP + CHART_H / 2.0
+}
+
+test "own collections stand before the ones of osu!" {
+    let theirs: Vec<Pile> = [Pile { name: "Aim", maps: ["a"] }, Pile { name: "Old", maps: ["b"] }, Pile { name: "aim", maps: ["c"] }, Pile { name: "Twice", maps: ["d"] }, Pile { name: "Twice", maps: ["d", "e"] }, Pile { maps: ["f"] }]
+    let all = merged(theirs, Kept { piles: [Pile { name: "Aim", maps: ["x", "y"], own: true }], gone: ["Old"] })
+    let names = [p.name.clone() for p in all]
+    assert std.text.join(names, ",") == "Aim,aim,Twice,Unnamed"
+    assert all[0].own && all[0].maps.len() == 2 && all[2].maps.len() == 2 && all[1].maps[0] == "c"
+}
+
+test "collection.db is read, a cut one is refused" {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(20210316)
+    b.push_u32_le(2)
+    text(mut b, "Streams")
+    b.push_u32_le(2)
+    text(mut b, "one")
+    text(mut b, "two")
+    text(mut b, "Empty")
+    b.push_u32_le(0)
+    let piles = read_piles(b.view_of())?
+    assert piles.len() == 2 && piles[0].name == "Streams" && piles[0].maps[1] == "two" && piles[1].maps.is_empty()
+    assert (try read_piles(b.view_of()[..20])) is .Err(_)
+}
