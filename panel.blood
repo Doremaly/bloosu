@@ -120,7 +120,7 @@ fn App.slide(mut a: App, i: u64, v: f64) {
 
 const CHANGING: f64 = 0.2
 
-fn App.next_skin(mut a: App, up: bool) needs { Mac, std.sys.Fs } {
+fn App.next_skin(mut a: App, up: bool) needs { Mac } {
     let names: Vec<str> = [""]
     for s in a.library.skins { names.push(s.name.clone()) }
     let at: u64 = 0

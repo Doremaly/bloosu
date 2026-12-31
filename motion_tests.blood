@@ -1,0 +1,64 @@
+namespace bloosu
+
+fn sprung(parts: u64) -> Vec<f32> {
+    let s = Spring {}
+    let out: Vec<f32> = []
+    for i in 0..60 * parts {
+        s.pull(1.0, 1.0 / (60.0 * parts.to_f64()))
+        if (i + 1) % parts == 0 { out.push(s.at) }
+    }
+    out
+}
+
+test "a spring goes past its goal, settles on it, and moves the same at any frame rate" {
+    let (slow, fast) = (sprung(1), sprung(8))
+    let top: f32 = 0.0
+    for i in 0..60u64 {
+        top = top.max(slow[i])
+        assert (slow[i] - fast[i]).abs() < 0.001
+    }
+    assert top > 1.2 && top < 1.5
+    assert (slow[59] - 1.0).abs() < 0.001
+}
+
+test "later cards follow the first one and all of them arrive" {
+    for step in 1..10u64 {
+        let k = step.to_f32() / 10.0
+        for i in 1..=10u64 { assert late(k, i) < late(k, i - 1) }
+    }
+    for i in 0..40u64 { assert late(0.0, i) == 0.0 && late(1.0, i) == 1.0 }
+}
+
+test "the accuracy arc passes each grade at the moment its badge appears" {
+    for share in [0.7f64, 0.8, 0.9, 0.95] { assert (counted(reached(share, 1.0)) - share).abs() < 0.0001 }
+    assert reached(0.95, 0.9) == std.f64.INFINITY
+    assert counted(reached(0.9, 0.9)) == 1.0
+}
+
+test "numbers in play roll to the real ones and the combo falls without going below" {
+    let p = Play.new(long_map(Mods {})?)
+    p.game.run(6000.0)
+    p.share_seen = 1.0
+    p.combo_seen = 200.0
+    let was = 200.0
+    for _ in 0..60u64 {
+        p.count_up(1000.0 / 60.0, 3.0)
+        assert p.combo_seen <= was && p.combo_seen >= 3.0
+        was = p.combo_seen
+    }
+    assert p.combo_seen == 3.0 && (p.share_seen - p.game.score.accuracy()).abs() < 0.0001
+    p.count_up(16.0, 4.0)
+    assert p.combo_seen == 4.0
+}
+
+test "after a fail the map slows down to a stop as the music does" {
+    let last = 0.0
+    let step = SINKING * 1000.0
+    for i in 1..=20u64 {
+        let at = sunk(i.to_f64() / 20.0)
+        assert at > last && at - last < step
+        step = at - last
+        last = at
+    }
+    assert last == SINKING * 500.0
+}
