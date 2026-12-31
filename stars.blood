@@ -83,6 +83,8 @@ pub struct Rater {
     speed: Pressing = Pressing {}
     reading: Reading = Reading {}
     torch: Torch = Torch {}
+    falls: Vec<Fall> = []
+    strain: Strain = Strain {}
 }
 
 const UNIT: f64 = 50.0
@@ -732,9 +734,13 @@ fn Torch.feed(mut t: Torch, notes: Vec<Note>, i: u64, mods: Mods) {
     t.top = t.top.max(t.strain)
 }
 
-pub fn Rater.of(m: Beatmap) -> Rater { Rater { notes: m.notes() } }
+pub fn Rater.of(m: Beatmap) -> Rater { if m.lanes > 0 { Rater { falls: m.falls_in_order(), strain: Strain.of(m.lanes) } } else { Rater { notes: m.notes() } } }
 
 pub fn Rater.feed(mut r: Rater, mods: Mods, count: u64) {
+    while r.done + 1 < count && r.done < r.falls.len() {
+        r.strain.feed(r.falls, r.done)
+        r.done += 1
+    }
     while r.done + 1 < count && r.done < r.notes.len() {
         r.aim.feed(r.notes, r.done, mods)
         r.plain.feed(r.notes, r.done, mods)
@@ -756,7 +762,8 @@ fn minded(reading: f64, light: f64) -> f64 {
 pub fn Rater.strength(r: Rater, m: Beatmap, count: u64) -> Strength {
     let s = Strength {}
     s.count(m, count)
-    if r.done == 0 { return s }
+    if m.lanes > 0 { s.stars = r.strain.stars() }
+    if r.done == 0 || m.lanes > 0 { return s }
     let aim = r.aim.value()
     let plain = r.plain.value()
     let (speed, speed_weights) = harmonic(r.speed.all, 20.0)
@@ -804,6 +811,10 @@ fn Beatmap.old_level(m: Beatmap) -> f64 {
 }
 
 fn Strength.count(mut s: Strength, m: Beatmap, count: u64) {
+    if m.lanes > 0 {
+        for i in 0..count { if m.objects[i].kind is .Hold { s.sliders += 1 } else { s.circles += 1 } }
+        return
+    }
     s.base = m.old_level()
     let nested: u64 = 0
     for o in m.objects {
@@ -826,6 +837,7 @@ fn Strength.count(mut s: Strength, m: Beatmap, count: u64) {
                 s.spinners += 1
                 nested += spun(o.end - o.start)
             }
+            _ => {}
         }
     }
     s.nested = nested.to_f64() / std.num.max(count, 1).to_f64()

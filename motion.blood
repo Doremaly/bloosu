@@ -91,7 +91,7 @@ fn App.turn_knobs(mut a: App) {
     if a.panel is .Options { for i in 0..KNOBS.len() { a.knobs[i] = trailed(a.knobs[i], a.knob_share(i) ?? 0.0, a.passed, a.flow.options <= 0.01) } }
     if !(a.panel is .Mods) { return }
     for i in 0..MODS.len() { a.flips[i] = trailed(a.flips[i], on(a.mods.has(MODS[i].id)), a.passed, a.flow.mods <= 0.01) }
-    if a.tuning { for t in a.mods.turns() { a.twists[t.at] = trailed(a.twists[t.at], a.twist_share(t.at) ?? 0.0, a.passed, a.flow.tune <= 0.01) } }
+    if a.tuning { for t in a.turns() { a.twists[t.at] = trailed(a.twists[t.at], a.twist_share(t.at) ?? 0.0, a.passed, a.flow.tune <= 0.01) } }
 }
 
 fn App.beaten(a: App) -> f32 { (1.0 - a.pulse.part) * (1.0 - a.pulse.part) * a.pulse.loud.min(1.0) }

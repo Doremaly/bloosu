@@ -61,7 +61,7 @@ fn App.touching(a: App, r: Room) -> u64 {
         for i in 0..=a.piles.len() { if a.pile_line(r, i).holds(a.pointer) && a.piles_area(r).holds(a.pointer) { return 2000 + i } }
         return NOWHERE
     }
-    if a.panel is .Mods && a.tuning { for t in a.mods.turns() { if a.turn_area(r, t).holds(a.pointer) { return 1300 + t.at } } }
+    if a.panel is .Mods && a.tuning { for t in a.turns() { if a.turn_area(r, t).holds(a.pointer) { return 1300 + t.at } } }
     if !(a.screen is .Select) { return NOWHERE }
     match a.item_at(r) {
         .Head(i) => 1000000 + i,

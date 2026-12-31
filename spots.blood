@@ -21,6 +21,7 @@ const SPOT_WATCH: u64 = 30
 const SPOT_MOD: u64 = 31
 const SPOT_CLEAR: u64 = 77
 const SPOT_TUNE: u64 = 78
+const SPOT_MODE: u64 = 79
 const SPOT_BY: u64 = 80
 const SPOT_PLUS: u64 = 104
 const SPOT_TAB: u64 = 128

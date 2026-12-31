@@ -39,7 +39,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
 static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
@@ -49,7 +49,7 @@ enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51, LEFT_ARROW = 123, UNNAMED = 200 };
-enum { COVER = 3, PICTURE = 7, THUMB = 10, CAPSULE = 20, BODY = 21 };
+enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, READ, SHOWN, BROKEN };
 static const float WIDE = 1280.0f, TALL = 800.0f;
 
@@ -97,6 +97,7 @@ typedef struct { GLuint id; GLint size, scale, fade, now, was, film; } Program;
     X(void, GenTextures, (GLsizei, GLuint *)) \
     X(void, GenVertexArrays, (GLsizei, GLuint *)) \
     X(void, GenerateMipmap, (GLenum)) \
+    X(void, GetIntegerv, (GLenum, GLint *)) \
     X(void, GetProgramInfoLog, (GLuint, GLsizei, GLsizei *, GLchar *)) \
     X(void, GetProgramiv, (GLuint, GLenum, GLint *)) \
     X(void, GetQueryObjectui64v, (GLuint, GLenum, GLuint64 *)) \
@@ -150,7 +151,7 @@ static const char *const STAGE = "#version 330 core\n"
 "  float grow = 1.0 / scale;\n"
 "  if (kind == 20u) { float reach = amount.x + 3.0 / scale; lo = min(rect.xy, rect.zw) - reach; hi = max(rect.xy, rect.zw) + reach; grow = 0.0; }\n"
 "  if (kind == 0u) grow += extra.z;\n"
-"  if (kind == 2u || kind == 7u) grow = 0.0;\n"
+"  if (kind == 2u || kind == 7u || kind == 13u) grow = 0.0;\n"
 "  vec2 mid = (lo + hi) * 0.5;\n"
 "  half_size = (hi - lo) * 0.5;\n"
 "  vec2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
@@ -163,7 +164,7 @@ static const char *const STAGE = "#version 330 core\n"
 "  p = kind == 20u ? rect : extra;\n"
 "  fill = tint(looks.x);\n"
 "  edge = tint(looks.y);\n"
-"  uv = kind == 2u ? (extra.xy + corner * extra.zw) / 2048.0 : corner;\n"
+"  uv = kind == 2u ? (extra.xy + corner * extra.zw) / 2048.0 : kind == 13u ? vec2(corner.x, mix(extra.x, extra.y, corner.y)) : corner;\n"
 "  q = amount.x;\n"
 "}\n";
 
@@ -207,6 +208,10 @@ static const char *const PAINT =
 "    if (p.w > p.z && (gl_FragCoord.x < p.z * scale || gl_FragCoord.x > p.w * scale)) return vec4(0.0);\n"
 "    vec4 c = texture(picture, uv, -0.5);\n"
 "    return vec4(c.rgb * fill.rgb, c.a * p.y) * fill.a;\n"
+"  }\n"
+"  if (kind == 13u) {\n"
+"    vec4 c = texture(picture, uv, -0.5), k = mix(fill, edge, spot.y / half_size.y * 0.5 + 0.5);\n"
+"    return vec4(c.rgb * k.rgb, c.a * p.z) * k.a;\n"
 "  }\n"
 "  if (kind == 8u) {\n"
 "    float d = length(spot + half_size - p.xy);\n"
@@ -304,6 +309,7 @@ static struct {
     float sense, spot_x, spot_y;
     Texture pictures[PICTURES];
     uint32_t pictures_len;
+    GLint tallest;
     Touch touches[RING];
     uint32_t head, tail, flags;
     float scale, small;
@@ -543,6 +549,7 @@ static bool prepare(float w, float h, SDL_WindowFlags more) {
     CALLS(X)
 #undef X
     gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    gl.GetIntegerv(GL_MAX_TEXTURE_SIZE, &g.tallest);
     g.paint = program(PAINT);
     g.carve = program(CARVE);
     g.settle = program(SETTLE);
@@ -812,7 +819,7 @@ static void take_cover(void) {
     drop_haze(soft);
 }
 
-static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
+static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind == RIBBON ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
 
 static GLuint picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown].id : shown >= PICTURES && shown < PICTURES + THUMBS ? t.all[shown - PICTURES].skin.id : 0; }
 
@@ -1153,8 +1160,9 @@ static Image read_picture(const char *path, uint32_t most, Room *out) {
     Image image = open_image(path);
     if (!image.bits) return image;
     *out = (Room){ (float)image.w, (float)image.h, 1, 0 };
-    if ((uint32_t)MAX(image.w, image.h) <= most) return image;
-    Image small = shrink(image, (int)most);
+    int side = MIN(TALLEST, g.tallest);
+    if ((uint32_t)MAX(image.w, image.h) <= most && MAX(image.w, image.h) <= side) return image;
+    Image small = (uint32_t)MAX(image.w, image.h) > most ? shrink(image, (int)most) : shrink_to(image, MIN(image.w, side), MIN(image.h, side));
     free(image.bits);
     return small;
 }

@@ -21,7 +21,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6 };
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
 enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
@@ -29,7 +29,7 @@ enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51 };
-enum { COVER = 3, PICTURE = 7, THUMB = 10, CAPSULE = 20, BODY = 21 };
+enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
 
@@ -59,7 +59,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  float grow = 1.0 / view.scale;\n"
 "  if (i.kind == 20) { float reach = i.q + 3.0 / view.scale; lo = min(r.xy, r.zw) - reach; hi = max(r.xy, r.zw) + reach; grow = 0.0; }\n"
 "  if (i.kind == 0) grow += i.p[2];\n"
-"  if (i.kind == 2 || i.kind == 7) grow = 0.0;\n"
+"  if (i.kind == 2 || i.kind == 7 || i.kind == 13) grow = 0.0;\n"
 "  float2 mid = (lo + hi) * 0.5, half_size = (hi - lo) * 0.5;\n"
 "  float2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
 "  float2 at = mid + (i.kind == 7 || i.kind == 11 ? float2(cos(i.p[0]) * local.x - sin(i.p[0]) * local.y, sin(i.p[0]) * local.x + cos(i.p[0]) * local.y) : local);\n"
@@ -73,7 +73,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  o.p = i.kind == 20 ? float4(r) : float4(i.p);\n"
 "  o.fill = tint(i.fill);\n"
 "  o.edge = tint(i.edge);\n"
-"  o.uv = i.kind == 2 ? (float2(i.p[0], i.p[1]) + corner * float2(i.p[2], i.p[3])) / 2048.0 : corner;\n"
+"  o.uv = i.kind == 2 ? (float2(i.p[0], i.p[1]) + corner * float2(i.p[2], i.p[3])) / 2048.0 : i.kind == 13 ? float2(corner.x, mix(i.p[0], i.p[1], corner.y)) : corner;\n"
 "  o.kind = i.kind;\n"
 "  o.q = i.q;\n"
 "  return o;\n"
@@ -94,6 +94,10 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    if (v.p.w > v.p.z && (v.at.x < v.p.z * view.scale || v.at.x > v.p.w * view.scale)) return float4(0.0);\n"
 "    float4 c = picture.sample(s, v.uv, bias(-0.5));\n"
 "    return float4(c.rgb * v.fill.rgb, c.a * v.p.y) * v.fill.a;\n"
+"  }\n"
+"  if (v.kind == 13) {\n"
+"    float4 c = picture.sample(s, v.uv, bias(-0.5)), k = mix(v.fill, v.edge, v.local.y / v.half_size.y * 0.5 + 0.5);\n"
+"    return float4(c.rgb * k.rgb, c.a * v.p.z) * k.a;\n"
 "  }\n"
 "  if (v.kind == 8) {\n"
 "    float d = length(v.local + v.half_size - v.p.xy);\n"
@@ -615,7 +619,7 @@ uint32_t bc_event(Touch *out) {
 
 double bc_due(void) { return g.due; }
 
-static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
+static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind == RIBBON ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
 
 static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
 
@@ -715,7 +719,7 @@ static CGImageRef open_image(const uint8_t *path, size_t len, int most) {
 }
 
 static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage) {
-    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    size_t w = MIN(CGImageGetWidth(image), TALLEST), h = MIN(CGImageGetHeight(image), TALLEST);
     uint8_t *bits = calloc(w * h, 4);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaPremultipliedFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);

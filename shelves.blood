@@ -113,7 +113,7 @@ fn App.matching(mut a: App) -> Vec<Seat> {
     a.found = 0
     for i in 0..a.library.songs.len() {
         let fit = [k for k in 0..a.library.songs[i].charts.len() if a.fits(a.library.songs[i].charts[k])]
-        if fit.is_empty() || !a.library.songs[i].suits(words) { continue }
+        if fit.is_empty() || a.library.songs[i].falls() != a.falls() || !a.library.songs[i].suits(words) { continue }
         a.found += 1
         if apart { for k in fit { rows.push(Seat { song: i, charts: [k], solo: true }) } } else { rows.push(Seat { song: i, charts: fit, solo: false }) }
     }
@@ -269,7 +269,10 @@ fn App.centred(a: App) -> f32 {
     if a.shown.is_empty() { from + (k.pitch - k.gap) / 2.0 } else { from + k.lead + a.shown_at().to_f32() * k.step + (k.step - k.gap) / 2.0 }
 }
 
-pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } { a.land(song, chart, a.find(song, chart)) }
+pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
+    if a.library.songs[song].falls() != a.falls() { a.turn_mode() }
+    a.land(song, chart, a.find(song, chart))
+}
 
 fn App.land(mut a: App, song: u64, chart: u64, place: Option<(u64, u64)>) needs { Mac, std.sys.Fs } {
     let moved = song != a.song

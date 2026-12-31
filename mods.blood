@@ -403,6 +403,25 @@ pub fn Mods.worth(m: Mods, own: Level) -> f64 {
     out
 }
 
+pub fn Mods.lanes_worth(m: Mods) -> f64 {
+    let out: f64 = 1.0
+    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.WindUp, 0.5), (.WindDown, 0.5), (.AdaptiveSpeed, 0.5)] { if m.has(one) { out *= v } }
+    if m.has(.HalfTime) || m.has(.Daycore) { out *= (m.rate() * 10.0).trunc() / 10.0 - 0.4 }
+    out
+}
+
+pub fn Beatmap.worth(m: Beatmap) -> f64 { if m.lanes > 0 { m.mods.lanes_worth() } else { m.mods.worth(m.own) } }
+
+const LANE_MODS: str = "EZ NF HT DC HR SD PF DT NC HD AC DA CL RD MR AT CN WU WD MU AS"
+
+pub fn Mod.falls(m: Mod) -> bool { LANE_MODS.contains(MODS[m.place()].short) }
+
+pub fn Mods.fallen(m: Mods) -> Mods {
+    let out = m
+    for c in MODS { if !c.id.falls() { out.bits = out.bits & (std.u64.MAX - c.id.bit()) } }
+    out
+}
+
 fn Mods.changed(m: Mods, one: Mod) -> bool {
     for i in 0..TWISTS.len() { if TWISTS[i].of == one && m.dials[i] != PLAIN[i] { return true } }
     false
@@ -417,8 +436,20 @@ pub fn Mods.once_worth(m: Mods) -> f64 {
     out
 }
 
+fn Beatmap.temper_lanes(mut m: Beatmap) {
+    if m.mods.has(.Easy) { m.drain *= 0.5 }
+    if m.mods.has(.HardRock) { m.drain = (m.drain * 1.4).min(10.0) }
+    if !m.mods.has(.DifficultyAdjust) { return }
+    if m.mods.dials[DA_DRAIN] != OWN { m.drain = m.mods.dials[DA_DRAIN].to_f32() }
+    if m.mods.dials[DA_HARD] != OWN { m.hard = m.mods.dials[DA_HARD].to_f32() }
+}
+
 pub fn Beatmap.temper(mut m: Beatmap) {
     m.own = Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }
+    if m.mode == MANIA {
+        m.temper_lanes()
+        return
+    }
     if m.mods.has(.Easy) {
         m.size *= 0.5
         m.approach *= 0.5

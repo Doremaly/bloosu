@@ -1,0 +1,211 @@
+namespace bloosu
+
+pub struct Rig {
+    lanes: u64 = 0
+    on: bool = false
+    wide: Vec<f32> = []
+    gaps: Vec<f32> = []
+    lines: Vec<f32> = []
+    flares: Vec<f32> = []
+    burns: Vec<f32> = []
+    lefts: Vec<f32> = []
+    whole: f32 = 0.0
+    hit: f32 = 124.8
+    lamp_at: f32 = 107.2
+    combo_at: f32 = 177.6
+    call_at: f32 = 480.0
+    bar: f32 = 1.2
+    note: f32 = 0.0
+    beat: f64 = 60.0
+    judged: bool = true
+    under: bool = false
+    stretched: Option<bool> = .None
+    closed: bool = false
+    tones: Map<str, u32> = Map.new()
+    names: Map<str, str> = Map.new()
+    keys: Vec<Vec<Pic>> = []
+    sunk: Vec<Vec<Pic>> = []
+    notes: Vec<Vec<Pic>> = []
+    heads: Vec<Vec<Pic>> = []
+    tails: Vec<Vec<Pic>> = []
+    bodies: Vec<Vec<Pic>> = []
+    calls: Vec<Vec<Pic>> = []
+    left: Vec<Pic> = []
+    right: Vec<Pic> = []
+    bottom: Vec<Pic> = []
+    hint: Vec<Pic> = []
+    lamp: Vec<Pic> = []
+    flare: Vec<Pic> = []
+    burn: Vec<Pic> = []
+}
+
+const STABLE: f32 = 1.6
+const COLUMN: f32 = 48.0
+const MOST_COLUMNS: u64 = 18
+const TALL_BODY: u32 = 65536
+const CALLED: [str; 6] = ["hit300g", "hit300", "hit200", "hit100", "hit50", "hit0"]
+
+fn Rig.bare(lanes: u64) -> Rig { Rig { lanes, wide: Vec.filled(lanes, COLUMN), gaps: Vec.filled(lanes - 1, 0.0), lines: Vec.filled(lanes + 1, 2.0), flares: Vec.filled(lanes, 0.0), burns: Vec.filled(lanes, 0.0) } }
+
+fn row_of(value: str, k: f32, mut out: Vec<f32>) {
+    let cells = value.split(",")
+    for i in 0..std.num.min(cells.len(), out.len()) { out[i] = (real(cells[i]) ?? 0.0).to_f32() * k }
+}
+
+fn tone_of(value: str) -> Option<u32> {
+    let cells = value.split(",")
+    let .Some(tone) = colour_of(value) else { return .None }
+    if cells.len() < 4 { return .Some(tone) }
+    let alpha = std.num.parse_u64(cells[3].trim()) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    .Some((tone & 0xFFFFFF) | (std.num.min(alpha, 255).to_u32() << 24))
+}
+
+fn Rig.take(mut r: Rig, key: str, value: str) {
+    let one: Option<f64> = try real(value)
+    match key {
+        "columnwidth" => { row_of(value, STABLE, mut r.wide) }
+        "columnspacing" => { row_of(value, STABLE, mut r.gaps) }
+        "columnlinewidth" => { row_of(value, 1.0, mut r.lines) }
+        "lightingnwidth" => { row_of(value, STABLE, mut r.flares) }
+        "lightinglwidth" => { row_of(value, STABLE, mut r.burns) }
+        "hitposition" => { if one is .Some(v) { r.hit = (480.0 - v.clamp(240.0, 480.0)).to_f32() * STABLE } }
+        "lightposition" => { if one is .Some(v) { r.lamp_at = (480.0 - v).to_f32() * STABLE } }
+        "comboposition" => { if one is .Some(v) { r.combo_at = v.to_f32() * STABLE } }
+        "scoreposition" => { if one is .Some(v) { r.call_at = v.to_f32() * STABLE } }
+        "barlineheight" => { if one is .Some(v) { r.bar = v.to_f32() } }
+        "widthfornoteheightscale" => { if one is .Some(v) { r.note = v.to_f32() * STABLE } }
+        "lightframepersecond" => { if one is .Some(v) { r.beat = if v > 0.0 { v.min(1000.0) } else { 24.0 } } }
+        "judgementline" => { r.judged = value == "1" }
+        "keysundernotes" => { r.under = value == "1" }
+        "notebodystyle" => { r.stretched = .Some(value == "0" || std.text.ascii_lower_str(value) == "stretch") }
+        name => {
+            if name.starts_with("colour") { if tone_of(value) is .Some(tone) { r.tones.insert(name.clone(), tone) } }
+            for start in ["noteimage", "keyimage", "hit", "stage", "lighting"] { if name.starts_with(start) { r.names.insert(name.clone(), value.clone()) } }
+        }
+    }
+}
+
+pub fn rigs_in(text: str) -> Vec<Rig> {
+    let out: Vec<Rig> = []
+    let early: Vec<(str, str)> = []
+    let inside = false
+    let here: Option<u64> = .None
+    for line in text.lines() {
+        let row = line.trim()
+        let cut = row.find("//") ?? row.len()
+        if cut == 0 { continue }
+        let row = row[..cut].trim()
+        if row.starts_with("[") && row.ends_with("]") {
+            inside = std.text.ascii_lower_str(row) == "[mania]"
+            early.clear()
+            here = .None
+            continue
+        }
+        if !inside { continue }
+        let (name, value) = pair(row)
+        let key = std.text.ascii_lower_str(name)
+        if key != "keys" {
+            if here is .Some(i) { if i < out.len() { out[i].take(key, value) } } else { early.push((key, value)) }
+            continue
+        }
+        let lanes = std.num.parse_u64(value) catch { std.Malformed { .. } | std.Overflow { .. } => continue }
+        if lanes == 0 || lanes > MOST_COLUMNS { continue }
+        let known = false
+        for r in out { known = known || r.lanes == lanes }
+        here = .Some(if known { NOWHERE } else { out.len() })
+        if known { continue }
+        let r = Rig.bare(lanes)
+        for (k, v) in early { r.take(k, v) }
+        early.clear()
+        out.push(move r)
+    }
+    out
+}
+
+fn shorn(name: str) -> str {
+    let out = plain(name).replace("@2x", "")
+    if out.ends_with(".png") { out[..out.len() - 4].clone() } else { out }
+}
+
+fn Shelf.film(mut s: Shelf, name: str, most: u32) -> Vec<Pic> needs { Mac } {
+    let out: Vec<Pic> = []
+    for i in 0..FRAMES {
+        let .Some(p) = s.load("$name-$i", most) else { break }
+        out.push(p)
+    }
+    if out.is_empty() { s.one(name, most) } else { out }
+}
+
+fn Rig.hung(r: Rig, mut s: Shelf, key: str, spare: str, most: u32) -> Vec<Pic> needs { Mac } { if r.names.lookup(key) is .Some(name) { s.film(shorn(name), most) } else { s.film(spare, most) } }
+
+fn place_of(k: u64, lanes: u64) -> str { if lanes % 2 == 1 && k == lanes / 2 { "s" } else if std.num.min(k, lanes - 1 - k) % 2 == 0 { "1" } else { "2" } }
+
+fn Rig.hang(mut r: Rig, mut s: Shelf, mut map: Shelf) needs { Mac } {
+    r.calls = []
+    for name in CALLED {
+        let own = map.film("mania-$name", MIDDLE)
+        r.calls.push(if own.is_empty() { r.hung(mut s, name, "mania-$name", MIDDLE) } else { own })
+    }
+    r.on = !r.hung(mut s, "keyimage0", "mania-key1", LARGE).is_empty()
+    if !r.on { return }
+    r.keys = []
+    r.sunk = []
+    r.notes = []
+    r.heads = []
+    r.tails = []
+    r.bodies = []
+    for k in 0..r.lanes {
+        let place = place_of(k, r.lanes)
+        let up = r.hung(mut s, "keyimage$k", "mania-key$place", LARGE)
+        let note = r.hung(mut s, "noteimage$k", "mania-note$place", MIDDLE)
+        let head = either(r.hung(mut s, "noteimage${k}h", "mania-note${place}h", MIDDLE), note)
+        r.sunk.push(either(r.hung(mut s, "keyimage${k}d", "mania-key${place}d", LARGE), up))
+        r.tails.push(either(r.hung(mut s, "noteimage${k}t", "mania-note${place}t", MIDDLE), head))
+        r.bodies.push(r.hung(mut s, "noteimage${k}l", "mania-note${place}l", TALL_BODY))
+        r.keys.push(up)
+        r.notes.push(note)
+        r.heads.push(head)
+    }
+    r.left = r.hung(mut s, "stageleft", "mania-stage-left", WIDEST)
+    r.right = r.hung(mut s, "stageright", "mania-stage-right", WIDEST)
+    r.bottom = r.hung(mut s, "stagebottom", "mania-stage-bottom", WIDEST)
+    r.hint = r.hung(mut s, "stagehint", "mania-stage-hint", LARGE)
+    r.lamp = r.hung(mut s, "stagelight", "mania-stage-light", LARGE)
+    r.flare = r.hung(mut s, "lightingn", "lightingn", MIDDLE)
+    r.burn = r.hung(mut s, "lightingl", "lightingl", MIDDLE)
+}
+
+fn Rig.settled(move r: Rig, version: f64) -> Rig {
+    let x: f32 = 0.0
+    let least = r.wide[0]
+    r.lefts = []
+    for k in 0..r.lanes {
+        r.lefts.push(x)
+        x += r.wide[k] + (if k < r.gaps.len() { r.gaps[k] } else { 0.0 })
+        least = least.min(r.wide[k])
+        let (flare, burn) = (if r.flares[k] == 0.0 { r.wide[k] } else { r.flares[k] }, if r.burns[k] == 0.0 { r.wide[k] } else { r.burns[k] })
+        r.flares[k] = if version < 2.5 { 1.0 } else { flare / COLUMN }
+        r.burns[k] = if version < 2.5 { 1.0 } else { burn / COLUMN }
+    }
+    r.whole = x
+    if r.note <= 0.0 { r.note = least }
+    if r.stretched is .None { r.stretched = .Some(version < 2.5) }
+    r.closed = version >= 2.4
+    r
+}
+
+pub fn Look.rig(k: Look, lanes: u64) -> Rig {
+    for r in k.rigs { if r.lanes == lanes { return r.clone().settled(k.age) } }
+    Rig.bare(lanes).settled(k.age)
+}
+
+pub fn Rig.load(k: Look, skin: Map<str, str>, map: Map<str, str>, lanes: u64) -> Rig needs { Mac } {
+    let r = k.rig(lanes)
+    let own = Shelf { files: skin.clone() }
+    let more = Shelf { files: map.clone(), sharp: false }
+    r.hang(mut own, mut more)
+    own.asking = false
+    more.asking = false
+    r.hang(mut own, mut more)
+    r
+}

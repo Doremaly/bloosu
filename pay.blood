@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy) pub struct Haul { great: u64 = 0, ok: u64 = 0, meh: u64 = 0, miss: u64 = 0, ticks_lost: u64 = 0, tails: u64 = 0, best: u64 = 0, accuracy: f64 = 1.0, old: u64 = 0 }
+@derive(Copy) pub struct Haul { perfect: u64 = 0, great: u64 = 0, good: u64 = 0, ok: u64 = 0, meh: u64 = 0, miss: u64 = 0, ticks_lost: u64 = 0, tails: u64 = 0, best: u64 = 0, accuracy: f64 = 1.0, old: u64 = 0 }
 
 pub fn Haul.hits(h: Haul) -> f64 { (h.great + h.ok + h.meh + h.miss).to_f64() }
 
@@ -133,6 +133,7 @@ fn Strength.pay_accuracy(s: Strength, h: Haul, mods: Mods, classic: bool, hard: 
 }
 
 pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
+    if m.lanes > 0 { return s.lanes_pp(m.mods, given) }
     let h = given
     let mods = m.mods
     let rate = mods.rate()

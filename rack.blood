@@ -1,0 +1,220 @@
+namespace bloosu
+
+const LONG_BODY: f32 = 32800.0
+const DULLED: u32 = 0xFFA9A9A9
+const SINKS: f64 = 80.0
+const LAMP_FADES: f64 = 250.0
+const FLARES: f64 = 200.0
+const BURN_FADES: f64 = 120.0
+const CALL_LASTS: f64 = 220.0
+
+fn Rig.deck(g: Rig, r: Room, s: Settings, rate: f64) -> Deck {
+    let k = (r.h / TALLEST).min(r.w * 0.94 / g.whole.max(1.0))
+    Deck.sized(r, g.whole * k, 0.0, g.hit * r.h / TALLEST, s, rate)
+}
+
+fn Rig.scale(g: Rig, d: Deck) -> f32 { d.w / g.whole.max(1.0) }
+
+fn Rig.left_of(g: Rig, d: Deck, k: u64) -> f32 { d.x + g.lefts[k] * g.scale(d) }
+
+fn Rig.tone(g: Rig, name: str, spare: u32) -> u32 { g.tones.lookup(name) ?? spare }
+
+fn Rig.high(g: Rig, d: Deck, pic: Pic) -> f32 { if pic.w > 0.0 { pic.h / pic.w * g.note * g.scale(d) } else { 0.3 * COLUMN * g.scale(d) } }
+
+fn solid(c: u32) -> u32 { if c >> 24 == 0 { c | 0xFF000000 } else { c } }
+
+fn doubled(c: u32) -> u32 { faded(c, (c >> 24).to_f32() / 255.0) }
+
+fn shot(frames: Vec<Pic>, since: f64, length: f64, loops: bool) -> Pic {
+    if frames.is_empty() { return Pic {} }
+    let i = (since.max(0.0) / length).to_u64()
+    frames[if loops { i % frames.len() } else { std.num.min(i, frames.len() - 1) }]
+}
+
+fn brisk(frames: Vec<Pic>) -> f64 { (170.0 / std.num.max(frames.len(), 1).to_f64()).max(1000.0 / 60.0) }
+
+@derive(Copy) struct Mist { near: f32 = -1000000.0, far: f32 = -1000000.0 }
+
+fn Mist.at(m: Mist, high: f32) -> f32 { if m.far <= m.near { 1.0 } else { ((high - m.near) / (m.far - m.near)).clamp(0.0, 1.0) } }
+
+@derive(Copy) struct Cut { x: f32, w: f32, low: f32, high: f32, foot: f32 = 1.0, head: f32 = 0.0 }
+
+fn Paint.slice(mut c: Paint, d: Deck, pic: Pic, a: Cut, tone: u32, m: Mist, add: bool) {
+    let cuts = [a.low, m.near.clamp(a.low, a.high.max(a.low)), m.far.clamp(a.low, a.high.max(a.low)), a.high]
+    for i in 0..3u64 {
+        let (low, high) = (cuts[i], cuts[i + 1])
+        if high <= low || (m.at(low) <= 0.0 && m.at(high) <= 0.0) { continue }
+        let (near, far) = (faded(tone, m.at(low)), faded(tone, m.at(high)))
+        let room = d.span(a.x, a.w, low, high)
+        if pic.id >= PICTURES {
+            c.fade(d, room, near, far)
+            continue
+        }
+        let (from, to) = (a.foot + (a.head - a.foot) * (low - a.low) / (a.high - a.low), a.foot + (a.head - a.foot) * (high - a.low) / (a.high - a.low))
+        if d.up { c.ribbon(pic.id, room, from, to, near, far, add) } else { c.ribbon(pic.id, room, to, from, far, near, add) }
+    }
+}
+
+fn Paint.stand(mut c: Paint, d: Deck, pic: Pic, x: f32, w: f32, low: f32, high: f32, tone: u32) { if pic.id < PICTURES { c.slice(d, pic, Cut { x, w, low, high }, tone, Mist {}, false) } }
+
+fn Play.draw_back(p: Play, mut c: Paint, d: Deck, g: Rig, at: f64) {
+    let k = g.scale(d)
+    if !g.left.is_empty() { c.ribbon(g.left[0].id, Area { x: d.x - g.left[0].w * k, y: 0.0, w: g.left[0].w * k, h: d.h }, 0.0, 1.0, WHITE, WHITE, false) }
+    if !g.right.is_empty() { c.ribbon(g.right[0].id, Area { x: d.x + d.w, y: 0.0, w: g.right[0].w * k, h: d.h }, 0.0, 1.0, WHITE, WHITE, false) }
+    let line = doubled(g.tone("colourcolumnline", WHITE))
+    for i in 0..g.lanes {
+        let (x, w) = (g.left_of(d, i), g.wide[i] * k)
+        c.plate(Area { x, y: 0.0, w, h: d.h }, 0.0, doubled(g.tone("colour${i + 1}", 0xFF000000)))
+        if g.lines[i] > 0.0 { c.plate(d.span(x, g.lines[i] * 0.74 * k, 0.0, d.h), 0.0, line) }
+        if g.lines[i + 1] > 0.0 && (g.closed || i + 1 == g.lanes) { c.plate(d.span(x + w, g.lines[i + 1] * 0.74 * k, 0.0, d.h), 0.0, line) }
+    }
+    if !g.hint.is_empty() {
+        let half = g.hint[0].h * 0.72 * k
+        c.stand(d, g.hint[0], d.x, d.w, -half, half, WHITE)
+    }
+    if g.judged { c.plate(d.span(d.x, d.w, -0.5 * k, 0.5 * k), 0.0, faded(solid(g.tone("colourjudgementline", WHITE)), 0.9)) }
+    for i in 0..g.lanes {
+        let left = 1.0 - part_of(at, p.stage.lit[i], LAMP_FADES)
+        let warm: f32 = if p.game.held & (1 << i) != 0 { 1.0 } else if at < p.stage.lit[i] { 0.0 } else { left }
+        if warm <= 0.0 { continue }
+        let (x, w, low) = (g.left_of(d, i), g.wide[i] * k, g.lamp_at * k - d.deep)
+        let tone = faded(solid(g.tone("colourlight${i + 1}", WHITE)), warm)
+        if !g.lamp.is_empty() { c.stand(d, shot(g.lamp, at, 1000.0 / g.beat, true), x, w, low, low + g.lamp[0].h * k * warm, tone) } else if !g.names.contains("stagelight") { c.fade(d, d.span(x, w, low, low + d.h * 0.42 * warm), faded(tone, 0.24), faded(tone, 0.0)) }
+    }
+}
+
+fn Play.draw_caps(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
+    let k = g.scale(d)
+    for i in 0..g.lanes {
+        let down = p.game.held & (1 << i) != 0 || (at >= p.stage.lit[i] && at - p.stage.lit[i] < SINKS)
+        let frames = if down { g.sunk[i] } else { g.keys[i] }
+        if frames.is_empty() { continue }
+        let pic = l.frame(frames, at)
+        c.stand(d, pic, g.left_of(d, i), g.wide[i] * k, -d.deep, pic.h * k - d.deep, WHITE)
+    }
+}
+
+fn Play.draw_tail(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, i: u64, now: f64, at: f64, m: Mist) {
+    let o = p.game.map.objects[i]
+    let fate = p.game.fates[i]
+    let lost = !fate.tracking && (fate.broken || fate.head is .Miss)
+    if fate.done && !lost { return }
+    let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
+    if alpha <= 0.0 { return }
+    let tint = faded(if lost { DULLED } else { WHITE }, alpha)
+    let own = faded(if lost { ASHEN } else { lane_tone(o.lane, g.lanes) }, alpha)
+    let (start, end) = (d.far(p.stage.falls[i].0 - now), d.far(p.stage.falls[i].1 - now))
+    let low = if at >= o.start && fate.head.landed() && !lost { start.max(0.0) } else { start }
+    let (x, w, k) = (g.left_of(d, o.lane), g.wide[o.lane] * g.scale(d), g.scale(d))
+    let (cap, tail) = (if g.heads[o.lane].is_empty() { Pic {} } else { l.frame(g.heads[o.lane], at) }, if g.tails[o.lane].is_empty() { Pic {} } else { l.frame(g.tails[o.lane], at) })
+    let (tall, over) = (g.high(d, cap), g.high(d, tail))
+    let (bottom, top) = (low + tall / 2.0, end + over / 2.0)
+    if top > bottom {
+        let reach = if g.stretched ?? false { top - start - tall / 2.0 } else { LONG_BODY * k }
+        let body = if fate.tracking { shot(g.bodies[o.lane], at - p.stage.gripped[o.lane], 30.0, true) } else { shot(g.bodies[o.lane], 0.0, 30.0, true) }
+        let from = bottom.max(-d.deep)
+        if top > from { c.slice(d, body, Cut { x, w, low: from, high: top, foot: (top - from) / reach.max(1.0), head: 0.0 }, if body.id < PICTURES { tint } else { faded(own, 0.5) }, m, false) }
+    }
+    let from = end.max(bottom)
+    if end + over > from { c.slice(d, tail, Cut { x, w, low: from, high: end + over, foot: (from - end) / over, head: 1.0 }, if tail.id < PICTURES { tint } else { own }, m, false) }
+    c.slice(d, cap, Cut { x, w, low, high: low + tall }, if cap.id < PICTURES { tint } else { own }, m, false)
+}
+
+fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
+    let m = if p.game.map.mods.has(.Hidden) { Mist { near: p.cover(d) * 0.65, far: p.cover(d) } } else { Mist {} }
+    let now = depth_of(p.stage.turns, at)
+    for k in 0..g.lanes {
+        for i in p.falling(d, k, now, at) {
+            if p.game.map.objects[i].kind is .Hold {
+                p.draw_tail(mut c, d, g, l, i, now, at, m)
+                continue
+            }
+            let fate = p.game.fates[i]
+            if fate.done && !(fate.head is .Miss) { continue }
+            let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
+            let pic = if g.notes[k].is_empty() { Pic {} } else { l.frame(g.notes[k], at) }
+            let low = d.far(p.stage.falls[i].0 - now)
+            c.slice(d, pic, Cut { x: g.left_of(d, k), w: g.wide[k] * g.scale(d), low, high: low + g.high(d, pic) }, faded(if pic.id < PICTURES { WHITE } else { lane_tone(k, g.lanes) }, alpha), m, false)
+        }
+    }
+}
+
+fn Play.draw_flares(p: Play, mut c: Paint, d: Deck, g: Rig, at: f64) {
+    let k = g.scale(d)
+    let y = d.at(0.0)
+    for i in 0..g.lanes {
+        let x = g.left_of(d, i) + g.wide[i] * k / 2.0
+        for hit in [p.stage.struck[i], p.stage.prior[i]] {
+            let since = at - hit
+            if since < 0.0 || since >= FLARES { continue }
+            let alpha = if since < SINKS { (since / SINKS).to_f32() } else { 1.0 - part_of(since, SINKS, BURN_FADES) }
+            if !g.flare.is_empty() { c.picture(shot(g.flare, since, brisk(g.flare), false), P { x, y }, g.flares[i] * k, 0.0, faded(WHITE, alpha), true) } else if !g.names.contains("lightingn") { c.plate(d.span(g.left_of(d, i), g.wide[i] * k, 0.0, 12.0 * k), 0.0, faded(WHITE, alpha * 0.7)) }
+        }
+        if g.burn.is_empty() { continue }
+        let since = at - p.stage.gripped[i]
+        let alpha = part_of(since, 0.0, SINKS) * (if p.stage.loosed[i] >= p.stage.gripped[i] { 1.0 - part_of(at, p.stage.loosed[i], BURN_FADES) } else { 1.0 })
+        if since >= 0.0 && alpha > 0.0 { c.picture(shot(g.burn, since, brisk(g.burn), true), P { x, y }, g.burns[i] * k, 0.0, faded(WHITE, alpha), true) }
+    }
+}
+
+fn Verdict.spot(v: Verdict) -> u64 {
+    match v {
+        .Perfect => 0,
+        .Great => 1,
+        .Good => 2,
+        .Ok => 3,
+        .Meh => 4,
+        _ => 5,
+    }
+}
+
+fn Play.draw_call(p: Play, mut c: Paint, frames: Vec<Pic>, place: P, k: f32, at: f64) {
+    let since = at - p.stage.called
+    if since < 0.0 || since > CALL_LASTS || p.stage.call is .None { return }
+    let alpha = part_of(since, 0.0, 20.0) * (1.0 - part_of(since, 180.0, 40.0))
+    let missed = !p.stage.call.landed()
+    let sway = soften(part_of(since, 0.0, 100.0))
+    let grown: f32 = if missed { 1.2 - 0.2 * sway } else if since < 40.0 { 0.8 + 0.2 * part_of(since, 0.0, 40.0) } else if since < 180.0 { 0.85 - 0.15 * part_of(since, 40.0, 40.0) } else { 0.7 - 0.3 * part_of(since, 180.0, 40.0) }
+    c.picture(shot(frames, since, 50.0, true), place, k * grown, if missed { (p.stage.called * 7.13).sin().to_f32() * 0.1 * sway } else { 0.0 }, faded(WHITE, alpha), false)
+}
+
+fn Play.draw_verdict(p: Play, mut c: Paint, d: Deck, word: P, at: f64) needs { Mac } {
+    let g = p.album.rig
+    let i = p.stage.call.spot()
+    let place = P { x: d.x + d.w / 2.0, y: if d.up { d.h - g.call_at * d.unit } else { g.call_at * d.unit } }
+    if i < g.calls.len() && !g.calls[i].is_empty() { p.draw_call(mut c, g.calls[i], place, d.unit, at) } else if !g.names.contains(CALLED[i]) { p.draw_word(mut c, d, word, at) }
+}
+
+fn Play.draw_tally(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) needs { Mac } {
+    let combo = p.game.score.combo
+    let place = P { x: d.x + d.w / 2.0, y: if d.up { d.h - g.combo_at * d.unit } else { g.combo_at * d.unit } }
+    let since = part_of(at, p.stage.broke, 200.0)
+    let red = faded(solid(g.tone("colourbreak", 0xFFFF0000)), 0.8 * (1.0 - since))
+    let grow = 1.0 + 0.4 * (1.0 - soften(part_of(at, p.popped, 300.0)))
+    for (count, k, tint) in [(if at >= p.stage.broke && since < 1.0 { p.stage.lost } else { 0 }, 1.0 + 3.0 * since, red), (combo, 1.0, WHITE)] {
+        if count == 0 { continue }
+        c.warp = .Some(Stance { at: place, y: if tint == WHITE { grow } else { 1.0 } })
+        if l.combo.is_empty() { c.write("$count", place, 46.0 * d.unit * k, .Bold, tint, 0.5) } else { c.figures(l.combo, "$count", l.combo_lap, place, d.unit * k, 0.5, tint) }
+        c.warp = .None
+    }
+}
+
+fn Play.draw_rack(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
+    let g = p.album.rig
+    let d = p.deck(c.room, s)
+    let k = g.scale(d)
+    p.draw_back(mut c, d, g, at)
+    if g.bar > 0.0 { for high in p.bars_ahead(d, at) { c.plate(d.span(d.x, d.w, high, high + g.bar * k), 0.0, g.tone("colourbarline", WHITE)) } }
+    if g.under { p.draw_caps(mut c, d, g, l, at) }
+    p.draw_falls(mut c, d, g, l, at)
+    if !g.under { p.draw_caps(mut c, d, g, l, at) }
+    if !g.bottom.is_empty() {
+        let (pic, big) = (l.frame(g.bottom, at), STABLE * k)
+        c.ribbon(pic.id, Area { x: d.x + (d.w - pic.w * big) / 2.0, y: if d.up { 0.0 } else { d.h - pic.h * big }, w: pic.w * big, h: pic.h * big }, 0.0, 1.0, WHITE, WHITE, false)
+    }
+    if s.bursts { p.draw_flares(mut c, d, g, at) }
+    if s.combo { p.draw_tally(mut c, d, g, l, at) }
+    let y = g.call_at * d.unit
+    let place = P { x: d.x + d.w / 2.0, y: if d.up { d.h - y } else { y } }
+    p.draw_verdict(mut c, d, place, at)
+}

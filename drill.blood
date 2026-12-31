@@ -11,9 +11,11 @@ const LAP: f64 = 500.0
 const HILLS: u64 = 120
 const HILL_TALL: f32 = 40.0
 
+fn Beatmap.starts_at(m: Beatmap, i: u64) -> bool { if m.lanes == 0 { m.objects[i].fresh } else { i == 0 || m.objects[i - 1].start < m.objects[i].start } }
+
 fn Beatmap.drill(m: Beatmap, spot: f64) -> Drill {
     let goal = spot - BEFORE * m.mods.rate()
-    let d = Drill { mods: m.mods, starts: [o.start for o in m.objects], fresh: [o.fresh for o in m.objects], end: m.last_end(), from: 0, to: m.objects.len() - 1 }
+    let d = Drill { mods: m.mods, starts: [o.start for o in m.objects], fresh: [m.starts_at(i) for i in 0..m.objects.len()], end: m.last_end(), from: 0, to: m.objects.len() - 1 }
     for i in 0..d.starts.len() { if d.fresh[i] && d.starts[i] <= goal { d.from = i } }
     d
 }
@@ -38,7 +40,10 @@ fn Drill.close(d: Drill) -> f64 { if d.to + 1 == d.starts.len() { d.end } else {
 fn Drill.pull(mut d: Drill, last: bool, part: f64) {
     let i = d.near(d.starts[0] + part * (d.end - d.starts[0]))
     let was = (d.from, d.to)
-    if last { d.to = std.num.max(i, d.from) } else { d.from = std.num.min(i, d.to) }
+    if last {
+        d.to = std.num.max(i, d.from)
+        while d.to + 1 < d.starts.len() && d.starts[d.to + 1] == d.starts[d.to] { d.to += 1 }
+    } else { d.from = std.num.min(i, d.to) }
     if was != (d.from, d.to) { d.moved = true }
 }
 

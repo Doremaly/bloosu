@@ -101,6 +101,7 @@ const FILM: u32 = 9
 const THUMB: u32 = 10
 const BAR: u32 = 11
 const DROP: u32 = 12
+const RIBBON: u32 = 13
 const CAPSULE: u32 = 20
 const BODY: u32 = 21
 
@@ -229,6 +230,8 @@ pub fn Paint.picture(mut p: Paint, pic: Pic, at: P, k: f32, angle: f32, tint: u3
 }
 
 pub fn Paint.sprite(mut p: Paint, id: u32, at: P, size: P, angle: f32, tint: u32, add: bool, from: f32, to: f32) { p.put(Inst { x: at.x - size.x / 2.0, y: at.y - size.y / 2.0, w: size.x, h: size.y, a: angle, b: if add { 0.0 } else { 1.0 }, c: from, d: to, fill: tint, kind: PICTURE, q: id.to_f32() }) }
+
+pub fn Paint.ribbon(mut p: Paint, id: u32, a: Area, from: f32, to: f32, top: u32, bottom: u32, add: bool) { p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: from, b: to, c: if add { 0.0 } else { 1.0 }, fill: top, edge: bottom, kind: RIBBON, q: id.to_f32() }) }
 
 pub fn Paint.torch(mut p: Paint, at: P, r: f32, dim: f32) { p.put(Inst { w: p.room.w, h: p.room.h, a: at.x, b: at.y, c: r, d: dim, kind: TORCH }) }
 

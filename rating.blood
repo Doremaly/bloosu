@@ -7,12 +7,12 @@ pub struct Rate { rules: str, strength: Strength }
 
 pub struct Job { song: u64, chart: u64, rules: str, map: Beatmap, rater: Rater, bare: bool }
 
-pub fn Score.haul(s: Score, old: u64) -> Haul { Haul { great: s.tally.great, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old } }
+pub fn Score.haul(s: Score, old: u64) -> Haul { Haul { perfect: s.tally.perfect, great: s.tally.great, good: s.tally.good, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old } }
 
-pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 }) }
+pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, if m.lanes > 0 { Haul { perfect: s.circles + s.sliders * 2 } } else { Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 } }) }
 
 pub fn Play.earn(mut p: Play, to: u64) {
-    if p.rater.notes.is_empty() && to > 1 { p.rater = Rater.of(p.game.map) }
+    if p.rater.notes.is_empty() && p.rater.falls.is_empty() && to > 1 { p.rater = Rater.of(p.game.map) }
     if to > p.rated {
         p.rater.feed(p.game.map.mods, to)
         p.strength = p.rater.strength(p.game.map, to)

@@ -1,0 +1,61 @@
+namespace bloosu
+
+const FRAME: f64 = 8.0
+
+fn Pool.ran(mut p: Pool, ms: f64, held: u64, drains: u64) {
+    for _ in 0..(ms / FRAME).to_u64() { p.settle(FRAME, held, drains) }
+}
+
+fn Pool.tallest(p: Pool) -> f32 {
+    let most = 0.0f32
+    for h in p.high { most = most.max(h.abs()) }
+    most
+}
+
+test "a hit lifts the blood under its own lane first" {
+    let p = Pool.of(4)
+    p.strike(1, 1.0)
+    p.ran(48.0, 0, 0)
+    assert p.level(1.5, false) > 0.1
+    assert p.level(3.5, false).abs() < 0.01
+}
+
+test "the wave of a hit reaches the other lanes later" {
+    let p = Pool.of(4)
+    p.strike(0, 1.0)
+    let most = 0.0f32
+    for _ in 0..200u32 {
+        p.settle(FRAME, 0, 0)
+        most = most.max(p.level(3.5, false).abs())
+    }
+    assert most > 0.01
+}
+
+test "the blood and its drops come to rest" {
+    let p = Pool.of(7)
+    for k in 0..7u64 { p.strike(k, 1.0) }
+    assert !p.beads.is_empty()
+    p.ran(6000.0, 0, 0)
+    assert p.beads.is_empty()
+    assert p.tallest() < 0.01
+}
+
+test "a pressed key dents the blood while it is down" {
+    let p = Pool.of(4)
+    p.ran(400.0, 0b100, 0)
+    assert p.level(2.5, false) < -0.03
+    p.ran(6000.0, 0, 0)
+    assert p.level(2.5, false).abs() < 0.01
+}
+
+test "the fastest streams and slow frames never blow the blood up" {
+    for frame in [2.0f64, 16.0, 100.0] {
+        let p = Pool.of(10)
+        for i in 0..600u64 {
+            p.strike(i % 10, 1.0)
+            p.settle(frame, 0b1111111111, 0b1111111111)
+            assert p.tallest() < 6.0
+            for k in 0..10u64 { assert p.level(k.to_f32() + 0.5, false).abs() <= HIGHEST }
+        }
+    }
+}

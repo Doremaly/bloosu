@@ -1,0 +1,114 @@
+namespace bloosu
+
+@derive(Copy) struct Fall { lane: u64, start: f64, end: f64, delta: f64 }
+
+struct Strain {
+    lanes: Vec<f64> = []
+    lasts: Vec<Option<Fall>> = []
+    hard: f64 = 0.0
+    whole: f64 = 1.0
+    top: f64 = 0.0
+    to: f64 = 0.0
+    tops: Vec<f64> = []
+}
+
+const TIRED: f64 = 0.125
+const RESTED: f64 = 0.3
+const LANE_STARS: f64 = 0.018
+
+fn put_in_order(mut keys: Vec<(i64, u64)>, a: u64, b: u64) {
+    if keys[a].0 <= keys[b].0 { return }
+    let held = keys[a]
+    keys[a] = keys[b]
+    keys[b] = held
+}
+
+fn sort_as_stable(mut keys: Vec<(i64, u64)>, from: i64, to: i64) {
+    let (left, right) = (from, to)
+    while left < right {
+        let (i, j) = (left, right)
+        let middle = (left + (right - left) / 2).to_u64()
+        put_in_order(mut keys, i.to_u64(), middle)
+        put_in_order(mut keys, i.to_u64(), j.to_u64())
+        put_in_order(mut keys, middle, j.to_u64())
+        let pivot = keys[middle].0
+        while i <= j {
+            while keys[i.to_u64()].0 < pivot { i += 1 }
+            while pivot < keys[j.to_u64()].0 { j -= 1 }
+            if i > j { break }
+            let held = keys[i.to_u64()]
+            keys[i.to_u64()] = keys[j.to_u64()]
+            keys[j.to_u64()] = held
+            i += 1
+            j -= 1
+        }
+        if j - left <= right - i {
+            sort_as_stable(mut keys, left, j)
+            left = i
+        } else {
+            sort_as_stable(mut keys, i, right)
+            right = j
+        }
+    }
+}
+
+fn Beatmap.falls_in_order(m: Beatmap) -> Vec<Fall> {
+    let rate = m.mods.rate()
+    let keys: Vec<(i64, u64)> = [(m.objects[i].start.round_ties_even().to_i64(), i) for i in 0..m.objects.len()]
+    sort_as_stable(mut keys, 0, keys.len().to_i64() - 1)
+    let out: Vec<Fall> = []
+    for i in 1..keys.len() {
+        let o = m.objects[keys[i].1]
+        out.push(Fall { lane: o.lane, start: o.start / rate, end: o.end / rate, delta: (o.start - m.objects[keys[i - 1].1].start) / rate })
+    }
+    out
+}
+
+fn Strain.of(lanes: u64) -> Strain { Strain { lanes: Vec.filled(lanes, 0.0), lasts: Vec.filled(lanes, Option<Fall>.None) } }
+
+fn Strain.feed(mut s: Strain, falls: Vec<Fall>, i: u64) {
+    let n = falls[i]
+    if i == 0 { s.to = (n.start / SECTION).ceil() * SECTION }
+    while n.start > s.to {
+        s.tops.push(s.top)
+        let gap = (s.to - falls[i - 1].start) / 1000.0
+        s.top = s.hard * TIRED.pow(gap) + s.whole * RESTED.pow(gap)
+        s.to += SECTION
+    }
+    let (held, crossed, near) = (1.0f64, false, n.end - n.start)
+    for last in s.lasts {
+        let .Some(p) = last else { continue }
+        if n.start - 1.0 > p.start {
+            if p.end - 1.0 > n.end { held = 1.25 }
+            if p.end - 1.0 > n.start && n.end - 1.0 > p.end { crossed = true }
+        }
+        near = near.min((n.end - p.end).abs())
+    }
+    let since = n.start - (if s.lasts[n.lane] is .Some(p) { p.start } else { 0.0 })
+    let own = s.lanes[n.lane] * TIRED.pow(since / 1000.0) + 2.0 * held
+    s.lanes[n.lane] = own
+    s.hard = if n.delta <= 1.0 { s.hard.max(own) } else { own }
+    s.whole = s.whole * RESTED.pow(n.delta / 1000.0) + (1.0 + (if crossed { logistic(near, 30.0, 0.27, 1.0) } else { 0.0 })) * held
+    s.top = s.top.max(s.hard + s.whole)
+    s.lasts[n.lane] = .Some(n)
+}
+
+fn Strain.stars(s: Strain) -> f64 {
+    let tops = s.tops.clone()
+    tops.push(s.top)
+    tops.sort_by { a, b => order(b, a) }
+    let (sum, weight) = (0.0f64, 1.0f64)
+    for top in tops {
+        sum += top * weight
+        weight *= FADED_BY
+    }
+    sum * LANE_STARS
+}
+
+fn Strength.lanes_pp(s: Strength, mods: Mods, h: Haul) -> f64 {
+    let hits = (h.perfect + h.great + h.good + h.ok + h.meh + h.miss).to_f64()
+    if hits == 0.0 { return 0.0 }
+    let exact = (h.perfect * 320 + h.great * 300 + h.good * 200 + h.ok * 100 + h.meh * 50).to_f64() / (hits * 320.0)
+    let worth = 8.0 * (s.stars - 0.15).max(0.05).pow(2.2) * (5.0 * exact - 4.0).max(0.0) * (1.0 + 0.1 * (hits / 1500.0).min(1.0))
+    worth * (if mods.has(.NoFail) { 0.75 } else { 1.0 }) * (if mods.has(.Easy) { 0.5 } else { 1.0 })
+}

@@ -89,7 +89,7 @@ const SLIDE: u32 = 0
 const HUM: u32 = 1
 const WHIRL: u32 = 2
 
-pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new(), stereo: f32 = 0.5, early: bool = true }
+pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new(), own: Map<str, u32> = Map.new(), stereo: f32 = 0.5, early: bool = true }
 
 fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> needs { Mac } {
     let out: Map<str, u32> = Map.new()
@@ -125,6 +125,17 @@ fn Kit.learn(mut k: Kit, mut b: Board, files: Map<str, str>) needs { Mac } {
         let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
         k.loaded.insert(path, id)
         b.cries[i].id = id
+    }
+}
+
+fn Kit.study(mut k: Kit, m: Beatmap, files: Map<str, str>) needs { Mac } {
+    k.own = Map.new()
+    for o in m.objects {
+        if o.file.is_empty() || k.own.contains(o.file) { continue }
+        let path = files.lookup(o.file) ?? files.lookup("${o.file}.wav") ?? files.lookup("${o.file}.ogg") ?? continue
+        let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
+        k.loaded.insert(path, id)
+        if id != 0 { k.own.insert(o.file.clone(), id) }
     }
 }
 
@@ -165,7 +176,21 @@ fn Game.sounds_anyway(g: Game, e: Event) -> bool {
     false
 }
 
+fn Game.ring_lane(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
+    let o = g.map.objects[e.object]
+    if !(e.verdict.landed() || e.verdict is .None) || e.node >= o.sounds.len() { return }
+    let (t, bits) = g.struck(e)
+    let pan = k.pan(e.place)
+    let loud = level * (if o.loud > 0.0 { o.loud } else { t.volume })
+    Mac.hit(k.own.lookup(o.file) ?? k.find(t.hit, NAMES[0], t.custom, TAP), loud, pan, tapped)
+    for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), loud, pan, 0.0) } }
+}
+
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
+    if g.map.lanes > 0 {
+        g.ring_lane(k, e, level, tapped)
+        return
+    }
     let o = g.map.objects[e.object]
     let pan = k.pan(e.place)
     if e.verdict is .SmallBonus { return }
@@ -192,6 +217,7 @@ fn Game.ear(g: Game, e: Event) -> Ear {
 pub fn hush() needs { Mac } { for slot in 0..3u32 { Mac.loop_sound(slot, SILENT, 0.0, 0.0) } }
 
 pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
+    if g.map.lanes > 0 { return }
     let (slide, hum, whirl) = (false, false, false)
     let i = g.next
     while g.shown(i) {

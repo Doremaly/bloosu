@@ -78,8 +78,29 @@ if (-not $hold.HasExited) { $hold.Kill() }
 Press 0x0F; Press 0x2C; Press 0x0F; Press 0x1C; Start-Sleep 8; Picture "9-video"
 Press 0x01; Picture "10-video-pause"; Press 0x01
 Close-Game "log2"
+Open-Game "log4" "--measure", "`"$PSScriptRoot\lanes.osz`""
+Picture "12-lanes"; Press 0x1C; Start-Sleep 4
+foreach ($n in 1..60) { $k = (0x20, 0x21, 0x24, 0x25)[$n % 4]; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 30; if ($n -eq 40) { Picture "12-falls" } }
+Picture "12-end"
+Close-Game "log4"
 Open-Game "log3" "--measure"
 Press 0x18; Start-Sleep 1
 foreach ($n in 1..70) { Click -220 -231; if ($game.HasExited) { "closed at skin $n, code $($game.ExitCode)"; exit 1 }; if ($n % 14 -eq 0) { Picture "11-skin-$n" } }
 Close-Game "log3"
+$skin = "$Stable\Skins\lanes"; New-Item -ItemType Directory -Force $skin | Out-Null
+function Plate($name, $w, $h, $colour) { $b = New-Object System.Drawing.Bitmap $w, $h; [System.Drawing.Graphics]::FromImage($b).Clear([System.Drawing.Color]::FromName($colour)); $b.Save("$skin\$name.png") }
+Plate "mania-key1" 60 120 "DimGray"; Plate "mania-key1D" 60 120 "Gold"; Plate "mania-key2" 60 120 "Gray"; Plate "mania-key2D" 60 120 "Gold"
+Plate "mania-note1" 60 20 "White"; Plate "mania-note2" 60 40 "DeepSkyBlue"; Plate "mania-stage-left" 12 768 "Gold"; Plate "mania-stage-light" 60 300 "SeaGreen"; Plate "mania-hit0" 120 40 "Red"
+Set-Content "$skin\skin.ini" "[General]", "Version: 2.5", "[Mania]", "Keys: 4", "ColumnWidth: 45,60,60,45", "Colour1: 60,0,0,255"
+foreach ($look in "lanes", "Blood (built in)") {
+    $settings = "$env:APPDATA\Bloosu\settings.json"
+    $told = [IO.File]::ReadAllText($settings) -replace '"skin":"(\\.|[^"\\])*"', "`"skin`":`"$look`""
+    if (-not $told.Contains("`"skin`":`"$look`"")) { "no skin in the settings"; exit 1 }
+    [IO.File]::WriteAllText($settings, $told)
+    Open-Game "log5" "--measure", "$PSScriptRoot\lanes.osz"
+    Press 0x1C; Start-Sleep 4
+    foreach ($n in 1..40) { $k = (0x20, 0x21, 0x24, 0x25)[$n % 4]; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 30 }
+    Picture "13-$($look.Split(' ')[0])"
+    Close-Game "log5"
+}
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200

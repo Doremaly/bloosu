@@ -46,6 +46,7 @@ pub struct Look {
     turns: bool = true
     rate: f64 = 0.0
     fonts: [str; 3] = ["default", "score", "score"]
+    rigs: Vec<Rig> = []
     age: f64 = 2.7
     ink: Option<u32> = .None
     faint: Option<u32> = .None
@@ -187,8 +188,10 @@ pub fn Look.load(skin: Skin) -> Look needs { Mac, std.sys.Fs } {
     let k = Look {}
     if skin.files.lookup("skin.ini") is .Some(path) {
         let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] }
+        let text = bytes.to_str() catch { std.Malformed { .. } => latin(bytes) }
         k.age = 1.0
-        k.read(bytes.to_str() catch { std.Malformed { .. } => latin(bytes) })
+        k.read(text)
+        k.rigs = rigs_in(text)
     }
     k.gather(Shelf { files: skin.files.clone() })
     k

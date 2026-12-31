@@ -9,21 +9,18 @@ const FRINGE: f32 = 16.0
 const MOST_SEED: f64 = 2147483647.0
 const WIDEST_OWN: f64 = 11.0
 
-pub fn Mods.tunable(m: Mods) -> bool {
-    for t in TWISTS { if m.has(t.of) { return true } }
-    false
-}
+const NOT_FALLING: [u64; 12] = [SD_TAILS, HD_RINGS, DA_SIZE, DA_APPROACH, DA_MORE, CL_HEADS, CL_LOCK, CL_TAILS, CL_EARLY, CL_DRAIN, RD_SHARP, MR_AXES]
 
-fn Mods.turns(m: Mods) -> Vec<Turn> {
+fn App.turns(a: App) -> Vec<Turn> {
     let out: Vec<Turn> = []
     let y: f32 = 10.0
     let last: Option<Mod> = .None
     for i in 0..TWISTS.len() {
-        if !m.has(TWISTS[i].of) { continue }
+        if !a.mods.has(TWISTS[i].of) || (a.falls() && NOT_FALLING.to_vec().contains(i)) { continue }
         let opens = last != .Some(TWISTS[i].of)
         last = .Some(TWISTS[i].of)
         if opens { y += TUNER_HEAD }
-        let h: f32 = if m.span(i) is .Some(_) { 58.0 } else { 42.0 }
+        let h: f32 = if a.mods.span(i) is .Some(_) { 58.0 } else { 42.0 }
         out.push(Turn { at: i, y, h, opens })
         y += h + 4.0
     }
@@ -38,8 +35,8 @@ fn Mods.span(m: Mods, twist: u64) -> Option<(f64, f64)> {
     }
 }
 
-fn Mods.tall(m: Mods) -> f32 {
-    let all = m.turns()
+fn App.tall(a: App) -> f32 {
+    let all = a.turns()
     if all.is_empty() { return 0.0 }
     let last = all[all.len() - 1]
     last.y + last.h + 14.0
@@ -48,7 +45,7 @@ fn Mods.tall(m: Mods) -> f32 {
 fn App.tuner_area(a: App, r: Room) -> Area {
     let clear = clear_area(r)
     let y = clear.y + clear.h + 10.0
-    Area { x: (clear.x + clear.w - TUNER).max(8.0), y, w: TUNER, h: a.mods.tall().min(r.h - 200.0 - y) }
+    Area { x: (clear.x + clear.w - TUNER).max(8.0), y, w: TUNER, h: a.tall().min(r.h - 200.0 - y) }
 }
 
 fn App.turn_area(a: App, r: Room, t: Turn) -> Area {
@@ -93,7 +90,7 @@ fn App.twist(mut a: App, twist: u64, v: f64) {
 
 fn App.drag_twist(mut a: App, r: Room, twist: u64) {
     let .Some((low, high)) = a.mods.span(twist) else { return }
-    for t in a.mods.turns() {
+    for t in a.turns() {
         if t.at != twist { continue }
         let s = slider_area(a.turn_area(r, t))
         a.twist(twist, low + ((a.pointer.x - s.x) / s.w).to_f64().clamp(0.0, 1.0) * (high - low))
@@ -121,7 +118,7 @@ pub fn App.type_seed(mut a: App, twist: u64, code: u32) {
 }
 
 fn App.click_tuner(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
-    for t in a.mods.turns() {
+    for t in a.turns() {
         let area = a.turn_area(r, t)
         if revert_area(area).holds(a.pointer) && a.mods.dials[t.at] != PLAIN[t.at] {
             a.mods = a.mods.with(t.at, PLAIN[t.at])
@@ -164,7 +161,7 @@ fn App.touch_tuner(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         if t.kind == PRESSED { a.typing = .None }
     }
     let area = a.tuner_area(r)
-    if t.kind == SCROLLED { a.tuned.aim((a.tuned.to - t.y).clamp(0.0, a.mods.tall() - area.h), t.pace()) }
+    if t.kind == SCROLLED { a.tuned.aim((a.tuned.to - t.y).clamp(0.0, a.tall() - area.h), t.pace()) }
     if t.kind == PRESSED && t.code == ESCAPE {
         a.tuning = false
         return true
@@ -183,7 +180,7 @@ fn App.draw_tuner(a: App, mut c: Paint) needs { Mac } {
     let box = a.tuner_area(c.room)
     c.shadow(box, 12.0, 22.0, 0xB0000000, 0.0)
     c.frame(box, 12.0, BASE, BRIGHT, 1.5)
-    for t in a.mods.turns() {
+    for t in a.turns() {
         let area = a.turn_area(c.room, t)
         let twist = TWISTS[t.at]
         if t.opens && area.y - TUNER_HEAD >= box.y - 4.0 && area.y - 10.0 < box.y + box.h {

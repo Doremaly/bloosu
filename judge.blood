@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy) pub struct Windows { great: f64, ok: f64, meh: f64 }
+@derive(Copy) pub struct Windows { perfect: f64 = -1.0, great: f64, good: f64 = -1.0, ok: f64, meh: f64, miss: f64 = EARLIEST }
 
 pub const LEFT: u8 = 1
 pub const RIGHT: u8 = 2
@@ -22,7 +22,7 @@ pub fn Windows.of(hard: f32) -> Windows {
 
 pub fn Windows.judge(w: Windows, offset: f64) -> Verdict {
     let d = offset.abs()
-    if d <= w.great { .Great } else if d <= w.ok { .Ok } else if d <= w.meh { .Meh } else if d <= EARLIEST { .Miss } else { .None }
+    if d <= w.perfect { .Perfect } else if d <= w.great { .Great } else if d <= w.good { .Good } else if d <= w.ok { .Ok } else if d <= w.meh { .Meh } else if d <= w.miss { .Miss } else { .None }
 }
 
 @derive(Copy) pub struct Spin { angle: Option<f32> = .None, sum: f32 = 0.0, base: f32 = 0.0, top: f32 = 0.0, laps: u64 = 0, paid: u64 = 0 }
@@ -39,6 +39,7 @@ pub struct Fate {
     traced: bool = false
     gripped_at: f64 = -1000000.0
     closed: bool = false
+    broken: bool = false
     key: u8 = 0
     held: u8 = 0
     any_after: Option<f64> = .None
@@ -80,6 +81,8 @@ pub struct Game {
     relaxed: bool = false
     thumb: Thumb = Thumb {}
     clicks: Vec<u8> = []
+    lanes: Vec<Lane> = []
+    held: u64 = 0
     life: Vec<Breath> = []
 }
 
@@ -89,28 +92,38 @@ pub fn Game.new(move map: Beatmap) -> Game {
     let bends = map.mods.bend()
     let sways = if map.mods.has(.Wiggle) { [o.sway(map.mods.dials[WG_POWER]) for o in map.objects] } else { [] }
     let rate = map.mods.rate()
-    let windows = Windows.of(map.hard)
+    let windows = if map.lanes > 0 { Windows.lanes(map) } else { Windows.of(map.hard) }
+    let lanes = map.sorted_lanes()
     let full = Score.flawless(map)
     let health = Health.of(map)
-    let g = Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate) }
+    let g = Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate), lanes }
+    if g.map.lanes > 0 {
+        g.score.lanes = true
+        g.cursor = P {}
+    }
     g.relaxed = g.map.mods.has(.Relax)
     if g.map.mods.has(.Alternate) || g.map.mods.has(.SingleTap) { g.quiet = g.lulls() }
     g
 }
 
-pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(g.map.own)) }
+pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.worth()) }
 
 pub fn Game.finished(g: Game) -> bool { g.next == g.map.objects.len() }
 
 pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.objects[i].start - g.map.objects[i].preempt <= g.now }
 
 pub fn Game.lateness(g: Game, e: Event) -> Option<f64> {
+    if g.map.lanes > 0 { return if e.verdict.landed() { .Some(e.offset) } else { .None } }
     if e.node > 0 || e.whole || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }
 }
 
 pub fn Game.hold(mut g: Game, keys: u8) { g.keys = g.keys | keys }
 
 pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
+    if g.map.lanes > 0 {
+        g.step_lanes(now, cursor)
+        return
+    }
     let before = g.now
     g.health.pass(before, now)
     g.now = now
@@ -136,6 +149,7 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
                 .Circle => g.tick_circle(i),
                 .Slider => g.tick_slider(i),
                 .Spinner => g.tick_spinner(i, before),
+                .Note | .Hold => {}
             }
         }
         i += 1
