@@ -56,6 +56,7 @@ typedef struct {
     AVFrame *frame;
     AVPacket *packet;
     AVStream *stream;
+    int64_t next;
     int w, h, format;
 } Reel;
 
@@ -97,7 +98,9 @@ static bool reel_next(Reel *r, double *at) {
         int told = avcodec_receive_frame(r->codec, r->frame);
         if (told == 0) {
             int64_t start = r->stream->start_time == AV_NOPTS_VALUE ? 0 : r->stream->start_time;
-            *at = (r->frame->best_effort_timestamp - start) * av_q2d(r->stream->time_base) * 1e3;
+            int64_t stamp = r->frame->best_effort_timestamp == AV_NOPTS_VALUE ? r->next : r->frame->best_effort_timestamp;
+            r->next = stamp + r->frame->duration;
+            *at = (stamp - start) * av_q2d(r->stream->time_base) * 1e3;
             return true;
         }
         if (told == AVERROR_EOF) return false;
