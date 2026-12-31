@@ -116,6 +116,7 @@ fn App.tint(mut a: App, r: Room) {
     }
     a.soft = glide(a.soft, soft, a.passed, 0.11)
     a.light = glide(a.light, light, a.passed, 0.11)
+    a.leans = glide(a.leans, if !(a.screen is .Play) { 1.0 } else if old { 0.0 } else { PLAY_LEAN }, a.passed, 0.11)
 }
 
 fn App.push_mark(mut a: App) {

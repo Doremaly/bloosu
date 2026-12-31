@@ -119,6 +119,7 @@ pub struct App {
     fell: f64 = 0.0
     soft: f32 = 0.0
     light: f32 = 0.86
+    leans: f32 = 1.0
     flow: Flow = Flow {}
     pulse: Pulse = Pulse {}
     said: str = ""
@@ -631,6 +632,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.halt is .Falling && now - a.fell > FALLING { a.stop(.Failed) }
     a.play.fall = if a.halt is .Falling | .Failed { ((now - a.fell) / SINKING).clamp(0.0, 1.0).to_f32() } else { 0.0 }
     a.play.shade_by = .Some((a.soft, a.light))
+    a.play.back_at = .Some(a.leaned(c.room))
     if !still {
         let was = a.play.game.now
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
