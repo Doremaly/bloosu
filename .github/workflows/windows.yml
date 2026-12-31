@@ -38,9 +38,10 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          cp build/sdl/lib/x64/SDL3.dll .
-          PATH="$PWD:$PATH" blood test
+          cp build/sdl/lib/x64/SDL3.dll /c/Windows/System32/
+          blood test
       - name: Try
+        if: always()
         shell: pwsh
         run: |
           7z x -y -o"$pwd\try\osu" .github\library.7z | Out-Null
