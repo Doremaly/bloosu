@@ -78,6 +78,11 @@ if (-not $hold.HasExited) { $hold.Kill() }
 Press 0x0F; Press 0x2C; Press 0x0F; Press 0x1C; Start-Sleep 8; Picture "9-video"
 Press 0x01; Picture "10-video-pause"; Press 0x01
 Close-Game "log2"
+Open-Game "log4" "--measure", "`"$PSScriptRoot\lanes.osz`""
+Picture "12-lanes"; Press 0x1C; Start-Sleep 4
+foreach ($n in 1..60) { $k = (0x20, 0x21, 0x24, 0x25)[$n % 4]; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 30; if ($n -eq 40) { Picture "12-falls" } }
+Picture "12-end"
+Close-Game "log4"
 Open-Game "log3" "--measure"
 Press 0x18; Start-Sleep 1
 foreach ($n in 1..70) { Click -220 -231; if ($game.HasExited) { "closed at skin $n, code $($game.ExitCode)"; exit 1 }; if ($n % 14 -eq 0) { Picture "11-skin-$n" } }
