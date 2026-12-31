@@ -38,7 +38,8 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6 };
+static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 8 };
@@ -190,6 +191,11 @@ static const char *const PAINT =
 "uniform vec2 film_size;\n"
 "float box(vec2 at, vec2 b, float r) { vec2 k = abs(at) - b + r; return min(max(k.x, k.y), 0.0) + length(max(k, 0.0)) - r; }\n"
 "vec2 filling(vec2 at, vec2 room, vec2 image) { vec2 k = room / image; vec2 part = k / max(k.x, k.y); return (at - 0.5) * part + 0.5; }\n"
+"vec3 hazed(sampler2D sharp, sampler2D soft, vec2 at, float k) {\n"
+"  ivec2 size = textureSize(soft, 0);\n"
+"  float want = k * float(max(size.x, size.y)) * 0.022;\n"
+"  return mix(texture(sharp, at).rgb, textureLod(soft, at, log2(max(want, 1.0))).rgb, min(want, 1.0));\n"
+"}\n"
 "vec4 shade() {\n"
 "  float px = 1.0 / scale;\n"
 "  if (kind == 2u) return over(fill, texture(atlas, uv).r);\n"
@@ -206,8 +212,7 @@ static const char *const PAINT =
 "  if (kind == 3u) {\n"
 "    vec2 room = half_size * 2.0;\n"
 "    vec2 a = filling(uv, room, now_size), b = filling(uv, room, was_size);\n"
-"    vec3 fresh = mix(texture(now, a).rgb, texture(now_soft, a).rgb, p.y);\n"
-"    vec3 old = mix(texture(was, b).rgb, texture(was_soft, b).rgb, p.y);\n"
+"    vec3 fresh = hazed(now, now_soft, a, p.y), old = hazed(was, was_soft, b, p.y);\n"
 "    float d = box(spot, half_size, p.x);\n"
 "    return over(vec4(mix(old, fresh, fade) * fill.rgb, fill.a), clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  }\n"
@@ -226,7 +231,7 @@ static const char *const PAINT =
 "    return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
 "  }\n"
 "  if (kind == 6u) return over(mix(fill, edge, p.x > 0.5 ? uv.x : uv.y), clamp(0.5 - box(spot, half_size, min(p.y, min(half_size.x, half_size.y))) / px, 0.0, 1.0));\n"
-"  if (kind == 10u) return over(vec4(texture(picture, filling(uv, half_size * 2.0, vec2(p.y, 1.0)), -0.5).rgb * fill.rgb, fill.a), clamp(0.5 - box(spot, half_size, p.x) / px, 0.0, 1.0));\n"
+"  if (kind == 10u) return over(vec4(texture(picture, filling(vec2((spot.x - p.w * spot.y) / (half_size.x + abs(p.w) * half_size.y) * 0.5 + 0.5, uv.y), vec2(half_size.x + abs(p.w) * half_size.y, half_size.y), vec2(p.y, 1.0)), -0.5).rgb * fill.rgb, fill.a), clamp(0.5 - box(spot, half_size, p.x) / px, 0.0, 1.0));\n"
 "  if (kind == 12u) {\n"
 "    float y = clamp(spot.y / half_size.y, -1.0, 1.0);\n"
 "    float f = abs(spot.x) - half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
@@ -283,7 +288,7 @@ static struct {
     double cover_at;
     _Atomic uint32_t cover_want;
     SDL_Mutex *cover_lock;
-    Image cover_sharp, cover_soft;
+    Image cover_sharp, cover_soft[HAZES];
     uint32_t pen_x, pen_y, shelf;
     Kept kept[SLOTS];
     uint32_t kept_len;
@@ -432,6 +437,12 @@ static Texture texture(int w, int h, GLint inside, GLenum format, GLenum type, c
     return t;
 }
 
+static Texture upload_haze(const Image *levels) {
+    Texture t = texture(levels[0].w, levels[0].h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, levels[0].bits, true);
+    for (int i = 1; i < HAZES && levels[i].bits; i++) gl.TexImage2D(GL_TEXTURE_2D, i, GL_RGBA8, levels[i].w, levels[i].h, 0, GL_RGBA, GL_UNSIGNED_BYTE, levels[i].bits);
+    return t;
+}
+
 static Texture upload(Image image, bool mips) { return texture(image.w, image.h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, image.bits, mips); }
 
 static void forget(Texture t) {
@@ -494,7 +505,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.5.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.5.1", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -763,7 +774,11 @@ uint32_t bc_event(Touch *out) {
 
 double bc_due(void) { return g.due; }
 
-static void hang_cover(Image sharp, Image soft) {
+static void drop_haze(Image *levels) {
+    for (int i = 0; i < HAZES; i++) free(levels[i].bits);
+}
+
+static void hang_cover(Image sharp, const Image *soft) {
     if (g.was.id != g.now.id) {
         forget(g.was);
         if (g.was_soft.id != g.was.id) forget(g.was_soft);
@@ -771,18 +786,20 @@ static void hang_cover(Image sharp, Image soft) {
     g.was = g.now;
     g.was_soft = g.now_soft;
     g.now = upload(sharp, true);
-    g.now_soft = upload(soft, false);
+    g.now_soft = upload_haze(soft);
     g.cover_at = g.target.id ? -1.0 : bc_now();
 }
 
 static void take_cover(void) {
     SDL_LockMutex(g.cover_lock);
-    Image sharp = g.cover_sharp, soft = g.cover_soft;
-    g.cover_sharp = g.cover_soft = (Image){ 0 };
+    Image sharp = g.cover_sharp, soft[HAZES];
+    memcpy(soft, g.cover_soft, sizeof soft);
+    g.cover_sharp = (Image){ 0 };
+    memset(g.cover_soft, 0, sizeof g.cover_soft);
     SDL_UnlockMutex(g.cover_lock);
     if (sharp.bits) hang_cover(sharp, soft);
     free(sharp.bits);
-    free(soft.bits);
+    drop_haze(soft);
 }
 
 static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE ? (uint32_t)i->q : i->kind == THUMB ? PICTURES + (uint32_t)i->q : UINT32_MAX; }
@@ -922,10 +939,8 @@ static Image open_image(const char *path) {
     return out;
 }
 
-static Image shrink(Image from, int most) {
-    double k = (double)most / MAX(from.w, from.h);
-    if (k >= 1.0) k = 1.0;
-    Image out = { NULL, MAX(1, (int)lround(from.w * k)), MAX(1, (int)lround(from.h * k)) };
+static Image shrink_to(Image from, int w, int h) {
+    Image out = { NULL, w, h };
     out.bits = malloc((size_t)out.w * out.h * 4);
     for (int y = 0; y < out.h; y++) {
         int top = (int)((int64_t)y * from.h / out.h), low = MAX(top + 1, (int)((int64_t)(y + 1) * from.h / out.h));
@@ -937,6 +952,11 @@ static Image shrink(Image from, int most) {
         }
     }
     return out;
+}
+
+static Image shrink(Image from, int most) {
+    double k = MIN(1.0, (double)most / MAX(from.w, from.h));
+    return shrink_to(from, MAX(1, (int)lround(from.w * k)), MAX(1, (int)lround(from.h * k)));
 }
 
 static void soften(Image image, float sigma) {
@@ -963,26 +983,36 @@ static void soften(Image image, float sigma) {
     free(line);
 }
 
+static void haze(Image from, Image *levels) {
+    memset(levels, 0, sizeof(Image) * HAZES);
+    for (int i = 0; i < HAZES; i++) {
+        levels[i] = i ? shrink_to(levels[i - 1], MAX(1, levels[0].w >> i), MAX(1, levels[0].h >> i)) : shrink(from, 1280);
+        soften(levels[i], i ? HAZE * 0.866f : HAZE);
+        if (levels[i].w == 1 && levels[i].h == 1) break;
+    }
+}
+
 typedef struct { char *path; uint32_t want; } Errand;
 
 static int SDLCALL load_cover(void *ctx) {
     Errand *job = ctx;
     Image whole = open_image(job->path);
     if (whole.bits) {
-        Image sharp = shrink(whole, 1920), soft = shrink(whole, 320);
-        soften(soft, 12.0f);
+        Image sharp = shrink(whole, 1920), soft[HAZES];
+        haze(whole, soft);
         free(whole.bits);
         SDL_LockMutex(g.cover_lock);
         if (job->want == g.cover_want) {
-            Image old = g.cover_sharp, dim = g.cover_soft;
+            Image old = g.cover_sharp, dim[HAZES];
+            memcpy(dim, g.cover_soft, sizeof dim);
+            memcpy(g.cover_soft, soft, sizeof soft);
+            memcpy(soft, dim, sizeof dim);
             g.cover_sharp = sharp;
-            g.cover_soft = soft;
             sharp = old;
-            soft = dim;
         }
         SDL_UnlockMutex(g.cover_lock);
         free(sharp.bits);
-        free(soft.bits);
+        drop_haze(soft);
     }
     free(job->path);
     free(job);

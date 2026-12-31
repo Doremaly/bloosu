@@ -18,7 +18,7 @@ pub struct Song {
 
 pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
-@derive(std.Json) pub struct Past { chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", grade: str = "", replay: str = "", own: bool = false }
+@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", grade: str = "", replay: str = "", own: bool = false }
 
 pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], trouble: str = "" }
 
@@ -154,12 +154,15 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
     let ranks = db.ints(SCORES, "Rank")?
     let gone = db.ints(SCORES, "DeletePending")?
     let lists = db.lists(SCORES, "Files")?
+    let players = db.ints(SCORES, "User")?
+    let users = db.texts("class_RealmUser", "Username")?
     let out: Vec<Past> = []
     for key in charts.keys_view() {
         if (gone.lookup(key) ?? 0) != 0 { continue }
         let replay = ""
         for f in lists.lookup(key) ?? [] { if linked(files.links, f) is .Some(h) { replay = text_of(files.hashes, h) } }
         out.push(Past {
+            by: if linked(players, key) is .Some(u) { text_of(users, u) } else { "" },
             chart: text_of(charts, key),
             total: std.num.max(totals.lookup(key) ?? 0, 0).to_u64(),
             best: std.num.max(bests.lookup(key) ?? 0, 0).to_u64(),

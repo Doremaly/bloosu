@@ -79,6 +79,10 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "static float leg(float2 p, float2 a, float2 b) { float2 d = b - a; float t = saturate(dot(p - a, d) / max(dot(d, d), 1e-6)); return length(p - a - d * t); }\n"
 "static float2 filling(float2 uv, float2 room, float2 image) { float2 k = room / image; float2 part = k / max(k.x, k.y); return (uv - 0.5) * part + 0.5; }\n"
 "static float4 over(float4 c, float a) { a *= c.a; return float4(c.rgb * a, a); }\n"
+"static float3 hazed(texture2d<float> sharp, texture2d<float> soft, sampler s, float2 at, float k) {\n"
+"  float want = k * float(max(soft.get_width(), soft.get_height())) * 0.022;\n"
+"  return mix(sharp.sample(s, at).rgb, soft.sample(s, at, level(log2(max(want, 1.0)))).rgb, min(want, 1.0));\n"
+"}\n"
 "fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]], texture2d<float> film [[texture(6)]]) {\n"
 "  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
 "  float px = 1.0 / view.scale;\n"
@@ -96,8 +100,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  if (v.kind == 3) {\n"
 "    float2 room = v.half_size * 2.0;\n"
 "    float2 a = filling(v.uv, room, view.now), b = filling(v.uv, room, view.was);\n"
-"    float3 fresh = mix(now.sample(s, a).rgb, now_soft.sample(s, a).rgb, v.p.y);\n"
-"    float3 old = mix(was.sample(s, b).rgb, was_soft.sample(s, b).rgb, v.p.y);\n"
+"    float3 fresh = hazed(now, now_soft, s, a, v.p.y), old = hazed(was, was_soft, s, b, v.p.y);\n"
 "    float d = box(v.local, v.half_size, v.p.x);\n"
 "    return over(float4(mix(old, fresh, view.fade) * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
 "  }\n"
@@ -117,7 +120,8 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    return over(v.fill, saturate(0.5 - d / px));\n"
 "  }\n"
 "  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
-"  if (v.kind == 10) return over(float4(picture.sample(s, filling(v.uv, v.half_size * 2.0, float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
+"  float wider = v.half_size.x + abs(v.p.w) * v.half_size.y;\n"
+"  if (v.kind == 10) return over(float4(picture.sample(s, filling(float2((v.local.x - v.p.w * v.local.y) / wider * 0.5 + 0.5, v.uv.y), float2(wider, v.half_size.y), float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
 "  if (v.kind == 12) {\n"
 "    float y = clamp(v.local.y / v.half_size.y, -1.0, 1.0);\n"
 "    float f = abs(v.local.x) - v.half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
@@ -154,6 +158,8 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 @end
 @interface Boss : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @end
+
+static const float HAZE = 1.7f;
 
 typedef struct { uint64_t key; Slot slot; } Kept;
 
@@ -715,19 +721,23 @@ static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage)
 }
 
 static bool load_cover(const uint8_t *path, size_t len, id<MTLTexture> __strong *sharp, id<MTLTexture> __strong *soft) {
-    CGImageRef image = open_image(path, len, 1920), small = open_image(path, len, 320);
+    CGImageRef image = open_image(path, len, 1920), small = open_image(path, len, 1280);
     bool ok = image && small;
     if (ok) {
         *sharp = upload(image, true, MTLTextureUsageShaderRead);
-        id<MTLTexture> raw = upload(small, false, MTLTextureUsageShaderRead);
-        *soft = flat_texture(MTLPixelFormatBGRA8Unorm, raw.width, raw.height, false, MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite, MTLStorageModePrivate);
-        MPSImageGaussianBlur *blur = [[MPSImageGaussianBlur alloc] initWithDevice:g.device sigma:12.0];
+        id<MTLTexture> raw = upload(small, true, MTLTextureUsageShaderRead);
+        *soft = flat_texture(MTLPixelFormatBGRA8Unorm, raw.width, raw.height, true, MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite, MTLStorageModePrivate);
+        MPSImageGaussianBlur *blur = [[MPSImageGaussianBlur alloc] initWithDevice:g.device sigma:HAZE];
         blur.edgeMode = MPSImageEdgeModeClamp;
         id<MTLCommandBuffer> cmd = [g.queue commandBuffer];
         id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
         [blit generateMipmapsForTexture:*sharp];
+        [blit generateMipmapsForTexture:raw];
         [blit endEncoding];
-        [blur encodeToCommandBuffer:cmd sourceTexture:raw destinationTexture:*soft];
+        for (NSUInteger i = 0; i < raw.mipmapLevelCount; i++) {
+            NSRange level = NSMakeRange(i, 1), slice = NSMakeRange(0, 1);
+            [blur encodeToCommandBuffer:cmd sourceTexture:[raw newTextureViewWithPixelFormat:raw.pixelFormat textureType:MTLTextureType2D levels:level slices:slice] destinationTexture:[*soft newTextureViewWithPixelFormat:raw.pixelFormat textureType:MTLTextureType2D levels:level slices:slice]];
+        }
         [cmd commit];
         [cmd waitUntilCompleted];
     }

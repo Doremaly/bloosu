@@ -106,11 +106,18 @@ pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
     a.board_at = 0
     a.library.open(song)
     a.peek()
+    a.hang_back()
     if !moved && a.heard is .Some(_) { return }
     a.chosen = Mac.now()
-    if a.library.songs[song].back.is_empty() && a.map is .Some(m) { a.library.songs[song].back = a.library.songs[song].files.lookup(plain(m.back)) ?? "" }
-    let back = a.library.songs[song].back
-    if !back.is_empty() { Mac.cover(back) }
+}
+
+fn App.hang_back(mut a: App) needs { Mac } {
+    let own = if a.map is .Some(m) { a.library.songs[a.song].files.lookup(plain(m.back)) ?? "" } else { "" }
+    if a.library.songs[a.song].back.is_empty() { a.library.songs[a.song].back = own.clone() }
+    if own.is_empty() { own = a.library.songs[a.song].back.clone() }
+    if own == a.back || own.is_empty() { return }
+    Mac.cover(own)
+    a.back = own
 }
 
 fn Beatmap.facts(m: Beatmap) -> Facts {
@@ -336,16 +343,23 @@ fn panel_left(r: Room, y: f32) -> f32 {
     shelf(r) + 105.0 * (1.0 - (1.0 - d * d * 0.92).sqrt())
 }
 
+fn Room.snap(r: Room, v: f32) -> f32 { (v * r.scale).round() / r.scale }
+
+fn Room.crisp(r: Room, a: Area) -> Area {
+    let y = r.snap(a.y)
+    Area { x: a.x, y, w: a.w, h: r.snap(a.y + a.h) - y }
+}
+
 fn App.song_area(a: App, r: Room, k: Rack, i: u64) -> Area {
     let y = k.song(i, a.flow.unfold) - a.scroll + list_middle(r)
     let x = panel_left(r, y + SONG_H / 2.0) + 14.0 - (if k.open && i == k.row { 16.0 } else { 0.0 })
-    Area { x, y, w: r.w - x + 20.0, h: SONG_H }
+    r.crisp(Area { x, y, w: r.w - x + 20.0, h: SONG_H })
 }
 
 fn App.chart_area(a: App, r: Room, k: Rack, i: u64) -> Area {
     let y = k.chart(i, a.flow.unfold) - a.scroll + list_middle(r)
     let x = panel_left(r, y + CHART_H / 2.0) - 6.0 - (if a.shown[i] == a.chart { 25.0 * a.flow.step } else { 0.0 })
-    Area { x, y, w: r.w - x + 20.0, h: CHART_H }
+    r.crisp(Area { x, y, w: r.w - x + 20.0, h: CHART_H })
 }
 
 fn App.dress(mut a: App, r: Room) needs { std.sys.Fs } {
@@ -443,6 +457,11 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         }
         return
     }
+    if a.grip is .Some(_) && a.panel is .None {
+        if t.kind == MOVED { a.haul(r) }
+        if t.kind == RELEASED && t.code == MOUSE && a.let_go() { a.click(r) }
+        if t.kind == MOVED || t.kind == RELEASED { return }
+    }
     if t.kind == SCROLLED && a.panel is .None {
         if a.pointer.x > r.w / 2.0 {
             let k = a.rack()
@@ -475,7 +494,8 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         F2 => a.surprise(),
         F3 => a.turn_sort(),
         F4 => a.toggle_panel(.Options),
-        MOUSE => a.click(r),
+        MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll) } else { a.click(r) },
+        CLICK_RIGHT => { if a.spot_at(r) is .Some(SPOT_MODS) { a.do_select(SPOT_CLEAR) } }
         _ => {}
     }
 }
@@ -572,6 +592,8 @@ pub fn day_of(date: i64, now: i64, zone: i64) -> str {
     if now - date < 300 * 86400 { "$day, ${std.time.format_civil(at, "%H:%M")}" } else { "$day ${std.time.format_civil(at, "%Y")}" }
 }
 
+fn Past.player(p: Past) -> str { if p.own { "You" } else if p.by.is_empty() { "Guest" } else { p.by.clone() } }
+
 fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     for i in 0..std.num.min(board_room(r), a.board.len() - a.board_at) {
@@ -588,8 +610,10 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
         c.slab(Area { x: end - 44.0, y: area.y, w: 44.0, h: area.h }, 10.0, tone)
         c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
         c.write("#${place + 1}", P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0)
-        c.write("You", P { x: 54.0, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
-        if !past.mods.is_empty() { c.write(past.mods, P { x: 86.0, y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
+        let tags = if past.mods.is_empty() { 0.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
+        let name = fitted(past.player(), 14.0, .Bold, (end - 370.0 - 54.0 - tags).max(40.0))
+        c.write(name, P { x: 54.0, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
+        if tags > 0.0 { c.write(past.mods, P { x: 62.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
         c.write(day_of(past.date, a.today, Mac.zone()), P { x: 54.0, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
         c.write("COMBO", P { x: end - 304.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
         c.write("${past.best}x", P { x: end - 304.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
@@ -679,7 +703,7 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64, open: bool, over: boo
     c.plate(whole, 10.0, base)
     let art = Area { x: left + 150.0, y: area.y, w: whole.w - 150.0, h: area.h }
     c.thumb(art, 0.0, song.back, if over { 1.0 } else { 0.92 }, 0.0)
-    let split = art.w * 0.35
+    let split = c.room.snap(art.x + c.slide.x + art.w * 0.35) - art.x - c.slide.x
     c.ramp(Area { x: art.x - 1.0, y: art.y, w: split + 1.0, h: art.h }, 0.0, base, faded(base, 0.72), true, 0.0)
     c.ramp(Area { x: art.x + split, y: art.y, w: art.w - split, h: art.h }, 0.0, faded(base, 0.72), faded(base, 0.2), true, 0.0)
     let (x, room) = (left + 15.0, whole.w - 50.0)
@@ -801,10 +825,14 @@ fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
     c.veil = k
     c.slide = P { x: away * 620.0 }
     a.draw_list(mut c)
+    a.draw_rail(mut c, .Songs)
     c.slide = P { x: away * -660.0 }
     a.draw_heading(mut c)
     a.draw_tabs(mut c)
-    if a.detailed { a.draw_facts(mut c) } else { a.draw_board(mut c) }
+    if a.detailed { a.draw_facts(mut c) } else {
+        a.draw_board(mut c)
+        a.draw_rail(mut c, .Board)
+    }
     c.slide = P { y: away * -130.0 }
     a.draw_filter(mut c)
     c.slide = P {}

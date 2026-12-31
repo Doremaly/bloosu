@@ -32,7 +32,7 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let card = Area { x: x - 190.0, y: y - 44.0, w: 380.0, h: 150.0 }
     c.shadow(Area { x: card.x, y: card.y + 5.0, w: card.w, h: card.h }, 14.0, 24.0, 0x99000000, SLANT)
     c.slab(card, 14.0, BASE)
-    c.thumb(card, 14.0, song.back, 1.0, SLANT)
+    c.thumb(card, 14.0, a.back, 1.0, SLANT)
     let name = fitted(chart.name, 18.0, .Bold, 420.0)
     c.print(name, P { x, y: y + 136.0 }, 18.0, .Bold, WHITE, 0.5)
     let wide = measure(fixed(chart.stars, 2), 14.0, .Bold) + 35.0
