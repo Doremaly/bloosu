@@ -87,6 +87,7 @@ pub struct App {
     dark: f64 = 0.0
     quit: bool = false
     opened: bool = false
+    lining: bool = false
     held: bool = false
     fold: Fold = .None
     folded: Fold = .Sort
@@ -212,6 +213,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.rest = a.pointer
     a.halt = .None
     a.awake = a.since + 5.0
+    if screen is .Menu { a.lining = false }
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
         a.play.album.close()

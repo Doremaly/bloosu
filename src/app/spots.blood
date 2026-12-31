@@ -30,13 +30,17 @@ const SPOT_SKIP: u64 = 140
 const SPOT_GROUP: u64 = 141
 const SPOT_PACE: u64 = 144
 const SPOT_END: u64 = 145
-const WARMS: u64 = 146
+const SPOT_RUN: u64 = 146
+const SPOT_STOP: u64 = 147
+const SPOT_REEL: u64 = 148
+const WARMS: u64 = 149
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
 pub struct Flow {
     menu: f32 = 0.0
     strip: f32 = 0.0
+    solo: f32 = 0.0
     select: f32 = 0.0
     load: f32 = 0.0
     mods: f32 = 0.0
@@ -54,9 +58,11 @@ pub struct Flow {
     deal: f32 = 1.0
     aside: f32 = 0.0
     drop: f32 = 0.0
+    part: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
+    if a.panel is .Options && a.retro() { return [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }] }
     if a.panel is .Options | .Piles { return [] }
     if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
@@ -102,11 +108,13 @@ fn App.move_on(mut a: App) {
     let t = a.passed
     a.flow.menu = glide(a.flow.menu, on(a.screen is .Menu), t, 0.08)
     a.flow.strip = glide(a.flow.strip, on(a.screen is .Menu && a.opened), t, 0.1)
+    a.flow.solo = glide(a.flow.solo, on(a.lining), t, 0.1)
     a.flow.select = glide(a.flow.select, on(a.screen is .Select), t, 0.1)
     a.flow.load = glide(a.flow.load, on(a.screen is .Load), t, 0.12)
     a.flow.mods = glide(a.flow.mods, on(a.screen is .Select && a.panel is .Mods), t, 0.09)
     a.flow.tune = glide(a.flow.tune, on(a.panel is .Mods && a.tuning), t, 0.06)
     a.flow.options = glide(a.flow.options, on(a.panel is .Options), t, 0.08)
+    if a.retro() && a.flow.options > 0.0 { a.flow.part = glide(a.flow.part, a.part_seen().to_f32().min((OLD_PARTS.len() - 1).to_f32()), t, 0.05) }
     a.flow.drop = glide(a.flow.drop, on(a.unfurled), t, 0.05)
     a.flow.unfold = glide(a.flow.unfold, 1.0, t, 0.08)
     a.flow.shut = glide(a.flow.shut, 0.0, t, 0.08)

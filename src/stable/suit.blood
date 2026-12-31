@@ -5,6 +5,7 @@ namespace bloosu
 pub struct Suit { leaves: Vec<Leaf> = [], spots: Map<str, (u64, u64)> = Map.new(), waits: bool = false, own: u64 = 0, first: u32 = PICTURES }
 
 const CARD: str = "menu-button-background"
+const SCENE: str = "menu-background"
 const EXIT: str = "menu-back"
 const LEAPER: str = "play-skip"
 const GRADE: str = "ranking-grade"
@@ -14,7 +15,7 @@ const MARKED: [[str; 6]; 2] = [["hit300", "hit300g", "hit100", "hit100k", "hit50
 const BESIDE: f64 = 2.2
 
 fn Suit.hang(mut s: Suit, files: Map<str, str>, name: str) -> bool needs { Mac } {
-    for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
+    for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0), ("@2x.jpg", 0.5), (".jpg", 1.0)] {
         let .Some(path) = files.lookup("$name$tail") else { continue }
         let id = Mac.picture_later(path, WIDEST)
         if id >= PICTURES { return false }
@@ -35,6 +36,7 @@ fn Suit.take(mut s: Suit, files: Map<str, str>, key: str, name: str, frames: u64
 pub fn Suit.of(files: Map<str, str>, digits: str) -> Suit needs { Mac } {
     let s = Suit {}
     for name in BENCH { s.take(files, name, if name == "score-x" { "${plain(digits)}-x" } else { name.clone() }, 0) }
+    s.take(files, SCENE, SCENE, 0)
     for name in [EXIT, LEAPER] { s.take(files, name, name, FRAMES) }
     s.own = s.leaves.len()
     s
