@@ -19,11 +19,13 @@ More info → Run anyway.
 
 **Linux** on a 64-bit PC with glibc 2.35 or later: run `bloosu-linux-x64/bloosu`.
 
+**NixOS** on a 64-bit PC: `nix run github:blazee5/bloosu`.
+
 **Mac** with Apple silicon and macOS 15 or later: open `Bloosu.app`. It is not notarized by Apple, so macOS blocks the
 first launch: open System Settings → Privacy & Security and click Open Anyway.
 
-Windows and Linux need a graphics card with OpenGL 3.3. These two versions are new and were only tried on virtual
-machines, so please open an issue if something is wrong.
+Windows and Linux need a graphics card with OpenGL 3.3. These two versions are new and were mostly tried on
+virtual machines, so please open an issue if something is wrong.
 
 ### Maps
 
@@ -104,6 +106,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   `CAMetalDisplayLink` held each frame for 41 ms on an M5 Pro at 120 Hz, this way holds it for 16 to 23 ms.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
   so the music would run 12 ms ahead of the notes.
+- **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.
 - **Presses** are judged by the time of the key event, not by the frame they were seen in.
 - **Score** may differ from osu! on some replays. They store the cursor about 60 times a second, which is not enough
   to repeat every spinner turn and slider end. Hits always match.
@@ -111,6 +114,9 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   up to 8 ms, 1 ms on average. Nightcore and normal speed are exact.
 - **Windows and Linux** draw with OpenGL 3.3 and get the window, input and sound from SDL. SDL gives raw mouse moves
   under X11 a wrong time, so Bloosu takes the time when it reads them.
+- **Sound on Linux** may be asked for in bunches when the sound server uses a big buffer. The song clock follows only the
+  first request of a bunch, or it would jump and hit sounds would come before the notes.
+- **`flake.nix`** wraps the Linux download instead of building Bloosu, because Blood is not in nixpkgs.
 - **Videos** are read by a small build of FFmpeg on every system, because the players in macOS and Windows cannot open
   the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
 - **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
