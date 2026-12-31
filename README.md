@@ -41,14 +41,27 @@ press add map in the menu, or open the file with Bloosu. The map is unpacked int
 
 Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
 
-- Mac: install Xcode Command Line Tools, run `./ffmpeg.sh` once, then `./bundle.sh`.
-- Linux: install Clang 19 or later, git, nasm and SDL 3.4 in `/usr/local`, run `./ffmpeg.sh` once, then
-  `./bundle-linux.sh`.
+- Mac: install Xcode Command Line Tools, run `tools/ffmpeg.sh` once, then `tools/bundle.sh`.
+- Linux: install Clang 19 or later, git, nasm and SDL 3.4 in `/usr/local`, run `tools/ffmpeg.sh` once,
+  then `tools/bundle-linux.sh`.
 - Windows: install Clang, git and the MSVC build tools and unpack `SDL3-devel-3.4.12-VC.zip` into `build/sdl`. Run
-  `./ffmpeg.sh windows` on Linux or in WSL with `gcc-mingw-w64-x86-64` and nasm, copy `build/ffmpeg` over, then run
-  `./bundle-windows.sh` in Git Bash.
+  `tools/ffmpeg.sh windows` on Linux or in WSL with `gcc-mingw-w64-x86-64` and nasm, copy `build/ffmpeg` over, then run
+  `tools/bundle-windows.sh` in Git Bash.
 
 On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the downloads are.
+
+### Files
+
+- `src/app`: the window loop, settings, input, sounds of the interface and what is kept on the disk
+- `src/screens`: the menu, song select, mods, settings, pause and results
+- `src/stable`: the same screens in the look of osu!stable
+- `src/play`: a map being played, breaks, practice and going through replays
+- `src/draw`: shapes, colours, skins and storyboards
+- `src/rules`: maps, judgement, score, health, mods, star rating and pp
+- `src/mania`: the mania mode and its skins
+- `src/files`: reading the libraries of osu!, `.osz` files and replays
+- `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
+- `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
 
 ## What works
 
@@ -193,7 +206,7 @@ osu!stable.
 ## Credits
 
 Videos are decoded by [FFmpeg](https://ffmpeg.org) under the LGPL 2.1. Its source is attached to every release, and
-`ffmpeg.sh` builds it.
+`tools/ffmpeg.sh` builds it.
 
 The rules (hit windows, stacking, sliders, spinners, scoring) and curve maths follow
 [osu!](https://github.com/ppy/osu) and [osu!framework](https://github.com/ppy/osu-framework), used under the MIT licence:
