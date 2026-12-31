@@ -841,8 +841,12 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.bring_replay(path)
         return
     }
+    if plain(path).ends_with(".osk") {
+        a.bring_skin(path)
+        return
+    }
     if !plain(path).ends_with(".osz") {
-        if is_osu(path) { a.adopt(path) } else { a.say("this is not an .osz or .osr file or an osu! folder") }
+        if is_osu(path) { a.adopt(path) } else { a.say("this is not an .osz, .osk or .osr file or an osu! folder") }
         return
     }
     let dir = unpack(path, "${folder(a.home)}/Songs") catch {
