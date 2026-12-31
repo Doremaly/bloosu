@@ -33,7 +33,9 @@ pub fn merged(theirs: Vec<Pile>, kept: Kept) -> Vec<Pile> {
         out.push(p.clone())
     }
     for name in kept.gone { known.insert(name.clone()) }
-    for p in theirs {
+    for given in theirs {
+        let p = given.clone()
+        if p.name.is_empty() { p.name = "Unnamed" }
         if known.contains(p.name) {
             for q in mut out { if q.name == p.name && !q.own { for m in p.maps { if !q.maps.contains(m) { q.maps.push(m.clone()) } } } }
             continue

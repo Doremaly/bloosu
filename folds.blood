@@ -39,7 +39,7 @@ fn App.fold_names(a: App, fold: Fold) -> Vec<str> {
     }
 }
 
-fn App.fold_room(a: App, r: Room, fold: Fold) -> u64 { std.num.min(std.num.min(a.fold_names(fold).len(), FOLD_LINES), ((r.h - 134.0 - FOOT - 20.0) / FOLD_STEP).max(3.0).to_u64()) }
+fn App.fold_room(a: App, r: Room, fold: Fold) -> u64 { std.num.min(std.num.min(a.fold_names(fold).len(), FOLD_LINES), ((r.h - 134.0 - 162.0) / FOLD_STEP).max(3.0).to_u64()) }
 
 fn App.turn_fold(mut a: App, fold: Fold) {
     a.fold = fold

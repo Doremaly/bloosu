@@ -1,0 +1,85 @@
+namespace bloosu
+
+const HUSH: f64 = 0.03
+
+struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, bits: u64, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, row: u64, halt: Halt }
+
+fn App.dial(a: App) -> f64 {
+    let i = a.dragged ?? return 0.0
+    if i < KNOBS.len() { return a.settings.value(KNOBS[i].id) }
+    if i == DRAG_LOW { return a.low }
+    if i == DRAG_HIGH { return a.high }
+    if i >= DRAG_TWIST && i - DRAG_TWIST < a.mods.dials.len() { a.mods.dials[i - DRAG_TWIST] } else { 0.0 }
+}
+
+fn App.sense(a: App, t: Touch) -> Sense {
+    let flags: Vec<f64> = []
+    if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag { flags.push(a.settings.value(k.id)) } } }
+    if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
+    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt }
+}
+
+fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
+    if a.screen != was.screen { return if a.screen is .Load | .Play | .Results { BEGIN } else if a.screen is .Menu || was.screen is .Results | .Play | .Load { BACK } else { PRESS } }
+    if a.halt != was.halt { return if a.halt is .None | .Aim { PRESS } else { OPEN } }
+    if a.panel != was.panel { return if a.panel is .None { SHUT } else { OPEN } }
+    if a.song != was.song { return SONG }
+    if a.chart != was.chart { return LEVEL }
+    if a.mods.bits != was.bits { return if a.mods.bits & was.bits == was.bits { SWITCH_ON } else { SWITCH_OFF } }
+    if a.fold != was.fold { return if a.fold is .None { PRESS } else { OPEN } }
+    if a.shelf != was.shelf || a.opened != was.opened || a.tuning != was.tuning { return if a.shelf == NOWHERE || was.opened && !a.opened || was.tuning && !a.tuning { SHUT } else { OPEN } }
+    if a.query.len() + a.hunt.len() + a.draft.len() != was.letters { return LETTER }
+    if a.dial() != was.dial && was.dial != 0.0 { return NOTCH }
+    let now = a.sense(t).flags
+    if now.len() == was.flags.len() { for i in 0..now.len() { if now[i] != was.flags[i] { return if now[i] > was.flags[i] { SWITCH_ON } else { SWITCH_OFF } } } }
+    if a.detailed != was.detailed { return PRESS }
+    if a.row != was.row { return HOVER }
+    if t.kind == PRESSED && t.code == MOUSE && a.touching(r) != NOWHERE { PRESS } else { SILENT }
+}
+
+fn App.answer(mut a: App, was: Sense, t: Touch, r: Room) needs { Mac } {
+    if a.settings.interface <= 0.0 || (was.screen is .Play && a.screen is .Play && a.halt == was.halt && a.halt is .None | .Aim) { return }
+    let id = a.click_of(was, t, r)
+    if id == SILENT { return }
+    if (id == NOTCH || id == HOVER) && a.now - a.rung < HUSH { return }
+    a.ring_out(id)
+}
+
+fn App.ring_out(mut a: App, id: u32) needs { Mac } {
+    a.rung = a.now
+    Mac.hit(id, (a.settings.interface * a.settings.master).to_f32(), if a.screen is .Play { 0.0 } else { ((a.pointer.x / 1280.0).clamp(0.0, 1.0) - 0.5) * 0.3 }, 0.0)
+}
+
+fn App.touching(a: App, r: Room) -> u64 {
+    if a.spot_at(r) is .Some(id) { return id }
+    if a.panel is .Options {
+        for l in a.lines() { if a.line_area(l).holds(a.pointer) && a.pointer.y > ROWS - 10.0 { return 1000 + l.at } }
+        for k in 0..PARTS.len() { if rail_area(k).holds(a.pointer) { return 1200 + k } }
+        return NOWHERE
+    }
+    if a.panel is .Piles {
+        for i in 0..=a.piles.len() { if a.pile_line(r, i).holds(a.pointer) && a.piles_area(r).holds(a.pointer) { return 2000 + i } }
+        return NOWHERE
+    }
+    if a.panel is .Mods && a.tuning { for t in a.mods.turns() { if a.turn_area(r, t).holds(a.pointer) { return 1300 + t.at } } }
+    if !(a.screen is .Select) { return NOWHERE }
+    match a.item_at(r) {
+        .Head(i) => 1000000 + i,
+        .Song(i) => 2000000 + i,
+        .Chart(i) => 3000000 + i,
+        .None => {
+            if a.detailed || !(a.panel is .None) || !(a.fold is .None) { return NOWHERE }
+            for i in 0..std.num.min(board_room(r), a.board.len() - a.board_at) { if board_line(r, i).catches(a.pointer) { return 4000 + a.board_at + i } }
+            NOWHERE
+        }
+    }
+}
+
+fn App.brush(mut a: App, r: Room) needs { Mac } {
+    if a.screen is .Load || (a.screen is .Play && !(a.halt is .Menu | .Failed)) || a.pointer == a.over_at { return }
+    a.over_at = a.pointer
+    let over = a.touching(r)
+    if over == a.over { return }
+    a.over = over
+    if over != NOWHERE && a.settings.interface > 0.0 && a.now - a.rung >= HUSH { a.ring_out(HOVER) }
+}

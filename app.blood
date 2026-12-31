@@ -101,6 +101,9 @@ pub struct App {
     bare: Vec<str> = []
     memos: Map<str, Memo> = Map.new()
     old: u64 = 0
+    over: u64 = NOWHERE
+    over_at: P = P {}
+    rung: f64 = 0.0
     awake: f64 = 0.0
     drawn: f64 = 0.0
 }
@@ -452,6 +455,12 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    let was = a.sense(t)
+    a.take_touch(t, r)
+    a.answer(was, t, r)
+}
+
+fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.points() { a.pointer = P { x: t.x, y: t.y } }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -539,6 +548,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.listen()
     a.carry_mark(c.room)
     a.warm_up(c.room)
+    a.brush(c.room)
     a.move_on()
     a.scroll = glide(a.scroll, a.goal, a.passed, 0.07)
     a.slid = glide(a.slid, a.slid_to, a.passed, 0.05)
