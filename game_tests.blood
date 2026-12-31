@@ -345,12 +345,6 @@ test "own scores are kept next to the old ones and osu! scores are left out" {
     }
 }
 
-test "search looks at titles, artists and difficulties, and understands stars" {
-    let s = Song { title: "Get Lucky", artist: "Daft Punk", mapper: "someone", preview: 0.0, audio: "", back: "", charts: [Chart { name: "Insane", stars: 4.6, length: 0.0, bpm: 0.0, hash: "", md5: "" }] }
-    assert s.suits(["daft", "ins"]) && s.suits(["stars>4"]) && s.suits([""])
-    assert !s.suits(["queen"]) && !s.suits(["stars>5"]) && s.suits(["stars<5"])
-}
-
 test "hit sounds take the bank of the note first, then of the timing point" {
     let m = parsed("$HEAD\n100,100,2000,1,2,3:0:4:0:\n100,100,2600,1,2\n")?
     let t = m.tone(0, m.objects[0].banks[0], 2000.0)

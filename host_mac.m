@@ -21,7 +21,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
 enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
@@ -121,10 +121,10 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  if (v.kind == 5) {\n"
 "    float c = cos(v.p.x), n = sin(v.p.x);\n"
 "    float2 p = float2(c * v.local.x + n * v.local.y, c * v.local.y - n * v.local.x);\n"
-"    float k = v.half_size.x;\n"
+"    float k = v.half_size.x * (1.0 - v.p.w);\n"
 "    p.y = abs(p.y);\n"
 "    float d = leg(p, float2(k * 0.38, 0.0), float2(-k * 0.3, k * 0.66)) - v.p.y * 0.5;\n"
-"    return over(v.fill, saturate(0.5 - d / px));\n"
+"    return over(v.fill, saturate(0.5 - d / max(px, v.p.z)));\n"
 "  }\n"
 "  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
 "  float wider = v.half_size.x + abs(v.p.w) * v.half_size.y;\n"
@@ -557,6 +557,7 @@ static void take(NSEvent *e) {
         if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
         t.kind = type == NSEventTypeKeyDown ? PRESSED : RELEASED;
         t.code = e.keyCode;
+        t.x = e.modifierFlags & NSEventModifierFlagOption ? 1.0f : 0.0f;
         push(t);
         NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
         for (NSUInteger i = 0; i < text.length; i++) {
@@ -867,6 +868,8 @@ void bc_zoom(float k) {
 }
 
 void bc_frames(uint32_t times) {}
+
+double bc_hertz(void) { return g.window ? g.window.screen.maximumFramesPerSecond : 0.0; }
 
 void bc_pick(uint32_t folder) {
     @autoreleasepool {
@@ -1564,7 +1567,7 @@ void bc_song_start(const uint8_t *path, size_t len, double from, double pitch, d
     a.live = live != 0;
     a.bends = live == 2;
     a.now = a.last = pitch * tempo;
-    a.want = pitch * tempo;
+    a.want = live == 1 ? tempo : pitch * tempo;
     a.song = from;
     a.music_now = 0.0f;
     a.pos = (int64_t)llround(from * 1e-3 * a.rate / a.now);
@@ -1729,6 +1732,15 @@ void bc_cry(uint32_t id, float gain, double rate) { shoot((Shot){ id, gain, 0.0f
 static int rising(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;
     return (x > y) - (x < y);
+}
+
+double bc_lag(void) {
+    os_unfair_lock_lock(&g.lock);
+    uint32_t n = MIN(g.report.photons, LATEST);
+    double sum = 0.0;
+    for (uint32_t i = 1; i <= n; i++) sum += g.photons[(g.report.photons - i) % TAPS];
+    os_unfair_lock_unlock(&g.lock);
+    return n ? sum / n : 0.0;
 }
 
 void bc_report(Report *out) {

@@ -26,7 +26,11 @@ const SPOT_BY: u64 = 80
 const SPOT_PLUS: u64 = 104
 const SPOT_TAB: u64 = 128
 const SPOT_HALT: u64 = 136
-const WARMS: u64 = 140
+const SPOT_SKIP: u64 = 140
+const SPOT_GROUP: u64 = 141
+const SPOT_PACE: u64 = 144
+const SPOT_END: u64 = 145
+const WARMS: u64 = 146
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -48,6 +52,8 @@ pub struct Flow {
     tab: f32 = 0.0
     halt: f32 = 0.0
     deal: f32 = 1.0
+    aside: f32 = 0.0
+    drop: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
@@ -56,10 +62,22 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
     match a.screen {
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
-        .Load => [],
-        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i, a.orders().len()) } for i in 0..a.orders().len()] } else { [] },
+        .Load => a.group_spots(r),
+        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i, a.orders().len()) } for i in 0..a.orders().len()] } else if a.group_at(r) is .Some(_) { a.group_spots(r) } else { a.play_spots(r) },
         .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }] },
     }
+}
+
+fn App.play_spots(a: App, r: Room) -> Vec<Button> {
+    if !(a.halt is .None | .Still) { return [] }
+    let out = a.old_moves(r)
+    if a.spare(a.play.game.now) is .Some(_) { out.push(Button { id: SPOT_SKIP, area: a.skip_spot(r), lean: false }) }
+    out
+}
+
+fn App.group_spots(a: App, r: Room) -> Vec<Button> {
+    let all = a.groups(r)
+    [Button { id: SPOT_GROUP + i, area: all[i].area, lean: false } for i in 0..all.len()]
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
@@ -89,6 +107,7 @@ fn App.move_on(mut a: App) {
     a.flow.mods = glide(a.flow.mods, on(a.screen is .Select && a.panel is .Mods), t, 0.09)
     a.flow.tune = glide(a.flow.tune, on(a.panel is .Mods && a.tuning), t, 0.06)
     a.flow.options = glide(a.flow.options, on(a.panel is .Options), t, 0.08)
+    a.flow.drop = glide(a.flow.drop, on(a.unfurled), t, 0.05)
     a.flow.unfold = glide(a.flow.unfold, 1.0, t, 0.08)
     a.flow.shut = glide(a.flow.shut, 0.0, t, 0.08)
     a.flow.step = glide(a.flow.step, 1.0, t, 0.07)

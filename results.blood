@@ -15,7 +15,7 @@ fn halt_area(r: Room, i: u64, n: u64) -> Area {
 }
 
 fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
-    if a.halt is .None { return }
+    if a.halt is .None | .Still { return }
     let r = c.room
     if a.halt is .Aim && a.play.game.map.lanes > 0 {
         let left = (COUNTDOWN - (a.now - a.since)).max(0.0)
@@ -72,24 +72,23 @@ pub fn spread(slips: Vec<Slip>) -> (f64, f64) {
     if slips.is_empty() { return (0.0, 0.0) }
     let n = slips.len().to_f64()
     let sum: f64 = 0.0
-    for s in slips { sum += s.late }
+    for s in slips { sum += s.late / s.rate }
     let mean = sum / n
     let wide: f64 = 0.0
-    for s in slips { wide += (s.late - mean) * (s.late - mean) }
+    for s in slips { wide += (s.late / s.rate - mean) * (s.late / s.rate - mean) }
     (mean, (wide / n).sqrt())
 }
 
-fn draw_spread(mut c: Paint, p: Play, a: Area, grown: f32) needs { Mac } {
+fn draw_spread(mut c: Paint, slips: Vec<Slip>, w: Windows, a: Area, grown: f32) needs { Mac } {
     let bins: Vec<f32> = Vec.filled(41, 0.0)
-    let reach = p.game.windows.meh
-    for s in p.slips { bins[((s.late / reach + 1.0) * 20.0).round().clamp(0.0, 40.0).to_u64()] += 1.0 }
+    let reach = w.meh
+    for s in slips { bins[((s.late / reach + 1.0) * 20.0).round().clamp(0.0, 40.0).to_u64()] += 1.0 }
     let most: f32 = 1.0
     for b in bins { most = most.max(b) }
     let step = a.w / 41.0
     for i in 0..41u64 {
         let off = (i.to_f64() - 20.0).abs() / 20.0 * reach
-        let v = p.game.windows.judge(off)
-        let tone = if p.game.map.lanes > 0 && !(v is .Great) { v.tone() } else if off <= p.game.windows.great { 0xFF66CCFF } else if off <= p.game.windows.ok { GOOD } else { WARN }
+        let tone = if w.perfect >= 0.0 { w.judge(off).tone() } else if off <= w.great { 0xFF66CCFF } else if off <= w.ok { GOOD } else { WARN }
         let h = (bins[i] / most * a.h * grown).max(2.0)
         c.plate(Area { x: a.x + i.to_f32() * step + 1.0, y: a.y + a.h - h, w: step - 2.0, h }, 1.5, faded(tone, if bins[i] > 0.0 { 0.95 } else { 0.2 }))
     }
@@ -209,7 +208,6 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     let p = a.play
     let s = p.game.score
     let mods = p.game.map.mods
-    let rate = mods.rate()
     let t = s.tally
     let grown = counted(gone)
     let y = r.h / 2.0 - 292.0
@@ -233,7 +231,6 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     }
     let note = if a.watches() { a.replay_name() } else if a.record { "new best" } else { "" }
     c.print(note, P { x: after, y: y + 172.0 }, 15.0, .Bold, if a.record { 0xFFFFD35A } else { faded(WHITE, 0.7) }, 0.0)
-    let half = (wide - 10.0) / 2.0
     let third = (wide - 20.0) / 3.0
     let best = std.num.max(p.game.full.best, 1)
     let most = p.strength.most(p.game.map).max(1.0)
@@ -246,11 +243,10 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.come(arrives(gone, 0.4, 0.6))
     let chart_area = Area { x: x - 70.0, y: y + 428.0, w: wide, h: 124.0 }
     c.slab(chart_area, 9.0, faded(BASE, 0.94))
-    let told = spread(p.slips)
-    let (mean, width) = (told.0 / rate, told.1 / rate)
+    let (mean, width) = spread(p.slips)
     c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
     c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
-    draw_spread(mut c, p, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 }, arrives(gone, 0.5, 1.2))
+    draw_spread(mut c, p.slips, p.game.windows, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 }, arrives(gone, 0.5, 1.2))
     c.veil = 1.0
     c.slide = P { y: (1.0 - arrives(gone, 0.0, 0.5)) * 110.0 }
     c.foot()

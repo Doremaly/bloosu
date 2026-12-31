@@ -1,0 +1,317 @@
+namespace bloosu
+
+@derive(Copy, Eq) enum Handle { Set(Tweak), Scenery, Clicks, Shift, Past, Fit, Moves, Pace }
+
+struct Side { handle: Handle, area: Area }
+
+struct Tray { title: str, area: Area, sides: Vec<Side> }
+
+const DRAG_ASIDE: u64 = 400
+const ASIDE_WIDE: f32 = 270.0
+const ASIDE_HEAD: f32 = 35.0
+const NUB: P = P { x: 50.0, y: 15.0 }
+const GEAR: f32 = 40.0
+const GEAR_AT: f32 = 160.0
+const UNTOUCHED: f64 = 0.8
+const PARTING: f64 = 0.5
+const LEAPS: [f64; 7] = [-10000.0, -1000.0, 0.0, 0.0, 0.0, 1000.0, 10000.0]
+const LEAP_ICONS: [u32; 7] = [ICON_FIRST, ICON_BACKWARD, ICON_BACK, ICON_PAUSE, ICON_NEXT, ICON_FORWARD, ICON_FAST]
+
+fn knob_of(id: Tweak) -> u64 {
+    for i in 0..KNOBS.len() { if KNOBS[i].id == id { return i } }
+    0
+}
+
+fn Handle.name(h: Handle) -> str {
+    match h {
+        .Set(.Dim) => "Background dim",
+        .Set(.Blur) => "Background blur",
+        .Set(.MapSkin) => "Beatmap skins",
+        .Set(.MapColours) => "Beatmap colours",
+        .Set(.MapSounds) => "Beatmap hitsounds",
+        .Set(.Effects) => "Hitsound volume",
+        .Set(id) => KNOBS[knob_of(id)].name.clone(),
+        .Scenery => "Storyboard / video",
+        .Clicks => "Disable clicks during",
+        .Shift => "Audio offset (this beatmap)",
+        .Past => "Previous play:",
+        .Fit => "Calibrate using last play",
+        .Moves => "",
+        .Pace => "Playback speed",
+    }
+}
+
+fn Handle.range(h: Handle) -> Option<(f64, f64)> {
+    match h {
+        .Set(id) => if KNOBS[knob_of(id)].dial is .Slide(low, high, _, _) { .Some((low, high)) } else { .None },
+        .Shift => .Some((-MOST_SHIFT, MOST_SHIFT)),
+        .Pace => .Some((SLOWEST, FASTEST)),
+        _ => .None,
+    }
+}
+
+fn Handle.code(h: Handle) -> u64 {
+    match h {
+        .Set(id) => DRAG_ASIDE + 2 + knob_of(id),
+        .Shift => DRAG_ASIDE,
+        _ => DRAG_ASIDE + 1,
+    }
+}
+
+fn App.level_of(a: App, h: Handle) -> f64 {
+    match h {
+        .Set(id) => a.settings.value(id),
+        .Scenery => if a.settings.video || a.settings.story { 1.0 } else { 0.0 },
+        .Clicks => if a.settings.clicks { 0.0 } else { 1.0 },
+        .Shift => a.shift,
+        .Pace => a.quick,
+        _ => 0.0,
+    }
+}
+
+fn App.told_level(a: App, h: Handle) -> str {
+    match h {
+        .Shift => told_shift(a.shift),
+        .Pace => "${fixed(a.quick, 2)}x",
+        _ => percent(a.level_of(h)),
+    }
+}
+
+fn App.tall(a: App, h: Handle) -> f32 {
+    if h.range() is .Some(_) { return 36.0 }
+    match h {
+        .Past => if a.goal_shift() is .Some(_) { 98.0 } else { 52.0 },
+        .Fit => 40.0,
+        .Moves => 42.0,
+        .Clicks => 34.0,
+        _ => 18.0,
+    }
+}
+
+fn App.shows_aside(a: App) -> bool { a.screen is .Load || (a.screen is .Play && (if a.retro() { a.halt is .Menu | .Still && a.drill is .None } else { a.watches() && a.halt is .None | .Still })) }
+
+fn App.asides(a: App) -> Vec<(str, Vec<Handle>)> {
+    let sounds: Vec<Handle> = [.Set(.MapSounds), .Set(.Effects), .Shift]
+    if a.advised_here() { sounds.push(.Past) }
+    if a.goal_shift() is .Some(_) { sounds.push(.Fit) }
+    let sights: Vec<Handle> = [.Set(.Dim), .Set(.Blur), .Scenery, .Set(.MapSkin), .Set(.MapColours)]
+    let clicks: Vec<Handle> = [.Clicks]
+    let moves: Vec<Handle> = [.Moves, .Pace]
+    if a.screen is .Load { [("VISUAL SETTINGS", sights), ("AUDIO SETTINGS", sounds), ("INPUT SETTINGS", clicks)] } else { [("PLAYBACK", moves), ("VISUAL SETTINGS", sights), ("AUDIO SETTINGS", sounds)] }
+}
+
+fn App.groups(a: App, r: Room) -> Vec<Tray> {
+    if !a.shows_aside() { return [] }
+    if a.retro() { return [a.old_tray(r)] }
+    let edge: f32 = if a.screen is .Load { 25.0 } else { 10.0 }
+    let x = r.w - edge - ASIDE_WIDE + (if a.screen is .Load { 0.0 } else { (1.0 - a.flow.aside) * (ASIDE_WIDE + edge * 2.0) })
+    let y = edge
+    let out: Vec<Tray> = []
+    for (title, handles) in a.asides() {
+        let at = y + ASIDE_HEAD
+        let sides: Vec<Side> = []
+        for h in handles {
+            if !sides.is_empty() { at += if h is .Past | .Fit | .Pace { 10.0 } else { 15.0 } }
+            let side: f32 = if h is .Moves { 8.0 } else { 30.0 }
+            sides.push(Side { handle: h, area: Area { x: x + side, y: at, w: ASIDE_WIDE - side * 2.0, h: a.tall(h) } })
+            at += a.tall(h)
+        }
+        out.push(Tray { title: title.clone(), area: Area { x, y, w: ASIDE_WIDE, h: at + 10.0 - y }, sides })
+        y = at + 30.0
+    }
+    out
+}
+
+fn App.group_at(a: App, r: Room) -> Option<u64> {
+    let all = a.groups(r)
+    for i in 0..all.len() { if all[i].area.holds(a.pointer) { return .Some(i) } }
+    .None
+}
+
+fn App.side_at(a: App, r: Room) -> Option<Side> {
+    for g in a.groups(r) { for s in g.sides { if s.area.holds(a.pointer) { return .Some(Side { handle: s.handle, area: s.area }) } } }
+    .None
+}
+
+fn App.drags_aside(a: App) -> bool { (a.dragged ?? 0) >= DRAG_ASIDE }
+
+fn App.lingers(a: App, r: Room, now: f64) -> bool { if a.retro() { a.leans_down(r) } else { a.drags_aside() || (now < a.awake + UNTOUCHED && a.group_at(r) is .Some(_)) } }
+
+fn App.leans_aside(a: App, r: Room) -> bool { if a.retro() { a.leans_down(r) } else { a.shows_aside() && !(a.screen is .Load) && (a.drags_aside() || a.pointer.x >= r.w - GEAR - a.flow.aside * (ASIDE_WIDE + 20.0)) } }
+
+fn App.redress(mut a: App) needs { Mac, std.sys.Fs } {
+    a.play.album.close()
+    if a.screen is .Load {
+        if !a.prepare() { a.go(.Select) }
+        return
+    }
+    let at = a.place()
+    a.seek(a.play.game.now - 1.0)
+    a.outfit()
+    a.seek(at)
+}
+
+fn App.tug(mut a: App, r: Room) needs { Mac } {
+    for g in a.groups(r) {
+        for s in g.sides {
+            let .Some(range) = s.handle.range() else { continue }
+            if a.dragged != .Some(s.handle.code()) { continue }
+            let v = range.0 + ((a.pointer.x - s.area.x - NUB.x / 2.0) / (s.area.w - NUB.x)).clamp(0.0, 1.0).to_f64() * (range.1 - range.0)
+            match s.handle {
+                .Set(id) => a.slide(knob_of(id), v),
+                .Shift => { a.shift = rounded_shift(v) }
+                _ => a.set_pace(v),
+            }
+        }
+    }
+}
+
+fn App.settle(mut a: App) needs { Mac, std.sys.Fs } {
+    let code = a.dragged ?? return
+    a.dragged = .None
+    if code == Handle.Shift.code() { a.shift_map(a.shift) }
+    if code > Handle.Pace.code() { a.changed(KNOBS[code - DRAG_ASIDE - 2].id) }
+}
+
+fn App.press_side(mut a: App, s: Side, r: Room) needs { Mac, std.sys.Fs } {
+    if a.retro() && a.lacks(s.handle) { return }
+    if s.handle.range() is .Some(_) {
+        a.dragged = .Some(s.handle.code())
+        a.tug(r)
+        return
+    }
+    match s.handle {
+        .Set(id) => {
+            a.nudge(knob_of(id), true)
+            if a.halt is .Menu { return }
+            if id is .MapSounds { if a.screen is .Play { a.outfit() } } else { a.redress() }
+        }
+        .Scenery => {
+            let on = a.level_of(.Scenery) == 0.0
+            a.settings.video = on
+            a.settings.story = on
+            a.keep()
+            a.redress()
+        }
+        .Clicks => {
+            a.settings.clicks = !a.settings.clicks
+            a.keep()
+        }
+        .Fit => { if a.may_fit() { a.shift_map(a.goal_shift() ?? a.shift) } }
+        .Moves => { for i in 0..LEAPS.len() { if leap_area(s.area, i).holds(a.pointer) { a.leap(i) } } }
+        _ => {}
+    }
+}
+
+fn App.touch_aside(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if a.drags_aside() {
+        if t.kind == MOVED || t.kind == RELEASED { a.tug(r) }
+        if t.kind == RELEASED && t.code == MOUSE { a.settle() }
+        return t.points()
+    }
+    if t.kind != PRESSED || t.code != MOUSE || a.group_at(r) is .None { return false }
+    if a.side_at(r) is .Some(s) { a.press_side(s, r) }
+    true
+}
+
+fn leap_area(row: Area, i: u64) -> Area {
+    let x = row.x + i.to_f32() * 35.0 + (if i > 3 { 12.0 } else { 0.0 })
+    if i == 3 { Area { x, y: row.y, w: 42.0, h: 42.0 } } else { Area { x, y: row.y + 6.0, w: 30.0, h: 30.0 } }
+}
+
+fn App.draw_moves(a: App, mut c: Paint, row: Area) needs { Mac } {
+    for i in 0..LEAPS.len() {
+        let box = leap_area(row, i)
+        let over = box.holds(a.pointer)
+        let at = P { x: box.x + box.w / 2.0, y: box.y + box.h / 2.0 }
+        let tone = if over { YELLOW } else { WHITE }
+        if over { c.plate(box, 5.0, 0x26FFFFFF) }
+        if i == 3 {
+            c.ring(at, 17.0, 2.5, tone)
+            c.icon(if a.halt is .Still { ICON_PLAY } else { ICON_PAUSE }, at, 15.0, tone)
+        } else { c.icon(LEAP_ICONS[i], at, 18.0, tone) }
+    }
+}
+
+fn App.draw_past(a: App, mut c: Paint, area: Area) needs { Mac } {
+    let .Some(v) = a.advice else { return }
+    c.write("Previous play:", P { x: area.x, y: area.y + 8.0 }, 14.0, .Plain, WHITE, 0.0)
+    if v.to is .None {
+        c.write("Previous play too short to", P { x: area.x, y: area.y + 28.0 }, 14.0, .Plain, 0xFFED6B75, 0.0)
+        c.write("use for calibration", P { x: area.x, y: area.y + 44.0 }, 14.0, .Plain, 0xFFED6B75, 0.0)
+        return
+    }
+    draw_spread(mut c, v.slips, v.windows, Area { x: area.x, y: area.y + 22.0, w: area.w, h: 40.0 }, 1.0)
+    let mean = spread(v.slips).0
+    c.write("${fixed(mean.abs(), 2)} ms ${if mean < 0.0 { "early" } else { "late" }}", P { x: area.x + area.w / 2.0, y: area.y + 92.0 }, 11.0, .Plain, WHITE, 0.5)
+}
+
+fn App.draw_side(a: App, mut c: Paint, s: Side) needs { Mac } {
+    let row = s.area
+    let name = s.handle.name()
+    if s.handle is .Moves {
+        a.draw_moves(mut c, row)
+        return
+    }
+    if s.handle is .Past {
+        a.draw_past(mut c, row)
+        return
+    }
+    if s.handle is .Fit {
+        let may = a.may_fit()
+        let over = may && row.holds(a.pointer)
+        c.plate(row, 5.0, faded(if over { 0xFF7A5BE0 } else { 0xFF6644CC }, if may { 1.0 } else { 0.4 }))
+        c.write(name, P { x: row.x + row.w / 2.0, y: row.y + row.h / 2.0 }, 13.5, .Bold, faded(WHITE, if may { 1.0 } else { 0.4 }), 0.5)
+        return
+    }
+    let v = a.level_of(s.handle)
+    let .Some(range) = s.handle.range() else {
+        c.write(name, P { x: row.x, y: row.y + 9.0 }, 14.0, .Plain, WHITE, 0.0)
+        if s.handle is .Clicks { c.write("gameplay", P { x: row.x, y: row.y + 25.0 }, 14.0, .Plain, WHITE, 0.0) }
+        let wide = if v > 0.5 { NUB.x } else { NUB.x * 0.75 }
+        c.frame(Area { x: row.x + row.w - NUB.x / 2.0 - wide / 2.0, y: row.y + 1.5, w: wide, h: NUB.y }, NUB.y / 2.0, if v > 0.5 { YELLOW } else { 0 }, YELLOW, 3.0)
+        return
+    }
+    c.write(name, P { x: row.x, y: row.y + 8.0 }, 14.0, .Plain, WHITE, 0.0)
+    if s.handle is .Pace { c.write(a.told_level(.Pace), P { x: row.x + row.w, y: row.y + 8.0 }, 14.0, .Bold, WHITE, 1.0) }
+    let x = row.x + NUB.x / 2.0 + (row.w - NUB.x) * ((v - range.0) / (range.1 - range.0)).clamp(0.0, 1.0).to_f32()
+    let y = row.y + 28.5
+    c.plate(Area { x: row.x + 2.0, y: y - 2.5, w: row.w - 4.0, h: 5.0 }, 2.5, 0xFF24222A)
+    c.plate(Area { x: row.x + 2.0, y: y - 2.5, w: x - row.x - 2.0, h: 5.0 }, 2.5, YELLOW)
+    c.plate(Area { x: x - NUB.x / 2.0, y: y - NUB.y / 2.0, w: NUB.x, h: NUB.y }, NUB.y / 2.0, if a.dragged == .Some(s.handle.code()) || (row.holds(a.pointer) && a.pointer.y > row.y + 18.0) { 0xFFFFDD55 } else { YELLOW })
+}
+
+fn App.draw_aside(a: App, mut c: Paint) needs { Mac } {
+    if a.retro() {
+        a.draw_tray(mut c)
+        return
+    }
+    let all = a.groups(c.room)
+    if all.is_empty() { return }
+    if a.screen is .Play {
+        let x = c.room.w - a.flow.aside * (ASIDE_WIDE + 20.0)
+        c.ramp(Area { x, y: 0.0, w: ASIDE_WIDE + 20.0, h: c.room.h }, 0.0, 0, 0xCC000000, true, 0.0)
+        c.icon(ICON_GEAR, P { x: x - GEAR / 2.0, y: GEAR_AT }, 18.0, if a.leans_aside(c.room) { YELLOW } else { WHITE })
+        if a.flow.aside <= 0.01 { return }
+    }
+    for i in 0..all.len() {
+        let g = all[i]
+        c.plate(g.area, 5.0, faded(0xFF302E38, 0.1 + 0.9 * a.warm[SPOT_GROUP + i]))
+        c.write(g.title, P { x: g.area.x + 10.0, y: g.area.y + 15.0 }, 14.5, .Bold, WHITE, 0.0)
+        for s in g.sides { a.draw_side(mut c, s) }
+    }
+    a.draw_told(mut c, all)
+}
+
+fn App.draw_told(a: App, mut c: Paint, all: Vec<Tray>) needs { Mac } {
+    for g in all {
+        for s in g.sides {
+            if s.handle.range() is .None || s.handle is .Pace || !(a.dragged == .Some(s.handle.code()) || (!a.drags_aside() && s.area.holds(a.pointer))) { continue }
+            let text = a.told_level(s.handle)
+            let wide = measure(text, 13.5, .Bold) + 10.0
+            let note = Area { x: (a.pointer.x + 12.0).min(c.room.w - wide - 5.0), y: s.area.y + s.area.h + 6.0, w: wide, h: 24.0 }
+            c.plate(note, 5.0, 0xFF333333)
+            c.write(text, P { x: note.x + wide / 2.0, y: note.y + 12.0 }, 13.5, .Bold, WHITE, 0.5)
+        }
+    }
+}

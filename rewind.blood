@@ -4,6 +4,9 @@ const DRAG_SEEK: u64 = 102
 const SEEK_TALL: f32 = 22.0
 const LEAP: f64 = 5000.0
 const STRIDE: f64 = 16.0
+const SLOWEST: f64 = 0.05
+const FASTEST: f64 = 2.0
+const HURRY: f64 = 0.1
 
 fn Beatmap.span(m: Beatmap) -> (f64, f64) { (m.objects[0].start, m.objects[m.objects.len() - 1].end) }
 
@@ -31,8 +34,47 @@ fn App.seek(mut a: App, to: f64) needs { Mac, std.sys.Fs } {
     }
     a.play.run(a.kit, goal)
     a.play.board.speak(goal, 0.0, 1.0)
-    a.play_song(goal, a.play.game.map.mods, a.rate())
+    a.stood = goal
+    a.play_song(goal - a.ahead(), a.play.game.map.mods, a.rate())
 }
+
+fn App.place(a: App) -> f64 needs { Mac } { if a.halt is .Still { a.stood } else { a.song_time(Mac.now()).max(a.play.game.now) } }
+
+fn App.freeze(mut a: App) needs { Mac } {
+    if a.halt is .Still {
+        a.halt = .None
+        Mac.song_roll(1)
+        return
+    }
+    a.stood = a.place()
+    a.halt = .Still
+    hush()
+    Mac.song_roll(0)
+}
+
+pub fn Reel.beside(r: Reel, at: f64, ahead: bool) -> f64 {
+    let best = at
+    for f in r.frames {
+        if ahead && f.at > at { return f.at }
+        if !ahead && f.at < at { best = f.at }
+    }
+    best
+}
+
+fn App.step(mut a: App, ahead: bool) needs { Mac, std.sys.Fs } {
+    if !(a.halt is .Still) { a.freeze() }
+    let to = if a.play.reel is .Some(r) { r.beside(a.stood, ahead) } else { a.stood }
+    if to != a.stood { a.seek(to) }
+}
+
+fn App.leap(mut a: App, i: u64) needs { Mac, std.sys.Fs } { if i == 3 { a.freeze() } else if LEAPS[i] == 0.0 { a.step(i == 4) } else { a.seek(a.place() + LEAPS[i]) } }
+
+fn App.set_pace(mut a: App, to: f64) needs { Mac } {
+    a.quick = (to.clamp(SLOWEST, if a.retro() { 4.0 } else { FASTEST }) * 100.0).round() / 100.0
+    a.asked_at = Mac.now()
+}
+
+fn App.hurry(mut a: App, now: f64) needs { Mac } { if a.quick != a.hurried && now - a.asked_at > HURRY { a.play_song(Mac.song_at(now), a.play.game.map.mods, a.rate()) } }
 
 fn App.seek_part(a: App, r: Room) -> f64 { (a.pointer.x / r.w).clamp(0.0, 1.0).to_f64() }
 
@@ -43,8 +85,15 @@ fn App.touch_replay(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.dragged = .None
         a.seek(first + a.seek_part(r) * (last - first))
     }
-    if t.kind == PRESSED && t.code == LEFT_ARROW { a.seek(a.play.game.now - LEAP) }
-    if t.kind == PRESSED && t.code == RIGHT_ARROW { a.seek(a.play.game.now + LEAP) }
+    if t.kind != PRESSED { return }
+    match t.code {
+        LEFT_ARROW => a.seek(a.place() - LEAP * a.quick),
+        RIGHT_ARROW => a.seek(a.place() + LEAP * a.quick),
+        SPACE => a.freeze(),
+        COMMA => a.step(false),
+        DOT => a.step(true),
+        _ => {}
+    }
 }
 
 fn App.draw_seek(a: App, mut c: Paint, at: f64) needs { Mac } {

@@ -112,8 +112,7 @@ fn App.told_play(a: App) -> str needs { Mac } {
 
 fn App.told_timing(a: App) -> str {
     let (mean, wide) = spread(a.play.slips)
-    let rate = a.play.game.map.mods.rate()
-    "${fixed((mean / rate).abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, UR ${fixed(wide / rate * 10.0, 0)}"
+    "${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, UR ${fixed(wide * 10.0, 0)}"
 }
 
 fn App.draw_worn(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac } {

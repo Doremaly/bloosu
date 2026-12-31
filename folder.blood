@@ -3,7 +3,7 @@ namespace bloosu
 const HALF_GIB: u64 = 512 * 1024 * 1024
 const ROOMY: zip.Options = zip.Options { max_archive_bytes: HALF_GIB, max_entry_bytes: HALF_GIB, max_inflated_bytes: HALF_GIB * 2, max_inflate_bytes: HALF_GIB }
 
-struct Heading { title: str = "", artist: str = "", mapper: str = "", name: str = "", audio: str = "", preview: f64 = -1.0, mode: str = "0" }
+struct Heading { title: str = "", artist: str = "", mapper: str = "", name: str = "", audio: str = "", preview: f64 = -1.0, mode: str = "0", own_title: str = "", own_artist: str = "", source: str = "", tags: str = "", snap: i64 = 4 }
 
 fn Heading.read(text: str) -> Heading {
     let h = Heading {}
@@ -18,6 +18,11 @@ fn Heading.read(text: str) -> Heading {
             "AudioFilename" => { h.audio = value }
             "PreviewTime" => { h.preview = real(value) ?? -1.0 }
             "Mode" => { h.mode = value }
+            "TitleUnicode" => { h.own_title = value }
+            "ArtistUnicode" => { h.own_artist = value }
+            "Source" => { h.source = value }
+            "Tags" => { h.tags = value }
+            "BeatDivisor" => { h.snap = whole(value) ?? 4 }
             _ => {}
         }
     }
@@ -55,11 +60,15 @@ pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
         if m.objects.is_empty() || m.lanes > MOST_KEYS { continue }
         let (first, last) = (m.objects[0].start, m.objects[m.objects.len() - 1].end)
         let md5 = std.enc.hex_str(std.crypto.md5(bytes))
-        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), lanes: m.lanes }))
+        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), lanes: m.lanes, level: Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }, snap: h.snap }))
         if found.len() > 1 { continue }
         song.title = h.title.clone()
         song.artist = h.artist.clone()
         song.mapper = h.mapper.clone()
+        song.own_title = h.own_title.clone()
+        song.own_artist = h.own_artist.clone()
+        song.source = h.source.clone()
+        song.tags = h.tags.clone()
         song.preview = h.preview
         song.audio = h.audio.clone()
         song.back = m.back.clone()

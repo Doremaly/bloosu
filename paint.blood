@@ -87,6 +87,8 @@ extern service Mac {
     fn hit(id: u32, gain: f32, pan: f32, at: f64) = "bc_hit";
     fn cry(id: u32, gain: f32, rate: f64) = "bc_cry";
     fn report(mut out: Report) = "bc_report";
+    fn lag() -> f64 = "bc_lag";
+    fn hertz() -> f64 = "bc_hertz";
 }
 
 const BOX: u32 = 0
@@ -223,6 +225,11 @@ pub fn Paint.glow(mut p: Paint, at: P, r: f32, soft: f32, fill: u32) { p.put(Ins
 pub fn Paint.arc(mut p: Paint, at: P, r: f32, width: f32, from: f32, part: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: from, b: part, c: width, fill, kind: ARC }) }
 
 pub fn Paint.chevron(mut p: Paint, at: P, r: f32, width: f32, angle: f32, fill: u32) { p.put(Inst { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0, a: angle, b: width, fill, kind: CHEVRON }) }
+
+pub fn Paint.arrow(mut p: Paint, at: P, size: f32, width: f32, soft: f32, right: bool, fill: u32) {
+    let whole = size / 1.65 + soft
+    p.put(Inst { x: at.x - whole, y: at.y - whole, w: whole * 2.0, h: whole * 2.0, a: if right { 0.0 } else { std.f32.PI }, b: width, c: soft, d: soft / whole, fill, kind: CHEVRON })
+}
 
 pub fn Paint.picture(mut p: Paint, pic: Pic, at: P, k: f32, angle: f32, tint: u32, add: bool) {
     let (w, h) = (pic.w * k, pic.h * k)

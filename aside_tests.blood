@@ -1,0 +1,105 @@
+namespace bloosu
+
+const ROOM: Room = Room { w: 1280.0, h: 800.0 }
+
+fn hits(n: u64, late: f64, wide: f64) -> Vec<Slip> { [Slip { at: i.to_f64() * 100.0, late: late + (if i % 2 == 0 { wide } else { -wide }) } for i in 0..n] }
+
+fn loading() -> App {
+    let song = Song { title: "", artist: "", mapper: "", preview: 0.0, audio: "", back: "", added: 0, files: Map.new(), charts: [Chart { name: "", stars: 1.0, length: 0.0, bpm: 0.0, hash: "one", md5: "one", shift: 3.0 }] }
+    App { home: "", play: Play.new(Beatmap {}), screen: .Load, library: Library { songs: [song] }, now: 10.0 }
+}
+
+fn advice(slips: Vec<Slip>, shift: f64) -> Option<Advice> { .Some(Advice { chart: "one", slips: slips.clone(), windows: Windows { great: 20.0, ok: 60.0, meh: 100.0 }, shift, to: advised(slips, shift) }) }
+
+test "hits that come late move the notes later, by the middle of all of them" {
+    assert advised(hits(60, 12.0, 0.0), 5.0) == .Some(-7.0)
+    assert advised(hits(60, -8.0, 0.0), 0.0) == .Some(8.0)
+    assert advised(hits(49, 12.0, 0.0), 0.0).is_none()
+    assert advised(hits(60, 80.0, 0.0), 0.0) == .Some(-50.0)
+}
+
+test "an unsteady play moves the notes less" {
+    let calm = advised(hits(60, 20.0, 5.0), 0.0) ?? 0.0
+    let wild = advised(hits(60, 20.0, 30.0), 0.0) ?? 0.0
+    assert calm == -20.0 && wild < 0.0 && wild > -5.0
+}
+
+test "the offset says which way the notes move" {
+    assert told_shift(0.0) == "0 ms" && told_shift(5.0) == "5 ms (hit objects appear earlier)" && told_shift(-2.5) == "-2.5 ms (hit objects appear later)"
+}
+
+test "an offset set here wins over the one from osu!lazer, zero too" {
+    let a = loading()
+    assert a.shift_kept() == 3.0
+    a.memos.insert("one", Memo { chart: "one", shift: .Some(0.0) })
+    assert a.shift_kept() == 0.0
+}
+
+test "play counts saved before offsets existed are still read, and an offset is kept" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all(folder("/home"))?
+        std.sys.write_text("${folder("/home")}/maps.json", "[{\"chart\":\"old\",\"plays\":4,\"last\":9,\"stars\":2.5}]")?
+        let memos = read_memos("/home")?
+        assert (memos.lookup("old") ?? Memo {}).plays == 4 && (memos.lookup("old") ?? Memo {}).shift.is_none()
+        memos.insert("new", Memo { chart: "new", shift: .Some(-12.5) })
+        write_memos("/home", memos)?
+        assert (read_memos("/home")?.lookup("new") ?? Memo {}).shift == .Some(-12.5)
+    }
+}
+
+test "the settings beside a loading map fit the smallest screen and never overlap" {
+    let a = loading()
+    a.advice = advice(hits(60, 12.0, 4.0), 0.0)
+    let all = a.groups(ROOM)
+    let y: f32 = 0.0
+    for g in all {
+        assert g.area.y >= y && g.area.x + g.area.w <= ROOM.w
+        let row = g.area.y
+        for s in g.sides {
+            assert s.area.y >= row && s.area.x >= g.area.x
+            row = s.area.y + s.area.h
+        }
+        y = g.area.y + g.area.h
+        assert row <= y
+    }
+    assert all.len() == 3 && y <= ROOM.h
+}
+
+test "the last play is offered for calibration only on its own map and only when it changes something" {
+    let a = loading()
+    assert a.goal_shift().is_none()
+    a.advice = advice(hits(60, 12.0, 0.0), 0.0)
+    assert a.goal_shift() == .Some(-12.0) && a.may_fit()
+    a.shift = -12.0
+    assert !a.may_fit()
+    a.library.songs[0].charts[0].hash = "two"
+    assert a.goal_shift().is_none() && !a.advised_here()
+}
+
+test "a map waits for the pointer on the settings until it rests" {
+    let a = loading()
+    a.awake = 10.0
+    a.pointer = P { x: 1100.0, y: 60.0 }
+    assert a.lingers(ROOM, 10.5) && !a.lingers(ROOM, 11.0)
+    a.pointer = P { x: 400.0, y: 60.0 }
+    assert !a.lingers(ROOM, 10.5)
+    a.dragged = .Some(Handle.Shift.code())
+    assert a.lingers(ROOM, 99.0)
+}
+
+test "every slider beside a map answers to its own number" {
+    let seen: Set<u64> = Set.new()
+    for h in [Handle.Set(.Dim), .Set(.Blur), .Set(.Effects), .Shift, .Pace] { assert h.code() >= DRAG_ASIDE && h.range().is_some() && seen.insert(h.code()) }
+}
+
+test "a replay steps to the next and the last frame, and stays at its ends" {
+    let r = Reel { frames: [Frame { at: t, spot: P {}, keys: 0 } for t in [0.0f64, 16.0, 33.0]] }
+    assert r.beside(16.0, true) == 33.0 && r.beside(16.0, false) == 0.0 && r.beside(20.0, false) == 16.0
+    assert r.beside(33.0, true) == 33.0 && r.beside(0.0, false) == 0.0
+}
+
+test "the buttons of the playback row never overlap" {
+    let row = Area { x: 0.0, y: 0.0, w: 254.0, h: 42.0 }
+    for i in 1..LEAPS.len() { assert leap_area(row, i).x >= leap_area(row, i - 1).x + leap_area(row, i - 1).w }
+    assert leap_area(row, 6).x + 30.0 <= row.w
+}

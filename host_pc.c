@@ -39,7 +39,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
 static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
@@ -235,9 +235,9 @@ static const char *const PAINT =
 "  if (kind == 5u) {\n"
 "    float c = cos(p.x), n = sin(p.x);\n"
 "    vec2 at = vec2(c * spot.x + n * spot.y, abs(c * spot.y - n * spot.x));\n"
-"    float k = half_size.x;\n"
+"    float k = half_size.x * (1.0 - p.w);\n"
 "    float d = leg(at, vec2(k * 0.38, 0.0), vec2(-k * 0.3, k * 0.66)) - p.y * 0.5;\n"
-"    return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
+"    return over(fill, clamp(0.5 - d / max(px, p.z), 0.0, 1.0));\n"
 "  }\n"
 "  if (kind == 6u) return over(mix(fill, edge, p.x > 0.5 ? uv.x : uv.y), clamp(0.5 - box(spot, half_size, min(p.y, min(half_size.x, half_size.y))) / px, 0.0, 1.0));\n"
 "  if (kind == 10u) return over(vec4(texture(picture, filling(vec2((spot.x - p.w * spot.y) / (half_size.x + abs(p.w) * half_size.y) * 0.5 + 0.5, uv.y), vec2(half_size.x + abs(p.w) * half_size.y, half_size.y), vec2(p.y, 1.0)), -0.5).rgb * fill.rgb, fill.a), clamp(0.5 - box(spot, half_size, p.x) / px, 0.0, 1.0));\n"
@@ -596,6 +596,8 @@ void bc_zoom(float k) { g.small = k; }
 
 void bc_frames(uint32_t times) { g.times = times; }
 
+double bc_hertz(void) { return 1.0 / period(); }
+
 static uint32_t give_up(void) {
     fprintf(stderr, "%s\n", SDL_GetError());
     return 0;
@@ -709,6 +711,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_KEY_UP:
             t.kind = e->key.down ? PRESSED : RELEASED;
             t.code = key_code(e->key.scancode);
+            t.x = e->key.mod & SDL_KMOD_ALT ? 1.0f : 0.0f;
             g.quiet = e->key.down && e->key.repeat && t.code != BACKSPACE && (t.code < LEFT_ARROW || t.code >= UNNAMED);
             if (g.quiet) break;
             if (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT))) {
@@ -1887,7 +1890,7 @@ void bc_song_start(const uint8_t *path, size_t len, double from, double pitch, d
     a.live = live != 0;
     a.bends = live == 2;
     a.now = a.last = pitch * tempo;
-    a.want = pitch * tempo;
+    a.want = live == 1 ? tempo : pitch * tempo;
     a.song = from;
     a.music_now = 0.0f;
     a.pos = (int64_t)llround(from * 1e-3 * a.rate / a.now);
@@ -2045,6 +2048,13 @@ void bc_cry(uint32_t id, float gain, double rate) { shoot((Shot){ id, gain, 0.0f
 static int rising(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;
     return (x > y) - (x < y);
+}
+
+double bc_lag(void) {
+    uint32_t n = MIN(g.report.photons, LATEST);
+    double sum = 0.0;
+    for (uint32_t i = 1; i <= n; i++) sum += g.photons[(g.report.photons - i) % TAPS];
+    return n ? sum / n : 0.0;
 }
 
 void bc_report(Report *out) {

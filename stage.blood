@@ -12,20 +12,20 @@ pub struct Stage {
     prior: Vec<f64> = []
     gripped: Vec<f64> = []
     loosed: Vec<f64> = []
-    broke: f64 = LONG_AGO
+    broke: f64 = LONG_SINCE
     lost: u64 = 0
     streak: u64 = 0
-    called: f64 = LONG_AGO
+    called: f64 = LONG_SINCE
     call: Verdict = .None
     slip: f64 = 0.0
     hundreds: u64 = 0
-    waved: f64 = LONG_AGO
+    waved: f64 = LONG_SINCE
     open: f32 = 1.0
 }
 
 @derive(Copy) struct Deck { x: f32, w: f32, h: f32, lane: f32, hit: f32, unit: f32, k: f64, up: bool, tall: f32, gap: f32, deep: f32 }
 
-const LONG_AGO: f64 = -1000000.0
+const LONG_SINCE: f64 = -1000000.0
 const GROUND: u32 = 0xFF070607
 const BONE: u32 = 0xFFF4EFEA
 const BLOOD: u32 = 0xFFE3142E
@@ -55,7 +55,7 @@ pub fn Stage.of(m: Beatmap) -> Stage {
     let turns = m.stretches()
     let falls = [(depth_of(turns, o.start), depth_of(turns, o.end)) for o in m.objects]
     let bars = [depth_of(turns, at) for at in m.bars()]
-    let quiet: Vec<f64> = Vec.filled(m.lanes, LONG_AGO)
+    let quiet: Vec<f64> = Vec.filled(m.lanes, LONG_SINCE)
     Stage { turns, falls, bars, lit: quiet.clone(), struck: quiet.clone(), prior: quiet.clone(), gripped: quiet.clone(), loosed: quiet, marks: Vec.filled(m.lanes, Verdict.None), pool: Pool.of(m.lanes) }
 }
 

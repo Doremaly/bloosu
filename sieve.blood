@@ -1,0 +1,349 @@
+namespace bloosu
+
+@derive(Copy, Eq) enum Sign { Is, Not, Under, UpTo, Over, From }
+
+@derive(Copy, Eq) enum Fact { Stars, Approach, Drain, Size, Hard, Tempo, Length, Last, Ranked, Sent, Snap }
+
+@derive(Copy, Eq) enum Detail { Mapper, Artist, Title, Name, Source, Tag }
+
+@derive(Copy, Eq) enum Fit { Part, Words, Whole }
+
+struct Term { text: str, fit: Fit = .Part }
+
+@derive(Copy) struct Span { low: f64 = BOTTOMLESS, high: f64 = ENDLESS, low_in: bool = false, high_in: bool = false, out: bool = false }
+
+enum Rule { Number { fact: Fact, span: Span }, Status { kinds: Vec<i64> }, Text { detail: Detail, term: Term, out: bool } }
+
+pub struct Sieve { rules: Vec<Rule> = [], terms: Vec<Term> = [] }
+
+const STATUSES: [(str, i64); 9] = [("pending", 0), ("ranked", 1), ("approved", 2), ("qualified", 3), ("loved", 4), ("locallymodified", -4), ("none", -3), ("graveyard", -2), ("wip", -1)]
+
+const DAY: i64 = 86400
+const BOTTOMLESS: f64 = -std.f64.INFINITY
+const ENDLESS: f64 = std.f64.INFINITY
+const NEVER: f64 = -1.0e300
+const LONG_AGO: f64 = -1.0e200
+
+fn is_word(c: u8) -> bool { c >= 128 || c == '_' || std.text.is_ascii_alnum(c) }
+
+fn Term.read(text: str) -> Term {
+    if !text.starts_with("\"") { return Term { text: text.clone() } }
+    let whole = text.len() >= 3 && text.ends_with("\"!")
+    let end = if whole { text.len() - 1 } else { text.len() }
+    let inner = text[..end].clone()
+    Term { text: inner.replace("\"", ""), fit: if whole { .Whole } else { .Words } }
+}
+
+fn Term.hits(t: Term, value: str) -> bool {
+    if t.text.is_empty() { return true }
+    if t.fit is .Whole { return std.text.eq_ignore_ascii_case(value, t.text) }
+    let from: u64 = 0
+    loop {
+        let at = std.text.find_fold_from(value, t.text, from) catch { NotFound => return false }
+        let end = at + t.text.len()
+        let starts = at == 0 || is_word(value.byte(at - 1)) != is_word(value.byte(at))
+        let ends = end == value.len() || is_word(value.byte(end - 1)) != is_word(value.byte(end))
+        if t.fit is .Part || (starts && ends) { return true }
+        from = at + 1
+    }
+}
+
+fn figure(text: str) -> Option<f64> {
+    for i in 0..text.len() { if !std.text.is_ascii_digit(text.byte(i)) && text.byte(i) != '.' { return .None } }
+    (try std.num.parse_f64("0$text${if text.ends_with(".") { "0" } else { "" }}")).ok()
+}
+
+fn count(text: str) -> Option<i64> {
+    if text.is_empty() || text.contains(".") { return .None }
+    let .Some(v) = figure(text) else { return .None }
+    if v < 1000000.0 { .Some(v.to_i64()) } else { .None }
+}
+
+fn amounts(text: str, units: str) -> Option<Vec<f64>> {
+    let out: Vec<f64> = Vec.filled(units.len(), -1.0)
+    let (at, next): (u64, u64) = (0, 0)
+    while at < text.len() {
+        let end = at
+        while end < text.len() && (std.text.is_ascii_digit(text.byte(end)) || text.byte(end) == '.') { end += 1 }
+        if end == at || end == text.len() { return .None }
+        let place = units.find_from(text[end..end + 1], next) catch { NotFound => return .None }
+        let .Some(v) = figure(text[at..end]) else { return .None }
+        out[place] = v
+        next = place + 1
+        at = end + 1
+    }
+    if text.is_empty() { .None } else { .Some(out) }
+}
+
+fn Sign.about(s: Sign, v: f64, slack: f64) -> Span {
+    let exact = slack == 0.0
+    match s {
+        .Is | .Not => Span { low: v - slack, high: v + slack, low_in: exact, high_in: exact, out: s is .Not },
+        .Under => Span { high: v - slack },
+        .UpTo => Span { high: v + slack, high_in: exact },
+        .Over => Span { low: v + slack },
+        .From => Span { low: v - slack, low_in: exact },
+    }
+}
+
+fn Sign.length(s: Sign, value: str) -> Option<Span> {
+    let parts = value.split(":")
+    let given = if parts.len() == 1 && figure(value).is_some() { "${value}s" } else { value.clone() }
+    if parts.len() == 2 || parts.len() == 3 {
+        given = ""
+        for i in 0..parts.len() {
+            let .Some(n) = count(parts[i]) else { return .None }
+            given.push("$n${if i + 1 == parts.len() { "s" } else if i + 2 == parts.len() { "m" } else { "h" }}")
+        }
+    }
+    let .Some(told) = amounts(given, "hms") else { return .None }
+    let scales = [3600000.0f64, 60000.0, 1000.0]
+    let (whole, least): (f64, f64) = (0.0, 0.0)
+    let above: Option<f64> = .None
+    for back in 0..3u64 {
+        let i = 2 - back
+        if told[i] < 0.0 { continue }
+        if above is .Some(v) && v >= 60.0 { return .None }
+        if least > 0.0 && told[i].fract() != 0.0 { return .None }
+        if least == 0.0 { least = scales[i] }
+        whole += told[i] * scales[i]
+        above = .Some(told[i])
+    }
+    .Some(s.about(whole, least / 2.0))
+}
+
+fn Sign.ago(s: Sign, value: str, now: i64) -> Option<Span> {
+    let turned = match s {
+        .Is | .Not => return .None,
+        .Under => Sign.Over,
+        .UpTo => Sign.From,
+        .Over => Sign.Under,
+        .From => Sign.UpTo,
+    }
+    let .Some(told) = amounts(if figure(value).is_some() { "${value}d" } else { value.clone() }, "yMdhms") else { return .None }
+    let part = [v.max(0.0) for v in told]
+    if part[0].fract() + part[1].fract() != 0.0 || part[0] > 9999.0 || part[1] > 99999.0 { return .None }
+    let at = now.to_f64() - part[2] * DAY.to_f64() - part[3] * 3600.0 - part[4] * 60.0 - part[5]
+    let day = (at / DAY.to_f64()).floor()
+    if day < -700000.0 { return .Some(turned.about(LONG_AGO, 0.0)) }
+    let moved = std.time.add_months(std.time.civil_from_days(day.to_i64()), -(part[0] * 12.0 + part[1]).to_i64())
+    .Some(turned.about(std.time.days_from_civil(moved).to_f64() * DAY.to_f64() + at - day * DAY.to_f64(), 0.0))
+}
+
+fn Sign.dated(s: Sign, value: str) -> Option<Span> {
+    let parts: Vec<i64> = []
+    for p in value.replace("/", "-").replace(".", "-").split("-") {
+        let .Some(n) = count(p) else { return .None }
+        parts.push(n)
+    }
+    if parts.len() > 3 || parts[0] < 1 || parts[0] > 9999 { return .None }
+    let .Some(month) = std.time.Month.check(std.num.min(if parts.len() > 1 { parts[1] } else { 1 }, 255).to_u8()) else { return .None }
+    let .Some(day) = std.time.Day.check(std.num.min(if parts.len() > 2 { parts[2] } else { 1 }, 255).to_u8()) else { return .None }
+    let first = std.time.date(parts[0].to_i32(), month, day) catch { std.Malformed { .. } => return .None }
+    let after = if parts.len() == 3 { std.time.add_days(first, 1) } else { std.time.add_months(first, if parts.len() == 2 { 1 } else { 12 }) }
+    let from = (std.time.days_from_civil(first) * DAY).to_f64()
+    let next = (std.time.days_from_civil(after) * DAY).to_f64()
+    .Some(match s {
+        .Is | .Not => Span { low: from, low_in: true, high: next, out: s is .Not },
+        .Under => Span { high: from },
+        .UpTo => Span { high: next },
+        .Over => Span { low: next, low_in: true },
+        .From => Span { low: from, low_in: true },
+    })
+}
+
+fn Sign.played(s: Sign, value: str) -> Option<Span> {
+    let yes = match std.text.ascii_lower_str(value) {
+        "1" | "yes" | "true" => true,
+        "0" | "no" | "false" => false,
+        _ => return .None,
+    }
+    .Some(if yes == (s is .Not) { Span { high: NEVER, high_in: true } } else { Span { low: NEVER } })
+}
+
+fn status_of(text: str) -> Option<i64> {
+    let low = std.text.ascii_lower_str(text)
+    for (name, kind) in STATUSES { if name.starts_with(low) { return .Some(kind) } }
+    .None
+}
+
+fn Sign.kinds(s: Sign, value: str) -> Option<Vec<i64>> {
+    let told: Vec<i64> = []
+    for part in value.split(",") {
+        if part.trim().is_empty() { continue }
+        let .Some(kind) = status_of(part.trim()) else { return .None }
+        told.push(kind)
+    }
+    if told.is_empty() || (told.len() > 1 && !(s is .Is | .Not)) { return .None }
+    let one = told[0]
+    .Some([kind for (_, kind) in STATUSES if match s {
+        .Is => told.contains(kind),
+        .Not => !told.contains(kind),
+        .Under => kind < one,
+        .UpTo => kind <= one,
+        .Over => kind > one,
+        .From => kind >= one,
+    }])
+}
+
+fn fact_of(key: str) -> Option<Fact> {
+    match key {
+        "star" | "stars" | "sr" => .Some(.Stars),
+        "ar" => .Some(.Approach),
+        "dr" | "hp" => .Some(.Drain),
+        "cs" => .Some(.Size),
+        "od" => .Some(.Hard),
+        "bpm" => .Some(.Tempo),
+        "length" => .Some(.Length),
+        "lastplayed" | "played" => .Some(.Last),
+        "ranked" => .Some(.Ranked),
+        "created" | "submitted" => .Some(.Sent),
+        "divisor" => .Some(.Snap),
+        _ => .None,
+    }
+}
+
+fn detail_of(key: str) -> Option<Detail> {
+    match key {
+        "creator" | "author" | "mapper" => .Some(.Mapper),
+        "artist" => .Some(.Artist),
+        "title" => .Some(.Title),
+        "diff" => .Some(.Name),
+        "source" => .Some(.Source),
+        "tag" => .Some(.Tag),
+        _ => .None,
+    }
+}
+
+fn Sign.number(s: Sign, value: str, slack: f64) -> Option<Span> { if figure(value) is .Some(v) { .Some(s.about(v, slack)) } else { .None } }
+
+fn Sign.span(s: Sign, key: str, fact: Fact, value: str, now: i64) -> Option<Span> {
+    match fact {
+        .Stars => s.number(value, 0.0),
+        .Approach | .Drain | .Size | .Hard => s.number(value, 0.05),
+        .Tempo => s.number(value, 0.5),
+        .Snap => if count(value).is_some() { s.number(value, 0.0) } else { .None },
+        .Length => s.length(value),
+        .Last => if key == "played" { s.played(value) } else { s.ago(value, now) },
+        .Ranked | .Sent => s.dated(value),
+    }
+}
+
+fn Sieve.take(mut s: Sieve, key: str, sign: Sign, value: str, now: i64) -> bool {
+    if detail_of(key) is .Some(detail) {
+        if !(sign is .Is | .Not) { return false }
+        if !value.is_empty() { s.rules.push(.Text { detail, term: Term.read(value), out: sign is .Not }) }
+        return true
+    }
+    if key == "status" {
+        if value.is_empty() { return true }
+        let .Some(kinds) = sign.kinds(value) else { return false }
+        s.rules.push(.Status(kinds))
+        return true
+    }
+    let .Some(fact) = fact_of(key) else { return false }
+    if value.is_empty() { return true }
+    let .Some(span) = sign.span(key, fact, value, now) else { return false }
+    s.rules.push(.Number { fact, span })
+    true
+}
+
+fn sign_in(text: str, at: u64) -> Option<(Sign, u64)> {
+    for (word, sign) in [("!=", Sign.Not), ("!:", .Not), ("<=", .UpTo), ("<:", .UpTo), (">=", .From), (">:", .From), ("=", .Is), (":", .Is), ("<", .Under), (">", .Over)] { if text[at..].starts_with(word) { return .Some((sign, at + word.len())) } }
+    .None
+}
+
+fn closing(text: str, at: u64) -> Option<u64> {
+    if at >= text.len() || text.byte(at) != '"' { return .None }
+    let end = text.find_from("\"", at + 1) catch { NotFound => return .None }
+    .Some(if text[end + 1..].starts_with("!") { end + 2 } else { end + 1 })
+}
+
+fn Sieve.read_terms(mut s: Sieve, text: str) {
+    let at: u64 = 0
+    while at < text.len() {
+        let end = at + 1
+        if text.byte(at) == '[' {
+            end = text.find_from("] ", at) ?? text.len()
+            let last = if end > at + 1 && text.byte(end - 1) == ']' { end - 1 } else { end }
+            s.rules.push(.Text { detail: .Name, term: Term.read(text[at + 1..last].clone()), out: false })
+            end = std.num.min(end + 1, text.len())
+        } else if text.byte(at) != ' ' {
+            if closing(text, at) is .Some(k) { end = k } else { while end < text.len() && text.byte(end) != ' ' && closing(text, end).is_none() { end += 1 } }
+            s.terms.push(Term.read(text[at..end].clone()))
+        }
+        at = end
+    }
+}
+
+pub fn Sieve.read(query: str, now: i64) -> Sieve {
+    let out = Sieve {}
+    let left = ""
+    let at: u64 = 0
+    while at < query.len() {
+        let end = at
+        while end < query.len() && is_word(query.byte(end)) { end += 1 }
+        let stop = std.num.max(end, at + 1)
+        if end > at && end < query.len() && sign_in(query, end) is .Some((sign, from)) {
+            stop = closing(query, from) ?? query.find_from(" ", from) ?? query.len()
+            let (key, value) = (query[at..end].clone(), query[from..stop].clone())
+            if out.take(std.text.ascii_lower_str(key), sign, value, now) {
+                at = stop
+                continue
+            }
+        }
+        left.push(query[at..stop])
+        at = stop
+    }
+    out.read_terms(left)
+    out
+}
+
+fn Span.holds(s: Span, v: f64) -> bool {
+    let inside = (v > s.low || (s.low_in && v == s.low)) && (v < s.high || (s.high_in && v == s.high))
+    inside != s.out
+}
+
+fn Fact.measure(f: Fact, s: Song, c: Chart, last: i64) -> Option<f64> {
+    match f {
+        .Stars => .Some((c.stars * 100.0).floor() / 100.0),
+        .Approach => .Some(c.level.approach.to_f64()),
+        .Drain => .Some(c.level.drain.to_f64()),
+        .Size => .Some(c.level.size.to_f64()),
+        .Hard => .Some(c.level.hard.to_f64()),
+        .Tempo => .Some(c.bpm),
+        .Length => .Some(c.length),
+        .Snap => .Some(c.snap.to_f64()),
+        .Last => .Some(if last > 0 { last.to_f64() } else { NEVER }),
+        .Ranked => if s.ranked > 0 { .Some(s.ranked.to_f64()) } else { .None },
+        .Sent => if s.sent > 0 { .Some(s.sent.to_f64()) } else { .None },
+    }
+}
+
+fn Detail.meets(d: Detail, t: Term, s: Song, c: Chart) -> bool {
+    match d {
+        .Mapper => t.hits(s.mapper),
+        .Artist => t.hits(s.artist) || t.hits(s.own_artist),
+        .Title => t.hits(s.title) || t.hits(s.own_title),
+        .Name => t.hits(c.name),
+        .Source => t.hits(s.source),
+        .Tag => {
+            for tag in c.tags { if t.hits(tag) { return true } }
+            false
+        }
+    }
+}
+
+fn Rule.keeps(r: Rule, s: Song, c: Chart, last: i64) -> bool {
+    match r {
+        .Number { fact, span } => if fact.measure(s, c, last) is .Some(v) { span.holds(v) } else { false },
+        .Status(kinds) => kinds.contains(c.status),
+        .Text { detail, term, out } => detail.meets(term, s, c) != out,
+    }
+}
+
+pub fn Sieve.keeps(v: Sieve, s: Song, c: Chart, last: i64) -> bool {
+    for r in v.rules { if !r.keeps(s, c, last) { return false } }
+    for t in v.terms { if !(t.hits(c.name) || t.hits(s.mapper) || t.hits(s.artist) || t.hits(s.own_artist) || t.hits(s.title) || t.hits(s.own_title) || t.hits(s.source) || t.hits(s.tags)) { return false } }
+    true
+}

@@ -1,0 +1,73 @@
+namespace bloosu
+
+fn dressed(names: [str]) -> App {
+    let a = App { home: "", play: Play.new(Beatmap {}), panel: .Options }
+    for name in names { a.library.skins.push(Skin { name: name.clone(), maker: "", files: Map.new() }) }
+    a
+}
+
+fn App.rest_on(mut a: App, n: u64) {
+    for l in a.lines() { if l.at == a.unrolled { a.pointer = P { x: a.list_area(l).x + 40.0, y: a.list_area(l).y + 5.0 + (n.to_f32() + 0.5) * CHOICE } } }
+}
+
+test "the list of skins starts with the built in one and a random one, the rest by name" {
+    let a = dressed(["beta", "Alpha", "gamma"])
+    a.settings.skin = "beta"
+    a.unroll(knob_of(.Skin))
+    let all = a.choices(a.unrolled)
+    assert [c.name.clone() for c in all] == [NO_SKIN.clone(), ANY_SKIN.clone(), BLOODY.clone(), "Alpha", "beta", "gamma"]
+    assert a.picked == 4 && a.chosen_now(all[4]) && !a.chosen_now(all[0])
+    a.settings.skin = ""
+    assert a.chosen_now(all[0]) && !a.chosen_now(all[1])
+}
+
+test "typing looks for a skin, and the pointer picks what it is on" {
+    let a = dressed(["red one", "blue", "Red two"])
+    a.unroll(knob_of(.Skin))
+    a.flow.drop = 1.0
+    a.hunt_choice("red")
+    assert a.choices(a.unrolled).len() == 2
+    a.rest_on(1)
+    assert a.list_row() == .Some(1) && a.choices(a.unrolled)[1].name == "Red two"
+    a.rest_on(2)
+    assert a.list_row().is_none()
+}
+
+test "a long list rolls under the pointer and never past its ends" {
+    let names: Vec<str> = []
+    for i in 0..20u64 { names.push("skin ${i + 10}") }
+    let a = dressed(names)
+    a.unroll(knob_of(.Skin))
+    a.flow.drop = 1.0
+    a.rest_on(0)
+    a.roll_list(-CHOICE * 3.0)
+    assert a.list_row() == .Some(3)
+    a.roll_list(-10000.0)
+    a.rest_on(6)
+    assert a.list_row() == .Some(22)
+    a.roll_list(10000.0)
+    assert a.list_from(23) == 0
+    a.picked = 22
+    a.show_picked()
+    assert a.list_from(23) == 16
+}
+
+test "an open list moves the settings below it, and closes on the second click" {
+    let a = dressed([])
+    let before = a.lines()
+    a.unroll(knob_of(.Skin))
+    a.flow.drop = 1.0
+    let after = a.lines()
+    assert after[0].y == before[0].y && after[1].y > before[1].y + CHOICE * 2.0
+    assert a.list_area(after[0]).y + a.list_area(after[0]).h <= after[1].y
+    a.unroll(knob_of(.Skin))
+    assert !a.unfurled
+}
+
+test "a random skin is another one" {
+    let a = dressed(["one", "two", "three"])
+    a.settings.skin = "two"
+    for _ in 0..20u32 { assert a.any_skin() != "two" }
+    let bare = dressed([])
+    assert bare.any_skin() == ""
+}

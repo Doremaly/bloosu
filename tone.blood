@@ -13,6 +13,11 @@ const AMBER: u32 = 0xFFEEAA00
 const LIME: u32 = 0xFFA5CC00
 const PINK: u32 = 0xFFEE3399
 const GREY: u32 = 0xFF555555
+const ORANGE: u32 = 0xFFCCA633
+const BRIGHT_ORANGE: u32 = 0xFFF5C73D
+const YELLOW: u32 = 0xFFFFCC22
+const PALE_YELLOW: u32 = 0xFFFFDD55
+const PALE_BLUE: u32 = 0xFFDDFFFF
 const SPECTRUM: [(f64, u32); 11] = [(0.1, 0xFF4290FB), (1.25, 0xFF4FC0FF), (2.0, 0xFF4FFFD5), (2.5, 0xFF7CFF4F), (3.3, 0xFFF6F05C), (4.2, 0xFFFF8068), (4.9, 0xFFFF4E6F), (5.8, 0xFFC645B8), (6.7, 0xFF6563DE), (7.7, 0xFF18158E), (9.0, 0xFF000000)]
 
 const ICON_PLAY: u32 = 0xE000
@@ -25,6 +30,7 @@ const ICON_NOTE: u32 = 0xE006
 const ICON_CLOCK: u32 = 0xE007
 const ICON_TEMPO: u32 = 0xE008
 const ICON_SEARCH: u32 = 0xE009
+const ICON_RIGHT: u32 = 0xE00A
 const ICON_DOWN: u32 = 0xE00B
 const ICON_LEFT: u32 = 0xE00C
 const ICON_STAR: u32 = 0xE00D
@@ -43,6 +49,10 @@ const ICON_MOUSE: u32 = 0xE019
 const ICON_BRUSH: u32 = 0xE01A
 const ICON_RING: u32 = 0xE01C
 const ICON_LANES: u32 = 0xE01D
+const ICON_FORWARD: u32 = 0xE01E
+const ICON_BACKWARD: u32 = 0xE01F
+const ICON_FAST: u32 = 0xE020
+const ICON_FIRST: u32 = 0xE021
 
 fn linear(a: u32, b: u32, k: f32) -> u32 {
     let out: u32 = 0
