@@ -53,7 +53,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 58 settings with a search and a way back to the default for each one
+- 59 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - all 46 mods of osu!lazer with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score

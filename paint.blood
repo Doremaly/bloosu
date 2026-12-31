@@ -81,6 +81,7 @@ extern service Mac {
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
     fn samples_clear() = "bc_samples_clear";
+    fn clips(from: u32) = "bc_clips";
     fn loop_sound(slot: u32, id: u32, gain: f32, pan: f32) = "bc_loop";
     fn hit(id: u32, gain: f32, pan: f32, at: f64) = "bc_hit";
     fn cry(id: u32, gain: f32, rate: f64) = "bc_cry";

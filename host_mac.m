@@ -19,11 +19,12 @@
 #undef C
 #undef R
 #include "film.c"
+#include "sounds/clips.h"
 
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6 };
 enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
-enum { NOTHING = 7, FILED = 32 };
+enum { NOTHING = 7, FILED = 48 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
@@ -1602,6 +1603,10 @@ void bc_sample(uint32_t id, const float *data, size_t n) {
     for (size_t i = 0; i < n; i++) both[i * 2] = both[i * 2 + 1] = data[i];
     a.samples[id] = both;
     a.lengths[id] = (uint32_t)n;
+}
+
+void bc_clips(uint32_t from) {
+    for (uint32_t i = 0; i < sizeof CLIPS / sizeof *CLIPS && from + i < FILED; i++) if (!a.samples[from + i]) a.samples[from + i] = clip_at(i, a.rate, &a.lengths[from + i]);
 }
 
 void bc_samples_clear(void) {

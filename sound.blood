@@ -23,6 +23,7 @@ pub const SONG: u32 = 19
 pub const LEVEL: u32 = 20
 pub const LETTER: u32 = 21
 pub const BEGIN: u32 = 22
+pub const TONES: u32 = BEGIN - HOVER + 1
 
 @derive(Copy) struct Noise { seed: u32 = 0x9E3779B9, last: f32 = 0.0 }
 
@@ -44,31 +45,8 @@ fn wave(turns: f64) -> f32 { (turns.fract() * std.f64.TAU).sin().to_f32() }
 
 fn decay(t: f64, life: f64) -> f32 { (-t / life).exp().to_f32() }
 
-fn chime(t: f64, from: f64, pitch: f64, life: f64) -> f32 {
-    if t < from { return 0.0 }
-    let s = t - from
-    (wave(pitch * s) * 0.7 + wave(pitch * 2.0 * s) * 0.18 + wave(pitch * 3.01 * s) * 0.07) * decay(s, life) * (s / 0.003).min(1.0).to_f32()
-}
-
-fn puff(t: f64, peak: f64, mut n: Noise) -> f32 {
-    n.last += (n.next() - n.last) * 0.16
-    n.last * (-(t - peak) * (t - peak) / (peak * peak * 0.5)).exp().to_f32()
-}
-
 fn voice(id: u32, t: f64, mut n: Noise) -> f32 {
     match id {
-        HOVER => wave(1480.0 * t) * decay(t, 0.007) * 0.22 + n.sharp() * decay(t, 0.002) * 0.1,
-        PRESS => wave(430.0 * t + 2.4 * (1.0 - (-t / 0.012).exp())) * decay(t, 0.035) * 0.55 + n.sharp() * decay(t, 0.003) * 0.3,
-        BACK => chime(t, 0.0, 587.3, 0.06) * 0.5 + chime(t, 0.055, 392.0, 0.09) * 0.5,
-        SWITCH_ON => chime(t, 0.0, 659.3, 0.04) * 0.45 + chime(t, 0.045, 987.8, 0.08) * 0.45,
-        SWITCH_OFF => chime(t, 0.0, 659.3, 0.04) * 0.45 + chime(t, 0.045, 440.0, 0.08) * 0.45,
-        OPEN => puff(t, 0.07, mut n) * 0.9 + chime(t, 0.02, 523.3, 0.09) * 0.25 + chime(t, 0.06, 784.0, 0.1) * 0.25,
-        SHUT => puff(t, 0.05, mut n) * 0.8 + chime(t, 0.0, 784.0, 0.06) * 0.22 + chime(t, 0.05, 523.3, 0.08) * 0.22,
-        NOTCH => wave(1175.0 * t) * decay(t, 0.006) * 0.3 + n.sharp() * decay(t, 0.0015) * 0.15,
-        SONG => wave(196.0 * t + 1.6 * (1.0 - (-t / 0.02).exp())) * decay(t, 0.07) * 0.6 + chime(t, 0.012, 880.0, 0.05) * 0.2 + n.sharp() * decay(t, 0.004) * 0.25,
-        LEVEL => wave(294.0 * t + 1.0 * (1.0 - (-t / 0.012).exp())) * decay(t, 0.045) * 0.5 + chime(t, 0.008, 1175.0, 0.035) * 0.18,
-        LETTER => n.sharp() * decay(t, 0.006) * 0.4 + wave(720.0 * t) * decay(t, 0.01) * 0.25,
-        BEGIN => chime(t, 0.0, 392.0, 0.3) * 0.3 + chime(t, 0.06, 587.3, 0.3) * 0.3 + chime(t, 0.12, 784.0, 0.35) * 0.3 + puff(t, 0.12, mut n) * 0.6 + wave(65.0 * t + 2.0 * (1.0 - (-t / 0.04).exp())) * decay(t, 0.14) * 0.5,
         0 => wave(190.0 * t + 6.0 * (1.0 - (-t / 0.012).exp())) * decay(t, 0.028) * 0.75 + n.sharp() * decay(t, 0.004) * 0.7,
         1 => (wave(1568.0 * t) * 0.5 + wave(2349.3 * t) * 0.3) * decay(t, 0.07) * 0.5,
         2 => (n.sharp() * 0.8 + wave(3170.0 * t) * wave(4433.0 * t) * 0.3) * decay(t, 0.16) * 0.6,
@@ -84,9 +62,8 @@ fn voice(id: u32, t: f64, mut n: Noise) -> f32 {
 
 pub fn synth(id: u32, rate: f64) -> Vec<f32> {
     let life = match id {
-        0 | 4 | HOVER | NOTCH | LETTER => 0.18,
-        1 | 3 | 8 | 9 | 10 | PRESS | BACK | SWITCH_ON | SWITCH_OFF | OPEN | SHUT | SONG | LEVEL => 0.4,
-        BEGIN => 1.4,
+        0 | 4 => 0.18,
+        1 | 3 | 8 | 9 | 10 => 0.4,
         _ => 0.8,
     }
     let total = (life * rate).to_u64()
@@ -101,7 +78,10 @@ pub fn synth(id: u32, rate: f64) -> Vec<f32> {
     out
 }
 
-pub fn load_sounds() needs { Mac } { for id in 0..=BEGIN { if id != SILENT { Mac.sample(id, synth(id, Mac.audio_rate())) } } }
+pub fn load_sounds() needs { Mac } {
+    for id in 0..=CLICK { if id != SILENT { Mac.sample(id, synth(id, Mac.audio_rate())) } }
+    Mac.clips(HOVER)
+}
 
 const BANKS: [str; 4] = ["normal", "normal", "soft", "drum"]
 const NAMES: [str; 4] = ["hitnormal", "hitwhistle", "hitfinish", "hitclap"]

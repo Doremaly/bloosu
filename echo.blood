@@ -47,7 +47,7 @@ fn App.answer(mut a: App, was: Sense, t: Touch, r: Room) needs { Mac } {
 
 fn App.ring_out(mut a: App, id: u32) needs { Mac } {
     a.rung = a.now
-    Mac.hit(id, (a.settings.interface * a.settings.master).to_f32(), if a.screen is .Play { 0.0 } else { ((a.pointer.x / 1280.0).clamp(0.0, 1.0) - 0.5) * 0.3 }, 0.0)
+    Mac.hit(id + a.settings.tone.to_u32() * TONES, (a.settings.interface * a.settings.master).to_f32(), if a.screen is .Play { 0.0 } else { ((a.pointer.x / 1280.0).clamp(0.0, 1.0) - 0.5) * 0.3 }, 0.0)
 }
 
 fn App.touching(a: App, r: Room) -> u64 {
