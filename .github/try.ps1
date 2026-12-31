@@ -80,6 +80,6 @@ Press 0x01; Picture "10-video-pause"; Press 0x01
 Close-Game "log2"
 Open-Game "log3" "--measure"
 Press 0x18; Start-Sleep 1
-foreach ($n in 1..60) { Click -225 -183; if ($game.HasExited) { "closed at skin $n, code $($game.ExitCode)"; exit 1 }; if ($n % 12 -eq 0) { Picture "11-skin-$n" } }
+foreach ($n in 1..60) { Click -220 -231; if ($game.HasExited) { "closed at skin $n, code $($game.ExitCode)"; exit 1 }; if ($n % 12 -eq 0) { Picture "11-skin-$n" } }
 Close-Game "log3"
 Get-ChildItem -Recurse "$env:APPDATA\Bloosu" -ErrorAction SilentlyContinue | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
