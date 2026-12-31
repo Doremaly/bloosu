@@ -113,6 +113,7 @@ pub fn App.rank(mut a: App) needs { std.sys.Fs } {
     a.tops = Map.new()
     a.lasts = Map.new()
     for i in 0..a.library.pasts.len() {
+        if a.library.pasts[i].is_brought() { continue }
         let hash = "${a.library.pasts[i].mode} ${a.library.pasts[i].chart}"
         let better = if a.tops.lookup(hash) is .Some(k) { a.library.pasts[k].total < a.library.pasts[i].total } else { true }
         a.lasts.insert(hash.clone(), std.num.max(a.lasts.lookup(hash) ?? 0, a.library.pasts[i].date))
@@ -485,7 +486,7 @@ pub fn day_of(date: i64, now: i64, zone: i64) -> str {
     if now - date < 300 * 86400 { "$day, ${std.time.format_civil(at, "%H:%M")}" } else { "$day ${std.time.format_civil(at, "%Y")}" }
 }
 
-fn Past.player(p: Past) -> str { if p.own { "You" } else if p.by.is_empty() { "Guest" } else { p.by.clone() } }
+fn Past.player(p: Past) -> str { if p.own && p.by.is_empty() { "You" } else if p.by.is_empty() { "Guest" } else { p.by.clone() } }
 
 fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
