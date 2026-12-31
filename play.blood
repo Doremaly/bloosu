@@ -733,6 +733,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
             .Circle => p.draw_circle(mut c, l, s, f, i, at),
             .Slider => p.draw_slider(mut c, l, s, f, i, at),
             .Spinner => p.draw_spinner(mut c, l, f, i, at),
+            .Note | .Hold => {}
         }
     }
     let i = until

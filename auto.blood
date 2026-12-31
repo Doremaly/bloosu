@@ -3,6 +3,8 @@ namespace bloosu
 const SMOOTH: f64 = 8.0
 const TAPPED: f64 = 60.0
 const TURN: f64 = 14.0
+const LETS_GO: f64 = 20.0
+const MOST_WAIT: f64 = 0.9
 
 struct Hand { frames: Vec<Frame> = [], at: f64, spot: P = CENTRE, key: u8 = RIGHT, until: f64 = 0.0 }
 
@@ -29,6 +31,7 @@ fn Hand.between(h: Hand, from: P, to: P, start: f64, by: f64, at: f64) -> P {
 
 pub fn Beatmap.perform(m: Beatmap) -> Reel {
     if m.objects.is_empty() { return Reel { frames: [] } }
+    if m.lanes > 0 { return m.perform_lanes() }
     let h = Hand { at: m.objects[0].start - m.preempt - 1000.0 }
     h.put(h.at, CENTRE, false)
     for i in 0..m.objects.len() {
@@ -56,4 +59,26 @@ pub fn Beatmap.perform(m: Beatmap) -> Reel {
     let (last, rest) = (h.at.max(h.until), h.spot)
     h.put(last, rest, false)
     Reel { frames: h.frames }
+}
+
+fn Beatmap.perform_lanes(m: Beatmap) -> Reel {
+    let turns: Vec<(f64, u64, bool)> = []
+    for lane in m.sorted_lanes() {
+        for j in 0..lane.notes.len() {
+            let o = m.objects[lane.notes[j]]
+            let gap = if j + 1 < lane.notes.len() { m.objects[lane.notes[j + 1]].start - o.end } else { std.f64.INFINITY }
+            let up = if o.kind is .Note { o.end + LETS_GO.min(gap * MOST_WAIT) } else if gap <= 0.0 { o.end + gap - 1.0 } else { o.end }
+            turns.push((o.start, o.lane, true))
+            turns.push((if o.kind is .Hold { up.max(o.start + 1.0) } else { up }, o.lane, false))
+        }
+    }
+    turns.sort_by { a, b => order(a.0, b.0) }
+    let frames: Vec<Frame> = [Frame { at: turns[0].0 - LATEST, spot: P {}, keys: 0 }]
+    let held: u64 = 0
+    for i in 0..turns.len() {
+        let (at, lane, down) = turns[i]
+        held = if down { held | (1 << lane) } else { held & (std.u64.MAX - (1 << lane)) }
+        if i + 1 == turns.len() || turns[i + 1].0 != at { frames.push(Frame { at, spot: P { x: held.to_f32() }, keys: 0 }) }
+    }
+    Reel { frames }
 }

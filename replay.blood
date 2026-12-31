@@ -191,6 +191,6 @@ pub fn Game.follow(mut g: Game, mut r: Reel, to: f64) {
         if at > to { return }
         let from = r.frames[r.next - 1]
         let k = ((at - from.at) / (f.at - from.at)).to_f32()
-        g.step(at, from.spot.plus(f.spot.minus(from.spot).times(k)), from.keys)
+        g.step(at, if g.map.lanes > 0 { from.spot } else { from.spot.plus(f.spot.minus(from.spot).times(k)) }, from.keys)
     }
 }
