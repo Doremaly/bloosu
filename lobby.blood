@@ -12,7 +12,8 @@ fn App.draw_backdrop(a: App, mut c: Paint) needs { Mac } {
     let far = a.settings.lean.to_f32()
     let lean = P { x: (a.pointer.x / r.w - 0.5).clamp(-0.5, 0.5), y: (a.pointer.y / r.h - 0.5).clamp(-0.5, 0.5) }.times(if a.settings.lean_to == 0 { -far } else { far })
     let blur = if a.settings.soft { deep } else { a.flow.load }
-    if !a.library.songs.is_empty() { c.cover(Area { x: (lean.x - far / 2.0) * LEAN.0, y: (lean.y - far / 2.0) * LEAN.1, w: r.w + far * LEAN.0, h: r.h + far * LEAN.1 }, 0.0, blur, lerp(lerp(0.86, if old { 0.92 } else { 0.72 }, a.flow.select), 0.42, a.flow.load)) }
+    let seen = if a.screen is .Load { a.warm[SPOT_GROUP] } else { 0.0 }
+    if !a.library.songs.is_empty() { c.cover(Area { x: (lean.x - far / 2.0) * LEAN.0, y: (lean.y - far / 2.0) * LEAN.1, w: r.w + far * LEAN.0, h: r.h + far * LEAN.1 }, 0.0, lerp(blur, a.settings.blur.to_f32() * SOFTEST / r.w, seen), lerp(lerp(lerp(0.86, if old { 0.92 } else { 0.72 }, a.flow.select), 0.42, a.flow.load), a.settings.light.to_f32(), seen)) }
     let left = 1.0 - (if old { a.flow.select.max(a.flow.load) } else { deep })
     c.ramp(Area { x: 0.0, y: 0.0, w: r.w, h: r.h * 0.45 }, 0.0, faded(0x4D0A0205, left), faded(0x2E0A0205, left), false, 0.0)
     c.ramp(Area { x: 0.0, y: r.h * 0.45, w: r.w, h: r.h * 0.55 }, 0.0, faded(0x2E0A0205, left), faded(0x800A0205, left), false, 0.0)
@@ -28,10 +29,11 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let chart = song.charts[a.chart]
     let x = r.w / 2.0
     let y = r.h / 2.0
+    let room = r.w - ASIDE_WIDE * 2.0 - 100.0
     c.veil = k
     c.slide = P { y: (1.0 - k) * 60.0 }
-    c.print(fitted(song.title, 34.0, .Bold, r.w * 0.8), P { x, y: y - 112.0 }, 34.0, .Bold, WHITE, 0.5)
-    c.print(fitted(song.artist, 20.0, .Plain, r.w * 0.8), P { x, y: y - 74.0 }, 20.0, .Plain, faded(WHITE, 0.85), 0.5)
+    c.print(fitted(song.title, 34.0, .Bold, room), P { x, y: y - 112.0 }, 34.0, .Bold, WHITE, 0.5)
+    c.print(fitted(song.artist, 20.0, .Plain, room), P { x, y: y - 74.0 }, 20.0, .Plain, faded(WHITE, 0.85), 0.5)
     let card = Area { x: x - 190.0, y: y - 44.0, w: 380.0, h: 150.0 }
     c.shadow(Area { x: card.x, y: card.y + 5.0, w: card.w, h: card.h }, 14.0, 24.0, 0x99000000, SLANT)
     c.slab(card, 14.0, BASE)
@@ -49,6 +51,7 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     c.ring(P { x, y: y + 264.0 }, 15.0, 3.0, 0x33FFFFFF)
     c.arc(P { x, y: y + 264.0 }, 15.0, 3.0, turn, 0.28, WHITE)
     c.slide = P {}
+    a.draw_aside(mut c)
     c.veil = 1.0
 }
 

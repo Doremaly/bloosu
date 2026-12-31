@@ -1,6 +1,6 @@
 namespace bloosu
 
-pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [] }
+pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0 }
 
 pub struct Song {
     title: str
@@ -251,6 +251,8 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let drains = spare(try db.singles(LEVELS, "DrainRate"))?
     let hards = spare(try db.singles(LEVELS, "OverallDifficulty"))?
     let approaches = spare(try db.singles(LEVELS, "ApproachRate"))?
+    let set_ups = spare(try db.ints(CHARTS, "UserSettings"))?
+    let shifts = spare(try db.reals("class_BeatmapUserSettings", "Offset"))?
     let snaps = spare(try db.ints(CHARTS, "BeatDivisor"))?
     let statuses = spare(try db.ints(CHARTS, "Status"))?
     let own_titles = spare(try db.texts(META, "TitleUnicode"))?
@@ -270,6 +272,7 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
         let hash = text_of(map_hash, key)
         let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [] }
         if linked(level_link, key) is .Some(l) { chart.level = Level { size: sizes.lookup(l) ?? 5.0, drain: drains.lookup(l) ?? 5.0, hard: hards.lookup(l) ?? 5.0, approach: approaches.lookup(l) ?? 5.0 } }
+        if linked(set_ups, key) is .Some(u) { chart.shift = shifts.lookup(u) ?? 0.0 }
         if where_is.lookup(set) is .Some(i) {
             songs[i].charts.push(move chart)
             continue

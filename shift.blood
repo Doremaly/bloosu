@@ -1,0 +1,57 @@
+namespace bloosu
+
+pub struct Advice { chart: str, slips: Vec<Slip>, windows: Windows, shift: f64, to: Option<f64> }
+
+const MOST_SHIFT: f64 = 50.0
+const ENOUGH_HITS: u64 = 50
+const UNSTEADY: f64 = 90.0
+const UNSTEADY_FALL: f64 = -0.0116
+const SAME_SHIFT: f64 = 0.05
+
+pub fn advised(slips: Vec<Slip>, shift: f64) -> Option<f64> {
+    if slips.len() < ENOUGH_HITS { return .None }
+    let lates = [s.late for s in slips]
+    lates.sort_by { x, y => order(x, y) }
+    let half = lates.len() / 2
+    let middle = if lates.len() % 2 == 0 { (lates[half - 1] + lates[half]) / 2.0 } else { lates[half] }
+    let loose = spread(slips).1 * 10.0
+    .Some(rounded_shift(shift - middle * (if loose >= UNSTEADY { (UNSTEADY_FALL * (loose - UNSTEADY)).exp() } else { 1.0 })))
+}
+
+fn rounded_shift(v: f64) -> f64 { (v.clamp(-MOST_SHIFT, MOST_SHIFT) * 10.0).round() / 10.0 }
+
+fn told_shift(v: f64) -> str {
+    let ms = "${fixed(v, if v.fract() == 0.0 { 0 } else { 1 })} ms"
+    if v == 0.0 { ms } else { "$ms (hit objects appear ${if v > 0.0 { "earlier" } else { "later" }})" }
+}
+
+fn App.shift_kept(a: App) -> f64 {
+    let c = a.library.songs[a.song].charts[a.chart]
+    a.memo_of(c.hash).shift ?? c.shift
+}
+
+fn App.shift_map(mut a: App, to: f64) needs { Mac, std.sys.Fs } {
+    a.shift = rounded_shift(to)
+    for c in a.library.songs[a.song].charts {
+        let memo = a.memo_of(c.hash)
+        memo.shift = .Some(a.shift)
+        a.memos.insert(memo.chart.clone(), memo)
+    }
+    a.keep_memos()
+}
+
+fn App.advise(mut a: App) {
+    if !(a.screen is .Play) || a.watches() || a.play.game.relaxed || a.play.slips.is_empty() { return }
+    let chart = a.library.songs[a.song].charts[a.chart].hash.clone()
+    let to = advised(a.play.slips, a.shift)
+    if to is .None && a.advice is .Some(v) && v.chart == chart && v.to is .Some(_) { return }
+    a.advice = .Some(Advice { chart, slips: a.play.slips.clone(), windows: a.play.game.windows, shift: a.shift, to })
+}
+
+fn App.advised_here(a: App) -> bool { if a.advice is .Some(v) { v.chart == a.library.songs[a.song].charts[a.chart].hash } else { false } }
+
+fn App.goal_shift(a: App) -> Option<f64> { if a.advised_here() && a.advice is .Some(v) { v.to } else { .None } }
+
+fn App.may_fit(a: App) -> bool { if a.goal_shift() is .Some(v) { (v - a.shift).abs() >= SAME_SHIFT } else { false } }
+
+fn App.ahead(a: App) -> f64 { a.shift + (if a.watches() { 0.0 } else { a.settings.offset * a.rate() }) }

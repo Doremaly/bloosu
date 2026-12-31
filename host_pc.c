@@ -1855,7 +1855,7 @@ void bc_song_start(const uint8_t *path, size_t len, double from, double pitch, d
     a.live = live != 0;
     a.bends = live == 2;
     a.now = a.last = pitch * tempo;
-    a.want = pitch * tempo;
+    a.want = live == 1 ? tempo : pitch * tempo;
     a.song = from;
     a.music_now = 0.0f;
     a.pos = (int64_t)llround(from * 1e-3 * a.rate / a.now);

@@ -15,6 +15,7 @@ fn App.dial(a: App) -> f64 {
 fn App.sense(a: App, t: Touch) -> Sense {
     let flags: Vec<f64> = []
     if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
+    if a.screen is .Load && t.kind == PRESSED { for h in [Handle.Set(.MapSkin), .Set(.MapColours), .Set(.MapSounds), .Scenery, .Clicks] { flags.push(a.level_of(h)) } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
     Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt }
 }
@@ -51,6 +52,7 @@ fn App.ring_out(mut a: App, id: u32) needs { Mac } {
 }
 
 fn App.touching(a: App, r: Room) -> u64 {
+    if a.screen is .Load { return if a.side_at(r) is .Some(s) { DRAG_ASIDE + s.handle.code() } else { NOWHERE } }
     if a.spot_at(r) is .Some(id) { return id }
     if a.panel is .Options {
         for l in a.lines() { if a.line_area(l).holds(a.pointer) && a.pointer.y > ROWS - 10.0 { return 1000 + l.at } }

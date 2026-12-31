@@ -12,7 +12,7 @@ fn halt_area(r: Room, i: u64, n: u64) -> Area {
 }
 
 fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
-    if a.halt is .None { return }
+    if a.halt is .None | .Still { return }
     let r = c.room
     if a.halt is .Aim {
         let at = a.play.field(r, a.play.game.now).on(a.play.game.cursor)
@@ -68,16 +68,16 @@ pub fn spread(slips: Vec<Slip>) -> (f64, f64) {
     (mean, (wide / n).sqrt())
 }
 
-fn draw_spread(mut c: Paint, p: Play, a: Area) needs { Mac } {
+fn draw_spread(mut c: Paint, slips: Vec<Slip>, w: Windows, a: Area) needs { Mac } {
     let bins: Vec<f32> = Vec.filled(41, 0.0)
-    let reach = p.game.windows.meh
-    for s in p.slips { bins[((s.late / reach + 1.0) * 20.0).round().clamp(0.0, 40.0).to_u64()] += 1.0 }
+    let reach = w.meh
+    for s in slips { bins[((s.late / reach + 1.0) * 20.0).round().clamp(0.0, 40.0).to_u64()] += 1.0 }
     let most: f32 = 1.0
     for b in bins { most = most.max(b) }
     let step = a.w / 41.0
     for i in 0..41u64 {
         let off = (i.to_f64() - 20.0).abs() / 20.0 * reach
-        let tone = if off <= p.game.windows.great { 0xFF66CCFF } else if off <= p.game.windows.ok { GOOD } else { WARN }
+        let tone = if off <= w.great { 0xFF66CCFF } else if off <= w.ok { GOOD } else { WARN }
         let h = (bins[i] / most * a.h).max(2.0)
         c.plate(Area { x: a.x + i.to_f32() * step + 1.0, y: a.y + a.h - h, w: step - 2.0, h }, 1.5, faded(tone, if bins[i] > 0.0 { 0.95 } else { 0.2 }))
     }
@@ -175,7 +175,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     let (mean, width) = spread(p.slips)
     c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
     c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
-    draw_spread(mut c, p, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 })
+    draw_spread(mut c, p.slips, p.game.windows, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 })
     c.foot()
     c.back_button(a.warm[SPOT_BACK])
     c.foot_button(0, if a.watches() { ICON_PLAY } else { ICON_RETRY }, if a.watches() { "watch" } else { "retry" }, 0xFFFFCC22, a.warm[SPOT_RETRY], false)

@@ -26,7 +26,8 @@ const SPOT_PLUS: u64 = 104
 const SPOT_TAB: u64 = 128
 const SPOT_HALT: u64 = 136
 const SPOT_SKIP: u64 = 140
-const WARMS: u64 = 141
+const SPOT_GROUP: u64 = 141
+const WARMS: u64 = 144
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -47,6 +48,7 @@ pub struct Flow {
     sorts: f32 = 0.0
     tab: f32 = 0.0
     halt: f32 = 0.0
+    aside: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
@@ -55,10 +57,15 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
     match a.screen {
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
-        .Load => [],
-        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i, a.orders().len()) } for i in 0..a.orders().len()] } else if a.halt is .None && a.spare(a.play.game.now) is .Some(_) { [Button { id: SPOT_SKIP, area: skip_area(r), lean: false }] } else { [] },
+        .Load => a.group_spots(r),
+        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i, a.orders().len()) } for i in 0..a.orders().len()] } else if a.group_at(r) is .Some(_) { a.group_spots(r) } else if a.halt is .None | .Still && a.spare(a.play.game.now) is .Some(_) { [Button { id: SPOT_SKIP, area: skip_area(r), lean: false }] } else { [] },
         .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }] },
     }
+}
+
+fn App.group_spots(a: App, r: Room) -> Vec<Button> {
+    let all = a.groups(r)
+    [Button { id: SPOT_GROUP + i, area: all[i].area, lean: false } for i in 0..all.len()]
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
