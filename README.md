@@ -63,7 +63,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files
-- skins from your osu! library: pictures, fonts, colours and sounds
+- skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
 - a built-in skin, Blood, with a pool of blood under the mania lanes: hits make waves in it, and its level is your health
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
@@ -178,7 +178,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, taiko and catch, standard maps turned into mania, mania skins, the editor, and scores and replays of
+Playing online, taiko and catch, standard maps turned into mania, the editor, and scores and replays of
 osu!stable.
 
 ## Credits

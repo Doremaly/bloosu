@@ -616,7 +616,7 @@ fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs 
     let names = p.game.map.mods.names()
     if o.pp { c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y: 98.0 }, 15.0, .Bold, faded(WHITE, 0.6), 1.0) }
     if !names.is_empty() { c.write(names, P { x: right, y: if o.pp { 122.0 } else { 98.0 } }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
-    if o.health_bar && p.game.map.lanes == 0 {
+    if o.health_bar && (p.game.map.lanes == 0 || p.album.rig.on) {
         let bar = Area { x: 28.0, y: 28.0, w: (c.room.w * 0.24).clamp(180.0, 340.0), h: 7.0 }
         c.plate(bar, 3.5, 0x40FFFFFF)
         let tone = if p.life > 0.5 { WHITE } else { mixed(BAD, WHITE, p.life * 2.0) }
@@ -765,7 +765,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         p.board.draw(mut c, p.album, at, light, true)
         return
     }
-    if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else { p.draw_field(mut c, l, s, f, at) }
+    if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else { p.draw_field(mut c, l, s, f, at) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.danger { p.draw_danger(mut c) }
     c.veil = if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }

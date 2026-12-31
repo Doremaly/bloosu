@@ -9,16 +9,23 @@ pub struct Stage {
     pool: Pool = Pool {}
     struck: Vec<f64> = []
     marks: Vec<Verdict> = []
-    called: f64 = -1000000.0
+    prior: Vec<f64> = []
+    gripped: Vec<f64> = []
+    loosed: Vec<f64> = []
+    broke: f64 = LONG_AGO
+    lost: u64 = 0
+    streak: u64 = 0
+    called: f64 = LONG_AGO
     call: Verdict = .None
     slip: f64 = 0.0
     hundreds: u64 = 0
-    waved: f64 = -1000000.0
+    waved: f64 = LONG_AGO
     open: f32 = 1.0
 }
 
 @derive(Copy) struct Deck { x: f32, w: f32, h: f32, lane: f32, hit: f32, unit: f32, k: f64, up: bool, tall: f32, gap: f32, deep: f32 }
 
+const LONG_AGO: f64 = -1000000.0
 const STAGE: u32 = 0xFF070607
 const BONE: u32 = 0xFFF4EFEA
 const BLOOD: u32 = 0xFFE3142E
@@ -48,7 +55,8 @@ pub fn Stage.of(m: Beatmap) -> Stage {
     let turns = m.stretches()
     let falls = [(depth_of(turns, o.start), depth_of(turns, o.end)) for o in m.objects]
     let bars = [depth_of(turns, at) for at in m.bars()]
-    Stage { turns, falls, bars, lit: Vec.filled(m.lanes, -1000000.0), struck: Vec.filled(m.lanes, -1000000.0), marks: Vec.filled(m.lanes, Verdict.None), pool: Pool.of(m.lanes) }
+    let quiet: Vec<f64> = Vec.filled(m.lanes, LONG_AGO)
+    Stage { turns, falls, bars, lit: quiet.clone(), struck: quiet.clone(), prior: quiet.clone(), gripped: quiet.clone(), loosed: quiet, marks: Vec.filled(m.lanes, Verdict.None), pool: Pool.of(m.lanes) }
 }
 
 fn lane_tone(k: u64, lanes: u64) -> u32 {
@@ -104,10 +112,15 @@ fn Deck.of(r: Room, lanes: u64, s: Settings, rate: f64, open: f32) -> Deck {
     let unit = r.h / TALLEST
     let whole = (LANE_WIDE * unit).min(r.w * 0.94 / lanes.to_f32())
     let lane = whole * soften(open * 1.7)
-    let w = lane * lanes.to_f32()
+    let d = Deck.sized(r, lane * lanes.to_f32(), lane, HIT_AT * unit, s, rate)
+    d.tall = (whole * 0.3).min(22.0 * unit)
+    d
+}
+
+fn Deck.sized(r: Room, w: f32, lane: f32, deep: f32, s: Settings, rate: f64) -> Deck {
+    let unit = r.h / TALLEST
     let up = s.upward > 0
-    let deep = HIT_AT * unit
-    Deck { x: (r.w - w) / 2.0, w, h: r.h, lane, hit: if up { deep } else { r.h - deep }, unit, k: FALL_LENGTH * unit.to_f64() / (WHOLE_FALL / s.fall.clamp(1.0, 40.0) * rate), up, tall: (whole * 0.3).min(22.0 * unit), gap: 1.5 * unit, deep }
+    Deck { x: (r.w - w) / 2.0, w, h: r.h, lane, hit: if up { deep } else { r.h - deep }, unit, k: FALL_LENGTH * unit.to_f64() / (WHOLE_FALL / s.fall.clamp(1.0, 40.0) * rate), up, tall: 0.0, gap: 1.5 * unit, deep }
 }
 
 fn Deck.far(d: Deck, deep: f64) -> f32 { (deep * d.k).clamp(-20000.0, 20000.0).to_f32() }
@@ -143,9 +156,21 @@ fn Play.watch_lanes(mut p: Play) {
         p.stage.slip = p.game.lateness(e) ?? 0.0
         if !e.verdict.landed() { continue }
         let k = p.game.map.objects[e.object].lane
+        p.stage.prior[k] = p.stage.struck[k]
         p.stage.struck[k] = e.at
         p.stage.marks[k] = e.verdict
         if p.game.now - e.at < FRESH { p.stage.pool.strike(k, e.verdict.force()) }
+    }
+    if p.game.score.combo == 0 && p.stage.streak > 0 {
+        p.stage.broke = p.game.now
+        p.stage.lost = p.stage.streak
+    }
+    p.stage.streak = p.game.score.combo
+    for k in 0..p.game.map.lanes {
+        let on = p.holds(k)
+        let was = p.stage.gripped[k] > p.stage.loosed[k]
+        if on && !was { p.stage.gripped[k] = p.game.now }
+        if was && !on { p.stage.loosed[k] = p.game.now }
     }
     let hundreds = p.game.score.combo / 100
     if hundreds > p.stage.hundreds && p.game.score.combo % 100 <= p.game.map.lanes {
@@ -155,19 +180,21 @@ fn Play.watch_lanes(mut p: Play) {
     p.stage.hundreds = hundreds
 }
 
+fn Play.holds(p: Play, k: u64) -> bool {
+    let front = p.game.lanes[k].front
+    front < p.game.lanes[k].notes.len() && p.game.fates[p.game.lanes[k].notes[front]].tracking
+}
+
 fn Play.settle_stage(mut p: Play, ms: f64) {
     p.stage.open = (p.stage.open + (ms / RISES).to_f32()).min(1.0)
     let drains = 0u64
     for k in 0..p.game.map.lanes {
-        let front = p.game.lanes[k].front
-        if front >= p.game.lanes[k].notes.len() { continue }
-        let i = p.game.lanes[k].notes[front]
-        if p.game.fates[i].tracking && p.game.now >= p.game.map.objects[i].start { drains |= 1u64 << k }
+        if p.holds(k) && p.game.now >= p.game.map.objects[p.game.lanes[k].notes[p.game.lanes[k].front]].start { drains |= 1u64 << k }
     }
     p.stage.pool.settle(ms, p.game.held, drains)
 }
 
-fn Play.deck(p: Play, r: Room, s: Settings) -> Deck { Deck.of(r, p.game.map.lanes, s, p.game.rate, p.stage.open) }
+fn Play.deck(p: Play, r: Room, s: Settings) -> Deck { if p.album.rig.on { p.album.rig.deck(r, s, p.game.rate) } else { Deck.of(r, p.game.map.lanes, s, p.game.rate, p.stage.open) } }
 
 fn Play.warmth(p: Play, k: u64, at: f64) -> f32 { if p.game.held & (1 << k) != 0 { 1.0 } else { 1.0 - soften(part_of(at, p.stage.lit[k], DARKENS)) } }
 
@@ -187,18 +214,37 @@ fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, i: u64, now: f64, at: f64) {
     if !pinned { c.block(d.cell(o.lane, low, low + d.tall), faded(tone, alpha)) }
 }
 
+fn Play.falling(p: Play, d: Deck, k: u64, now: f64, at: f64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let most = (d.h + d.tall).to_f64() / d.k
+    let notes = p.game.lanes[k].notes
+    let from = p.game.lanes[k].front
+    while from > 0 && p.game.lanes[k].front - from < 8 && at - p.game.fates[notes[from - 1]].done_at < MISSED_FOR { from -= 1 }
+    let until = from
+    while until < notes.len() && p.stage.falls[notes[until]].0 - now < most { until += 1 }
+    while until > from {
+        until -= 1
+        out.push(notes[until])
+    }
+    out
+}
+
+fn Play.bars_ahead(p: Play, d: Deck, at: f64) -> Vec<f32> {
+    let now = depth_of(p.stage.turns, at)
+    let out: Vec<f32> = []
+    for deep in p.stage.bars {
+        if deep < now { continue }
+        let high = d.far(deep - now)
+        if high > d.h { break }
+        out.push(high)
+    }
+    out
+}
+
 fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
     let now = depth_of(p.stage.turns, at)
-    let most = (d.h + d.tall).to_f64() / d.k
     for k in 0..p.game.map.lanes {
-        let notes = p.game.lanes[k].notes
-        let from = p.game.lanes[k].front
-        while from > 0 && p.game.lanes[k].front - from < 8 && at - p.game.fates[notes[from - 1]].done_at < MISSED_FOR { from -= 1 }
-        let until = from
-        while until < notes.len() && p.stage.falls[notes[until]].0 - now < most { until += 1 }
-        while until > from {
-            until -= 1
-            let i = notes[until]
+        for i in p.falling(d, k, now, at) {
             if p.game.map.objects[i].kind is .Hold {
                 p.draw_hold(mut c, d, i, now, at)
                 continue
@@ -212,8 +258,10 @@ fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
     }
 }
 
+fn Play.cover(p: Play, d: Deck) -> f32 { (160.0 + p.game.score.combo.to_f32() * 0.5).min(400.0) * d.unit }
+
 fn Play.draw_cover(p: Play, mut c: Paint, d: Deck) {
-    let deep = (160.0 + p.game.score.combo.to_f32() * 0.5).min(400.0) * d.unit
+    let deep = p.cover(d)
     let soft = deep * 0.65
     c.plate(d.span(d.x, d.w, 0.0, soft), 0.0, STAGE)
     c.fade(d, d.span(d.x, d.w, soft, deep), STAGE, faded(STAGE, 0.0))
@@ -232,13 +280,18 @@ fn Play.draw_combo(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs {
     let (x, y) = (d.x + d.w / 2.0, d.h * 0.3)
     let wave = if at >= p.stage.waved { 1.0 - soften(part_of(at, p.stage.waved, WAVES)) } else { 0.0 }
     let pop = 1.0 + 0.1 * (1.0 - soften(part_of(at, p.popped, 110.0))) + 0.3 * wave
-    if s.combo && combo > 0 { c.write("$combo", P { x, y }, 46.0 * d.unit * pop, .Bold, mixed(WHITE, BLOOD, wave), 0.5) }
+    let own = p.album.look.combo
+    if s.combo && combo > 0 { if own.is_empty() { c.write("$combo", P { x, y }, 46.0 * d.unit * pop, .Bold, mixed(WHITE, BLOOD, wave), 0.5) } else { c.figures(own, "$combo", p.album.look.combo_lap, P { x, y }, d.unit * pop, 0.5, WHITE) } }
+    p.draw_verdict(mut c, d, P { x, y: y + 37.0 * d.unit }, at)
+}
+
+fn Play.draw_word(p: Play, mut c: Paint, d: Deck, place: P, at: f64) needs { Mac } {
     let since = at - p.stage.called
     if since < 0.0 || since > CALLS || p.stage.call is .None { return }
     let v = p.stage.call
     let alpha = 1.0 - part_of(since, CALLS * 0.6, CALLS * 0.4)
-    c.write(v.word(), P { x, y: y + 37.0 * d.unit }, 17.0 * d.unit, .Bold, faded(v.shade(), alpha), 0.5)
-    if v.landed() && !(v is .Perfect) && p.stage.slip != 0.0 { c.write(if p.stage.slip < 0.0 { "early" } else { "late" }, P { x, y: y + 55.0 * d.unit }, 11.5 * d.unit, .Bold, faded(WHITE, alpha * 0.5), 0.5) }
+    c.write(v.word(), place, 17.0 * d.unit, .Bold, faded(v.shade(), alpha), 0.5)
+    if v.landed() && !(v is .Perfect) && p.stage.slip != 0.0 { c.write(if p.stage.slip < 0.0 { "early" } else { "late" }, P { x: place.x, y: place.y + 18.0 * d.unit }, 11.5 * d.unit, .Bold, faded(WHITE, alpha * 0.5), 0.5) }
 }
 
 fn Play.draw_slips(p: Play, mut c: Paint, s: Settings, at: f64) {
@@ -333,13 +386,7 @@ fn Play.draw_pads(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
 fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let d = p.deck(c.room, s)
     c.plate(Area { x: d.x - BANK * d.unit, y: 0.0, w: d.w + BANK * d.unit * 2.0, h: d.h }, 0.0, STAGE)
-    let now = depth_of(p.stage.turns, at)
-    for deep in p.stage.bars {
-        if deep < now { continue }
-        let high = d.far(deep - now)
-        if high > d.h { break }
-        c.plate(d.span(d.x, d.w, high - 0.5, high + 0.5), 0.0, faded(WHITE, 0.16))
-    }
+    for high in p.bars_ahead(d, at) { c.plate(d.span(d.x, d.w, high - 0.5, high + 0.5), 0.0, faded(WHITE, 0.16)) }
     let hides = p.game.map.mods.has(.Hidden)
     if !hides { p.draw_combo(mut c, d, s, at) }
     p.draw_notes(mut c, d, at)

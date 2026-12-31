@@ -290,7 +290,7 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     if (files.lookup(plain(map.film)) ?? "").is_empty() || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
     let reel = a.watching.take()
     a.begin(move map, reel)
-    if a.play.album.song != .Some(a.song) { a.play.album.dress(a.look, a.settings, files, a.play.game.map) }
+    if a.play.album.song != .Some(a.song) || a.play.album.rig.lanes != a.play.game.map.lanes { a.play.album.dress(a.look, a.settings, files, a.skin_files(), a.play.game.map) }
     a.play.album.open(mut board, a.song, files, a.skin_files())
     a.play.board = move board
     a.watching = move reel

@@ -515,7 +515,7 @@ pub fn Board.speak(mut b: Board, at: f64, level: f32, rate: f64) needs { Mac } {
     }
 }
 
-pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {} }
+pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {}, rig: Rig = Rig {} }
 
 fn found(files: Map<str, str>, name: str) -> Option<str> {
     if files.lookup(name) is .Some(path) { return .Some(path) }
@@ -550,10 +550,11 @@ pub fn Album.open(mut a: Album, mut b: Board, song: u64, files: Map<str, str>, s
     }
 }
 
-pub fn Album.dress(mut a: Album, k: Look, s: Settings, files: Map<str, str>, map: Beatmap) needs { Mac } {
+pub fn Album.dress(mut a: Album, k: Look, s: Settings, files: Map<str, str>, skin: Map<str, str>, map: Beatmap) needs { Mac } {
     a.close()
     a.first = Mac.pictures_count()
     a.look = k.dressed(files, map, s.map_skin, s.map_colours)
+    if map.lanes > 0 { a.rig = Rig.load(k, skin, if s.map_skin { files } else { Map.new() }, map.lanes) }
 }
 
 pub fn Album.close(mut a: Album) needs { Mac } {

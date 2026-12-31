@@ -46,6 +46,8 @@ pub struct Look {
     turns: bool = true
     rate: f64 = 0.0
     fonts: [str; 3] = ["default", "score", "score"]
+    version: f64 = NEWEST
+    rigs: Vec<Rig> = []
 }
 
 const SMALL: u32 = 160
@@ -128,6 +130,7 @@ fn Look.read(mut k: Look, text: str) {
             "hitcircleoverlayabovenumber" | "hitcircleoverlayabovenumer" => { k.over_number = on }
             "cursorexpand" => { k.grows = on }
             "cursorrotate" => { k.turns = on }
+            "version" => { k.version = if value == "latest" { NEWEST } else { real(value) ?? k.version } }
             "animationframerate" => { k.rate = real(value) ?? 0.0 }
             name => { if name.starts_with("combo") && name.len() == 6 && colour_of(value) is .Some(c) { combos.push((name.clone(), c)) } }
         }
@@ -180,8 +183,11 @@ pub fn Look.load(skin: Skin) -> Look needs { Mac, std.sys.Fs } {
     Mac.pictures_clear()
     let k = Look {}
     if skin.files.lookup("skin.ini") is .Some(path) {
+        k.version = 1.0
         let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] }
-        k.read(bytes.to_str() catch { std.Malformed { .. } => latin(bytes) })
+        let text = bytes.to_str() catch { std.Malformed { .. } => latin(bytes) }
+        k.read(text)
+        k.rigs = rigs_in(text)
     }
     k.gather(Shelf { files: skin.files.clone() })
     k
