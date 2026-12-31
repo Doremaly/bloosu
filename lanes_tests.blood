@@ -171,5 +171,25 @@ test "mania leaves out the mods it does not have" {
     let left = m.fallen()
     assert left.has(.Hidden) && left.has(.DoubleTime) && !left.has(.Relax) && !left.has(.Flashlight)
     assert Mods { bits: Mod.Hidden.bit() | Mod.HardRock.bit() }.lanes_worth() == 1.0
-    assert (left.lanes_worth() - 1.1).abs() < 0.001 && Mods { bits: Mod.Easy.bit() }.lanes_worth() == 0.5
+    assert left.lanes_worth() == 1.0 && Mods { bits: Mod.Classic.bit() }.lanes_worth() == 1.0 && Mods { bits: Mod.Easy.bit() }.lanes_worth() == 0.5
+}
+
+fn raining() -> str {
+    let out = FALLS.clone()
+    for i in 0..90u64 {
+        let (x, at) = ((i * 3 + i / 4) % 4 * 128 + 64, 1000 + i / 2 * 150)
+        out.push(if i % 7 == 3 { "$x,192,$at,128,0,${at + 400}:0:0:0:0:\n" } else { "$x,192,$at,1,0\n" })
+    }
+    out
+}
+
+test "mania stars and pp are the ones osu! gives" {
+    let played = Haul { perfect: 70, great: 20, good: 5, ok: 3, meh: 2, miss: 1 }
+    for (mods, stars, pp) in [(Mods {}, 2.74159257f64, 39.9288491f64), (Mods {}.toggled(.DoubleTime), 3.13149054, 54.3492496), (Mods {}.toggled(.Easy).toggled(.NoFail), 2.74159257, 14.9733184)] {
+        let map = Beatmap.modded(raining(), mods)?
+        let s = map.strength()
+        assert (s.stars - stars).abs() < 0.00001
+        assert (s.pp(map, played) - pp).abs() < 0.00001
+        assert s.most(map) > s.pp(map, played)
+    }
 }

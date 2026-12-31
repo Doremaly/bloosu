@@ -405,10 +405,8 @@ pub fn Mods.worth(m: Mods, own: Level) -> f64 {
 
 pub fn Mods.lanes_worth(m: Mods) -> f64 {
     let out: f64 = 1.0
-    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.WindUp, 0.5), (.WindDown, 0.5), (.AdaptiveSpeed, 0.5), (.Classic, 0.96)] { if m.has(one) { out *= v } }
-    let v = (m.rate() * 10.0).trunc() / 10.0
-    if m.has(.HalfTime) || m.has(.Daycore) { out *= 0.6 + v - 1.0 }
-    if m.has(.DoubleTime) || m.has(.Nightcore) { out *= 1.0 + (v - 1.0) / 5.0 }
+    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.WindUp, 0.5), (.WindDown, 0.5), (.AdaptiveSpeed, 0.5)] { if m.has(one) { out *= v } }
+    if m.has(.HalfTime) || m.has(.Daycore) { out *= (m.rate() * 10.0).trunc() / 10.0 - 0.4 }
     out
 }
 
