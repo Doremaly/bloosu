@@ -1,7 +1,8 @@
 # Bloosu
 
 A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard maps you already have in osu!lazer, with your skins. It only reads the osu! folder and never writes to it.
+standard maps you already have in osu!, with your skins, and `.osz` files you give it. It only reads the osu! folder and
+never writes to it.
 
 ![Bloosu playing a map with Autoplay](docs/play.png)
 
@@ -11,13 +12,12 @@ standard maps you already have in osu!lazer, with your skins. It only reads the 
 
 ## Run
 
-You need osu!lazer with some maps. [Download Bloosu](https://github.com/blazee5/bloosu/releases/latest) for your system
-and unpack it.
+[Download Bloosu](https://github.com/blazee5/bloosu/releases/latest) for your system and unpack it.
 
 **Windows** 10 or 11, 64-bit: open `bloosu.exe`. It is not signed, so Windows may say that it protected your PC: click
 More info → Run anyway.
 
-**Linux** on a 64-bit PC with glibc 2.34 or later: run `bloosu-linux-x64/bloosu`.
+**Linux** on a 64-bit PC with glibc 2.35 or later: run `bloosu-linux-x64/bloosu`.
 
 **Mac** with Apple silicon and macOS 15 or later: open `Bloosu.app`. It is not notarized by Apple, so macOS blocks the
 first launch: open System Settings → Privacy & Security and click Open Anyway.
@@ -25,15 +25,23 @@ first launch: open System Settings → Privacy & Security and click Open Anyway.
 Windows and Linux need a graphics card with OpenGL 3.3. These two versions are new and were only tried on virtual
 machines, so please open an issue if something is wrong.
 
-If your osu! folder is not in the usual place, start Bloosu with `--library DIR`.
+### Maps
+
+Bloosu finds the maps and skins of osu!lazer and osu!stable by itself. If you have both, a map is listed once. If your
+osu! folder is not in the usual place, start Bloosu with `--library DIR`.
+
+Without osu!, download a map from [osu.ppy.sh](https://osu.ppy.sh/beatmapsets) and drop the `.osz` file on the window,
+or open it with Bloosu. The map is unpacked into the `Songs` folder next to your settings.
 
 ### Build
 
 Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
 
-- Mac: install Xcode Command Line Tools and run `./bundle.sh`.
-- Linux: install Clang 19 or later and SDL 3.4 in `/usr/local`, then run `./bundle-linux.sh`.
-- Windows: install Clang and the MSVC build tools, unpack `SDL3-devel-3.4.12-VC.zip` into `build/sdl`, then run
+- Mac: install Xcode Command Line Tools, run `./ffmpeg.sh` once, then `./bundle.sh`.
+- Linux: install Clang 19 or later, git, nasm and SDL 3.4 in `/usr/local`, run `./ffmpeg.sh` once, then
+  `./bundle-linux.sh`.
+- Windows: install Clang, git and the MSVC build tools and unpack `SDL3-devel-3.4.12-VC.zip` into `build/sdl`. Run
+  `./ffmpeg.sh windows` on Linux or in WSL with `gcc-mingw-w64-x86-64` and nasm, copy `build/ffmpeg` over, then run
   `./bundle-windows.sh` in Git Bash.
 
 On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the downloads are.
@@ -43,12 +51,14 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - mods: Easy, No Fail, Half Time, Hard Rock, Sudden Death, Perfect, Double Time, Nightcore, Hidden, Flashlight, Autoplay
 - health and failing
+- background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
+- maps from osu!lazer, osu!stable and `.osz` files
 - skins from your osu! library: pictures, fonts, colours and sounds
 - hit sounds from the map
 - search, sorting and a random song
-- your osu! scores next to each map, and replays you can watch
+- your osu!lazer scores next to each map, and replays you can watch
 - your own scores with their replays, kept apart from osu!
-- raw mouse input with sensitivity, taken from osu! on the first start
+- raw mouse input with sensitivity, taken from osu!lazer on the first start
 
 ## Keys
 
@@ -70,7 +80,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | − and = | move the notes later or earlier by 5 ms |
 | , and . | volume |
 
-Settings, scores and replays are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
+Settings, scores, replays and maps from `.osz` files are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
 
 ## Check
@@ -101,13 +111,19 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   up to 8 ms, 1 ms on average. Nightcore and normal speed are exact.
 - **Windows and Linux** draw with OpenGL 3.3 and get the window, input and sound from SDL. SDL gives raw mouse moves
   under X11 a wrong time, so Bloosu takes the time when it reads them.
+- **Videos** are read by a small build of FFmpeg on every system, because the players in macOS and Windows cannot open
+  the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
+- **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
 
 ## Not here
 
-Playing online, other game modes, the editor, storyboards, video, pictures from the map's own skin, importing `.osz`
-files (osu! does that) and star ratings with mods.
+Playing online, other game modes, the editor, storyboards, pictures from the map's own skin, scores and replays of
+osu!stable, and star ratings with mods.
 
 ## Credits
+
+Videos are decoded by [FFmpeg](https://ffmpeg.org) under the LGPL 2.1. Its source is attached to every release, and
+`ffmpeg.sh` builds it.
 
 The rules (hit windows, stacking, sliders, spinners, scoring) and curve maths follow
 [osu!](https://github.com/ppy/osu) and [osu!framework](https://github.com/ppy/osu-framework), used under the MIT licence:
