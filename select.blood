@@ -110,25 +110,6 @@ fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup(c.hash) is .So
 
 fn Chart.level(c: Chart) -> str { if c.stars > 0.0 { fixed(c.stars, 2) } else { "–" } }
 
-fn Song.suits(s: Song, words: Vec<str>) -> bool {
-    let all = std.text.ascii_lower_str("${s.title} ${s.artist} ${s.mapper}")
-    for w in words {
-        if w.is_empty() { continue }
-        let more = w.starts_with("stars>")
-        if more || w.starts_with("stars<") {
-            let level = std.num.parse_f64(w[6..]) catch { std.Malformed { .. } => continue }
-            let found = false
-            for c in s.charts { if (more && c.stars >= level) || (!more && c.stars <= level) { found = true } }
-            if !found { return false }
-            continue
-        }
-        let named = false
-        for c in s.charts { if std.text.ascii_lower_str(c.name).contains(w) { named = true } }
-        if !named && !all.contains(w) { return false }
-    }
-    true
-}
-
 fn App.draw_lot(mut a: App) -> u64 {
     a.seed = a.seed ^ (a.seed << 13)
     a.seed = a.seed ^ (a.seed >> 7)

@@ -1,0 +1,76 @@
+namespace bloosu
+
+const NOW: i64 = 1798761600
+
+fn lucky() -> Song {
+    let chart = Chart { name: "Insane", stars: 4.679, length: 95000.0, bpm: 174.4, hash: "", md5: "", level: Level { size: 4.0, drain: 5.5, hard: 8.0, approach: 9.2 }, snap: 4, status: 1, tags: ["aim/jumps", "clean"] }
+    Song { title: "Get Lucky", artist: "Daft Punk", mapper: "someone", preview: 0.0, audio: "", back: "", charts: [chart], own_title: "幸運", source: "Random Access Memories", tags: "disco funk", ranked: 1709294400, sent: 1706745600 }
+}
+
+fn finds(query: str, last: i64) -> bool {
+    let s = lucky()
+    Sieve.read(query, NOW).keeps(s, s.charts[0], last)
+}
+
+fn all_find(queries: [str]) -> str {
+    for q in queries { if !finds(q, NOW - 10 * DAY) { return q.clone() } }
+    ""
+}
+
+fn none_find(queries: [str]) -> str {
+    for q in queries { if finds(q, NOW - 10 * DAY) { return q.clone() } }
+    ""
+}
+
+test "words look at every name a map has, and all of them must be there" {
+    assert all_find(["", " ", "daft ins", "LUCKY", "幸運", "memories", "disco someone", "ucky"]) == ""
+    assert none_find(["queen", "daft queen"]) == ""
+}
+
+test "quotes ask for whole words, and a mark after them for the whole name" {
+    assert all_find(["\"daft punk\"", "\"lucky\"", "\"get lucky\"!", "\"get\" punk", "artist=\"daft punk\"!", "title=\"lucky\""]) == ""
+    assert none_find(["\"ucky\"", "\"lucky\"!", "artist=\"daft\"!", "title=\"luck\""]) == ""
+}
+
+test "numbers take the same slack as in osu!" {
+    assert all_find(["stars>4", "sr>=4.67", "star=4.67", "stars<5", "stars!=4.68", "ar=9.2", "ar>9", "ar>=9.2", "AR:9.2", "cs=4", "od<=8", "hp=5.5", "dr!=5", "bpm=174", "bpm>173", "divisor=4", "stars>4 stars<5 ar>9"]) == ""
+    assert none_find(["stars>4.67", "stars=4.68", "stars>5", "ar=9.1", "ar>9.2", "ar!=9.2", "cs<4", "od>8", "bpm=175", "bpm>174", "bpm!=174", "divisor=3", "stars>4 ar<9"]) == ""
+}
+
+test "a length can be written as a clock, in units or in seconds" {
+    assert all_find(["length=1:35", "length=95", "length=95s", "length=1m35s", "length>1m", "length<3m", "length=1.6m", "length<1:00:00", "length>=1:35", "length<=0h2m"]) == ""
+    assert none_find(["length>2m", "length=1:36", "length<1:35", "length>1:35", "length=1h", "length=1:75", "length<2m"]) == ""
+}
+
+test "last played is counted back from now, and a map never played is older than all" {
+    assert all_find(["lastplayed>5d", "lastplayed>5", "lastplayed<11d", "lastplayed<1M", "lastplayed<1y2M3d4h5m6s", "lastplayed>239h", "played=yes", "played=1", "played!=no"]) == ""
+    assert none_find(["lastplayed<5d", "lastplayed>1M", "lastplayed>10m1y", "played=0", "played=no", "lastplayed=10d"]) == ""
+    assert finds("lastplayed>1y", 0) && finds("lastplayed>9999y", 0) && finds("played=no", 0) && finds("played!=yes", 0)
+    assert !finds("lastplayed<1y", 0) && !finds("played=yes", 0)
+}
+
+test "a month back from the last day of March is the last day of February" {
+    let march: i64 = 1774958400
+    let span = Sign.Under.ago("1M", march) ?? Span {}
+    assert span.low == (march - 31 * DAY).to_f64()
+}
+
+test "ranked and submitted take a year, a month or a day, and cover all of it" {
+    assert all_find(["ranked=2024", "ranked=2024-03", "ranked=2024/3/1", "ranked=2024.03.01", "ranked>2023", "ranked>=2024-03-01", "ranked<=2024-03", "ranked<2025", "ranked!=2023", "created=2024-02", "submitted<2024-03"]) == ""
+    assert none_find(["ranked=2023", "ranked>2024", "ranked<2024-03-01", "ranked>2024-03", "ranked!=2024", "ranked=2024-02-30", "ranked=2024-13", "created>2024-02"]) == ""
+    let s = lucky()
+    s.ranked = 0
+    assert !Sieve.read("ranked!=2023", NOW).keeps(s, s.charts[0], 0)
+}
+
+test "a status can be shortened, listed and compared" {
+    assert all_find(["status=ranked", "status=r", "status=ranked,loved", "status>=pending", "status<l", "status!=loved,graveyard", "status!=p"]) == ""
+    assert none_find(["status=loved", "status=l,g", "status>r", "status!=r", "status>r,l", "status=xyz"]) == ""
+}
+
+test "text keys look at one field, and a wrong key stays as text" {
+    assert all_find(["artist=daft", "title=lucky", "title=幸運", "diff=ins", "[ins", "[insane] daft", "creator=some", "mapper!=else", "source=memories", "tag=aim", "tag=clean tag=jumps", "tag!=stream", "artist!=queen"]) == ""
+    assert none_find(["artist=lucky", "title!=lucky", "title!=幸運", "[hard", "[hard] daft", "tag=disco", "tag!=aim", "artist>daft", "foo=1", "stars>high"]) == ""
+}
+
+test "a filter that is still being typed hides nothing" { assert all_find(["stars>", "daft stars>=", "artist=", "status!=", "length<", "ranked>", "stars>4.", "ar>."]) == "" }

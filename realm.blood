@@ -181,6 +181,15 @@ pub fn Db.reals(d: Db, table: str, column: str) -> Map<u64, f64> fails { Error }
     out
 }
 
+pub fn Db.singles(d: Db, table: str, column: str) -> Map<u64, f32> fails { Error } {
+    let out: Map<u64, f32> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let n = node(d.bytes, leaf.slot)?
+        for i in 0..std.num.min(n.count, leaf.keys.len()) { out.insert(leaf.keys[i], std.f32.from_bits(std.bytes.load_u32_le(d.bytes, n.at + i * 4))) }
+    }
+    out
+}
+
 fn spread(b: [u8], at: u64, mut out: Vec<u64>) fails { Error } {
     let n = node(b, at)?
     let v = ints(b, at)?

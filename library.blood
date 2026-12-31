@@ -1,6 +1,6 @@
 namespace bloosu
 
-pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0 }
+pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [] }
 
 pub struct Song {
     title: str
@@ -14,6 +14,12 @@ pub struct Song {
     folder: str = ""
     files: Map<str, str> = Map.new()
     charts: Vec<Chart> = []
+    own_title: str = ""
+    own_artist: str = ""
+    source: str = ""
+    tags: str = ""
+    ranked: i64 = 0
+    sent: i64 = 0
 }
 
 pub struct Skin { name: str, maker: str, files: Map<str, str> }
@@ -28,6 +34,8 @@ const META: str = "class_BeatmapMetadata"
 const SETS: str = "class_BeatmapSet"
 const SKINS: str = "class_Skin"
 const SCORES: str = "class_Score"
+const LEVELS: str = "class_BeatmapDifficulty"
+const NO_STATUS: i64 = -3
 
 fn stored(root: str, hash: str) -> str { if hash.len() < 2 { "" } else { "$root/files/${hash[..1]}/${hash[..2]}/$hash" } }
 
@@ -210,6 +218,11 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
     out
 }
 
+fn spare<V>(move read: Result<Map<u64, V>, realm.Error>) -> Map<u64, V> fails { realm.Error } {
+    if read is .Err(.NoColumn | .NoTable) { return Map.new() }
+    (move read)?
+}
+
 fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let added = db.times(SETS, "DateAdded")?
     let files = db.lists(SETS, "Files")?
@@ -232,10 +245,21 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
     let audio = db.texts(META, "AudioFile")?
     let backs = db.texts(META, "BackgroundFile")?
     let users = db.texts("class_RealmUser", "Username")?
-    let played = db.times(CHARTS, "LastPlayed") catch {
-        realm.Error.NoColumn => Map.new()
-        e => fail e
-    }
+    let played = spare(try db.times(CHARTS, "LastPlayed"))?
+    let level_link = spare(try db.ints(CHARTS, "Difficulty"))?
+    let sizes = spare(try db.singles(LEVELS, "CircleSize"))?
+    let drains = spare(try db.singles(LEVELS, "DrainRate"))?
+    let hards = spare(try db.singles(LEVELS, "OverallDifficulty"))?
+    let approaches = spare(try db.singles(LEVELS, "ApproachRate"))?
+    let snaps = spare(try db.ints(CHARTS, "BeatDivisor"))?
+    let statuses = spare(try db.ints(CHARTS, "Status"))?
+    let own_titles = spare(try db.texts(META, "TitleUnicode"))?
+    let own_artists = spare(try db.texts(META, "ArtistUnicode"))?
+    let sources = spare(try db.texts(META, "Source"))?
+    let tags = spare(try db.texts(META, "Tags"))?
+    let voted = spare(try db.words(META, "UserTags"))?
+    let ranked = spare(try db.times(SETS, "DateRanked"))?
+    let sent = spare(try db.times(SETS, "DateSubmitted"))?
     let songs: Vec<Song> = []
     let where_is: Map<u64, u64> = Map.new()
     for key in names.keys_view() {
@@ -244,7 +268,8 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
         let .Some(meta) = linked(meta_link, key) else { continue }
         if (modes.lookup(mode) ?? -1) != 0 || (hidden.lookup(key) ?? 0) != 0 || (gone.lookup(set) ?? 1) != 0 { continue }
         let hash = text_of(map_hash, key)
-        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0 }
+        let chart = Chart { name: text_of(names, key), stars: stars.lookup(key) ?? 0.0, length: lengths.lookup(key) ?? 0.0, bpm: bpms.lookup(key) ?? 0.0, hash, md5: text_of(md5, key), file: stored(all.root, hash), played: played.lookup(key) ?? 0, snap: snaps.lookup(key) ?? 0, status: statuses.lookup(key) ?? NO_STATUS, tags: voted.lookup(meta) ?? [] }
+        if linked(level_link, key) is .Some(l) { chart.level = Level { size: sizes.lookup(l) ?? 5.0, drain: drains.lookup(l) ?? 5.0, hard: hards.lookup(l) ?? 5.0, approach: approaches.lookup(l) ?? 5.0 } }
         if where_is.lookup(set) is .Some(i) {
             songs[i].charts.push(move chart)
             continue
@@ -260,6 +285,12 @@ fn gather_songs(db: realm.Db, all: Files) -> Vec<Song> fails { realm.Error } {
             added: added.lookup(set) ?? 0,
             files: own,
             charts: [chart],
+            own_title: text_of(own_titles, meta),
+            own_artist: text_of(own_artists, meta),
+            source: text_of(sources, meta),
+            tags: text_of(tags, meta),
+            ranked: ranked.lookup(set) ?? 0,
+            sent: sent.lookup(set) ?? 0,
         })
         where_is.insert(set, songs.len() - 1)
     }
