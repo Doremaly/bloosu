@@ -132,7 +132,7 @@ fn Tweak.stop_name(id: Tweak) -> str {
         .Video => "Disable video",
         .MapSkin => "Ignore beatmap skin",
         .MapSounds => "Ignore beatmap hitsounds",
-        id => KNOBS[knob_of(id)].name.clone(),
+        other => KNOBS[knob_of(other)].name.clone(),
     }
 }
 

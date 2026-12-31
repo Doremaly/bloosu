@@ -51,6 +51,7 @@ pub struct Flow {
     tab: f32 = 0.0
     halt: f32 = 0.0
     aside: f32 = 0.0
+    drop: f32 = 0.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
@@ -100,6 +101,7 @@ fn App.move_on(mut a: App) {
     a.flow.mods = glide(a.flow.mods, on(a.screen is .Select && a.panel is .Mods), t, 0.09)
     a.flow.tune = glide(a.flow.tune, on(a.panel is .Mods && a.tuning), t, 0.06)
     a.flow.options = glide(a.flow.options, on(a.panel is .Options), t, 0.08)
+    a.flow.drop = glide(a.flow.drop, on(a.unfurled), t, 0.05)
     a.flow.unfold = glide(a.flow.unfold, 1.0, t, 0.08)
     a.flow.shut = glide(a.flow.shut, 0.0, t, 0.08)
     a.flow.step = glide(a.flow.step, 1.0, t, 0.07)

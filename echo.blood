@@ -2,7 +2,7 @@ namespace bloosu
 
 const HUSH: f64 = 0.03
 
-struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, bits: u64, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, row: u64, halt: Halt }
+struct Sense { screen: Screen, panel: Panel, fold: Fold, song: u64, chart: u64, shelf: u64, bits: u64, letters: u64, flags: Vec<f64>, dial: f64, opened: bool, tuning: bool, detailed: bool, row: u64, halt: Halt, listed: bool }
 
 fn App.dial(a: App) -> f64 {
     let i = a.dragged ?? return 0.0
@@ -17,13 +17,14 @@ fn App.sense(a: App, t: Touch) -> Sense {
     if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
     if a.screen is .Load && t.kind == PRESSED { for h in [Handle.Set(.MapSkin), .Set(.MapColours), .Set(.MapSounds), .Set(.Story), .Set(.Video), .Scenery, .Clicks] { flags.push(a.level_of(h)) } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
-    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt }
+    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
 }
 
 fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
     if a.screen != was.screen { return if a.screen is .Load | .Play | .Results { BEGIN } else if a.screen is .Menu || was.screen is .Results | .Play | .Load { BACK } else { PRESS } }
     if a.halt != was.halt { return if a.halt is .None | .Aim { PRESS } else { OPEN } }
     if a.panel != was.panel { return if a.panel is .None { SHUT } else { OPEN } }
+    if a.unfurled != was.listed { return if a.unfurled { OPEN } else { SHUT } }
     if a.song != was.song { return SONG }
     if a.chart != was.chart { return LEVEL }
     if a.mods.bits != was.bits { return if a.mods.bits & was.bits == was.bits { SWITCH_ON } else { SWITCH_OFF } }
@@ -55,6 +56,7 @@ fn App.touching(a: App, r: Room) -> u64 {
     if a.screen is .Load { return if a.side_at(r) is .Some(s) { DRAG_ASIDE + s.handle.code() } else { NOWHERE } }
     if a.spot_at(r) is .Some(id) { return id }
     if a.panel is .Options {
+        if a.list_row() is .Some(n) { return 5000 + n }
         for l in a.lines() { if a.line_area(l).holds(a.pointer) && a.pointer.y > ROWS - 10.0 { return 1000 + l.at } }
         for k in 0..PARTS.len() { if rail_area(k).holds(a.pointer) { return 1200 + k } }
         return NOWHERE

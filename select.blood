@@ -128,6 +128,8 @@ fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
     a.row = std.u64.MAX
     a.waiting = .None
     a.hunt = ""
+    a.unfurled = false
+    a.flow.drop = 0.0
     a.slid.jump(0.0)
     a.mute = true
     if panel is .Options { a.settings.full = Mac.full(2) == 1 }

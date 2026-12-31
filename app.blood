@@ -53,6 +53,11 @@ pub struct App {
     uneven: f64 = 0.0
     onset: f64 = 0.0
     filmed: bool = false
+    unrolled: u64 = NOWHERE
+    unfurled: bool = false
+    sought: str = ""
+    picked: u64 = 0
+    list_at: f32 = 0.0
     shift: f64 = 0.0
     advice: Option<Advice> = .None
     quick: f64 = 1.0
