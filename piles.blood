@@ -1,0 +1,253 @@
+namespace bloosu
+
+@derive(std.Json) pub struct Pile { name: str = "", maps: Vec<str> = [], own: bool = false }
+
+@derive(std.Json) pub struct Kept { piles: Vec<Pile> = [], gone: Vec<str> = [] }
+
+const NAME_ROOM: u64 = 60
+const PILE_LINE: f32 = 46.0
+
+pub fn read_piles(bytes: [u8]) -> Vec<Pile> fails { BadReplay } {
+    let t = Tape { bytes }
+    let _ = t.int()?
+    let out: Vec<Pile> = []
+    for _ in 0..t.int()? {
+        let p = Pile { name: t.text()? }
+        for _ in 0..t.int()? { p.maps.push(t.text()?) }
+        out.push(move p)
+    }
+    out
+}
+
+fn gather_piles(db: realm.Db) -> Vec<Pile> fails { realm.Error } {
+    let names = db.texts("class_BeatmapCollection", "Name")?
+    let maps = db.words("class_BeatmapCollection", "BeatmapMD5Hashes")?
+    [Pile { name: text_of(names, key), maps: maps.lookup(key) ?? [] } for key in names.keys_view()]
+}
+
+pub fn merged(theirs: Vec<Pile>, kept: Kept) -> Vec<Pile> {
+    let out: Vec<Pile> = []
+    let known: Set<str> = Set.new()
+    for p in kept.piles {
+        known.insert(p.name.clone())
+        out.push(p.clone())
+    }
+    for name in kept.gone { known.insert(name.clone()) }
+    for p in theirs {
+        if known.contains(p.name) {
+            for q in mut out { if q.name == p.name && !q.own { for m in p.maps { if !q.maps.contains(m) { q.maps.push(m.clone()) } } } }
+            continue
+        }
+        known.insert(p.name.clone())
+        out.push(p.clone())
+    }
+    out.sort_by { x, y => std.text.ascii_lower_str(x.name).cmp(std.text.ascii_lower_str(y.name)) }
+    out
+}
+
+pub fn read_kept(home: str) -> Kept needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let path = "${folder(home)}/collections.json"
+    if std.sys.Fs.exists(path)? { std.json.decode<Kept>(std.sys.Fs.read_text(path)?)? } else { Kept {} }
+}
+
+pub fn write_kept(home: str, kept: Kept) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write_atomic("${folder(home)}/collections.json", std.bytes.of_str(std.json.encode(kept)))?
+}
+
+fn App.index_piles(mut a: App) {
+    a.piled = Map.new()
+    for i in 0..a.piles.len() {
+        for m in a.piles[i].maps {
+            let held = a.piled.lookup(m) ?? []
+            if held.contains(i) { continue }
+            held.push(i)
+            a.piled.insert(m.clone(), held)
+        }
+    }
+    a.kept = .None
+    for p in a.piles {
+        if a.pile.is_empty() || p.name != a.pile { continue }
+        let all: Set<str> = Set.new()
+        for m in p.maps { all.insert(m.clone()) }
+        a.kept = .Some(all)
+    }
+    if a.kept is .None { a.pile = "" }
+}
+
+fn App.fill_piles(mut a: App) needs { Mac, std.sys.Fs } {
+    let kept = read_kept(a.home) catch {
+        std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
+            a.say("your collections cannot be read")
+            Kept {}
+        }
+    }
+    a.gone = kept.gone.clone()
+    a.piles = merged(a.library.piles, kept)
+    a.index_piles()
+}
+
+fn App.keep_piles(mut a: App) needs { Mac, std.sys.Fs } {
+    a.piles.sort_by { x, y => std.text.ascii_lower_str(x.name).cmp(std.text.ascii_lower_str(y.name)) }
+    let kept = Kept { piles: [p.clone() for p in a.piles if p.own], gone: a.gone.clone() }
+    write_kept(a.home, kept) catch { std.sys.IoError { .. } => a.say("cannot save in ${folder(a.home)}") }
+    a.index_piles()
+}
+
+fn App.forget(mut a: App, name: str) { if !a.gone.contains(name) { for p in a.library.piles { if p.name == name { a.gone.push(name.clone()) } } } }
+
+fn App.holds(a: App, pile: u64) -> bool { (a.piled.lookup(a.library.songs[a.song].charts[a.chart].md5) ?? []).contains(pile) }
+
+fn App.flip_pile(mut a: App, i: u64, whole: bool) needs { Mac, std.sys.Fs } {
+    let song = a.library.songs[a.song]
+    let maps = [song.charts[k].md5.clone() for k in 0..song.charts.len() if whole || k == a.chart]
+    let missing = false
+    for m in maps { missing = missing || !a.piles[i].maps.contains(m) }
+    let left = [m.clone() for m in a.piles[i].maps if !maps.contains(m)]
+    if missing { for m in maps { left.push(m.clone()) } }
+    a.piles[i].maps = left
+    a.piles[i].own = true
+    a.keep_piles()
+    if !a.pile.is_empty() || a.settings.group == GROUP_PILES { a.resift() }
+}
+
+fn App.pick_pile(mut a: App, name: str) needs { Mac, std.sys.Fs } {
+    a.pile = name.clone()
+    a.index_piles()
+    a.resift()
+}
+
+fn App.drop_pile(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    let name = a.piles[i].name.clone()
+    a.forget(name)
+    a.piles = [a.piles[k].clone() for k in 0..a.piles.len() if k != i]
+    a.keep_piles()
+    a.resift()
+}
+
+fn App.settle_name(mut a: App) needs { Mac, std.sys.Fs } {
+    let i = a.naming.take() ?? return
+    let name = a.draft.trim()
+    a.draft = ""
+    if name.is_empty() || (i < a.piles.len() && a.piles[i].name == name) { return }
+    for p in a.piles {
+        if p.name == name {
+            a.say("there is already a collection named $name")
+            return
+        }
+    }
+    if i < a.piles.len() {
+        let old = a.piles[i].name.clone()
+        a.forget(old)
+        a.piles[i].name = name.clone()
+        a.piles[i].own = true
+        if a.pile == old { a.pile = name.clone() }
+    } else { a.piles.push(Pile { name, own: true }) }
+    a.keep_piles()
+    if a.settings.group == GROUP_PILES { a.resift() }
+}
+
+fn App.piles_area(a: App, r: Room) -> Area {
+    let h = (96.0 + (a.piles.len() + 1).to_f32() * PILE_LINE + 14.0).min(r.h - 120.0)
+    Area { x: r.w / 2.0 - 290.0, y: (r.h - h) / 2.0, w: 580.0, h }
+}
+
+fn App.pile_line(a: App, r: Room, i: u64) -> Area {
+    let box = a.piles_area(r)
+    Area { x: box.x + 24.0, y: box.y + 96.0 + i.to_f32() * PILE_LINE - a.slid, w: box.w - 48.0, h: PILE_LINE - 8.0 }
+}
+
+fn doom_area(line: Area, sure: bool) -> Area { if sure { Area { x: line.x + line.w - 92.0, y: line.y, w: 92.0, h: line.h } } else { Area { x: line.x + line.w - 38.0, y: line.y, w: 38.0, h: line.h } } }
+
+fn App.start_name(mut a: App, i: u64) {
+    a.naming = .Some(i)
+    a.draft = if i < a.piles.len() { a.piles[i].name.clone() } else { "" }
+}
+
+fn App.click_piles(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    let doomed = a.doomed.take()
+    let inside = a.piles_area(r).holds(a.pointer)
+    let below = a.pointer.y >= a.piles_area(r).y + 90.0
+    let n = a.piles.len()
+    a.settle_name()
+    if !inside {
+        a.panel = .None
+        return
+    }
+    if !below || a.piles.len() != n { return }
+    for i in 0..=n {
+        let line = a.pile_line(r, i)
+        if !line.holds(a.pointer) { continue }
+        if i < n && doom_area(line, doomed == .Some(i)).holds(a.pointer) {
+            if doomed == .Some(i) { a.drop_pile(i) } else { a.doomed = .Some(i) }
+            return
+        }
+        a.start_name(i)
+        return
+    }
+}
+
+fn App.touch_piles(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == SCROLLED {
+        let tall = (a.piles.len() + 1).to_f32() * PILE_LINE + 110.0
+        a.slid_to = (a.slid_to - t.y).clamp(0.0, (tall - a.piles_area(r).h).max(0.0))
+    }
+    if t.kind == TYPED && a.naming is .Some(_) && a.draft.len() < NAME_ROOM && t.code >= 32 { std.text.push_scalar(mut a.draft, t.code) }
+    if t.kind != PRESSED { return }
+    match t.code {
+        ESCAPE => if a.naming is .Some(_) || a.doomed is .Some(_) {
+            a.naming = .None
+            a.doomed = .None
+        } else { a.panel = .None },
+        ENTER | KEYPAD_ENTER => a.settle_name(),
+        BACKSPACE => {
+            let end: u64 = 0
+            for (at, _) in a.draft.char_indices() { end = at }
+            a.draft = a.draft[..end].clone()
+        }
+        MOUSE => a.click_piles(r),
+        _ => {}
+    }
+}
+
+fn App.pile_text(a: App, i: u64) -> str { if a.naming == .Some(i) { a.draft.clone() } else if i == a.piles.len() { "New collection" } else { a.piles[i].name.clone() } }
+
+fn App.draw_piles(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.piles
+    if k <= 0.01 { return }
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xA0000000, k))
+    c.veil = k
+    c.slide = P { y: (1.0 - k) * 40.0 }
+    let box = a.piles_area(r)
+    c.shadow(box, 14.0, 30.0, 0xB0000000, 0.0)
+    c.frame(box, 14.0, BASE, BRIGHT, 1.5)
+    for i in 0..=a.piles.len() {
+        let line = a.pile_line(r, i)
+        let over = (box.y + 94.0 - line.y).max(line.y + line.h - box.y - box.h + 8.0)
+        if over > FRINGE { continue }
+        c.veil = k * (1.0 - over.max(0.0) / FRINGE)
+        let y = line.y + line.h / 2.0
+        let fresh = i == a.piles.len()
+        let naming = a.naming == .Some(i)
+        let near = line.holds(a.pointer)
+        c.frame(line, 9.0, if naming { DEEP } else if near { BRIGHT } else { RAISED }, if naming { ROSE } else { 0 }, if naming { 1.5 } else { 0.0 })
+        let shown = fitted(a.pile_text(i), 15.0, .Bold, line.w - 170.0)
+        c.write(shown, P { x: line.x + 16.0, y }, 15.0, .Bold, faded(WHITE, if fresh && !naming { 0.55 } else { 1.0 }), 0.0)
+        if naming && (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: line.x + 18.0 + measure(shown, 15.0, .Bold), y: y - 9.0, w: 2.0, h: 18.0 }, 1.0, WHITE) }
+        if fresh { continue }
+        let sure = a.doomed == .Some(i)
+        let doom = doom_area(line, sure)
+        let hot = doom.holds(a.pointer)
+        c.write("${a.piles[i].maps.len()} ${if a.piles[i].maps.len() == 1 { "map" } else { "maps" }}", P { x: doom.x - 10.0, y }, 12.5, .Plain, faded(WHITE, 0.65), 1.0)
+        if sure {
+            c.plate(doom, 9.0, if hot { lit(BAD, 1.0) } else { BAD })
+            c.write("delete?", P { x: doom.x + doom.w / 2.0, y }, 13.0, .Bold, WHITE, 0.5)
+        } else { c.icon(ICON_CLOSE, P { x: doom.x + 19.0, y }, 12.0, faded(if hot { BAD } else { WHITE }, if hot { 1.0 } else { 0.6 })) }
+    }
+    c.veil = k
+    c.write("Collections", P { x: box.x + 26.0, y: box.y + 36.0 }, 24.0, .Bold, WHITE, 0.0)
+    c.write("Click a name to change it. Your osu! folder stays as it is", P { x: box.x + 26.0, y: box.y + 66.0 }, 13.0, .Plain, faded(WHITE, 0.65), 0.0)
+    c.slide = P {}
+    c.veil = 1.0
+}

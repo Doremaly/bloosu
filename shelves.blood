@@ -1,0 +1,360 @@
+namespace bloosu
+
+const GROUPS: [str; 11] = ["None", "Artist", "Mapper", "BPM", "Collection", "Date added", "Stars", "Last played", "Length", "Rank", "Title"]
+const GROUP_PILES: u64 = 4
+const GROUP_STARS: u64 = 6
+const GROUP_LAST: u64 = 7
+const GROUP_RANK: u64 = 9
+const SORT_STARS: u64 = 2
+const NOWHERE: u64 = std.u64.MAX
+const HEAD_TALL: f32 = 48.0
+const LATER: i64 = 1000000
+
+pub struct Label { order: i64, name: str, tone: u32 = ROSE }
+
+pub struct Seat { song: u64, charts: Vec<u64>, solo: bool }
+
+pub struct Stack { label: Label, entries: Vec<Seat> = [] }
+
+pub fn initial(text: str) -> Label {
+    let c = if text.is_empty() { 0 } else { text.byte(0) }
+    if c >= '0' && c <= '9' { return Label { order: 0, name: "0-9" } }
+    let low = c | 32
+    if low < 'a' || low > 'z' { return Label { order: LATER, name: "Other" } }
+    let name = ""
+    std.text.push_scalar(mut name, (low - 32).to_u32())
+    Label { order: low.to_i64(), name }
+}
+
+pub fn tempo_label(bpm: f64) -> Label {
+    let b = bpm.round().max(0.0).to_i64()
+    if b < 60 { return Label { order: 0, name: "Under 60 BPM" } }
+    if b >= 300 { return Label { order: LATER, name: "Over 300 BPM" } }
+    let low = b / 10 * 10
+    Label { order: low, name: "$low - ${low + 10} BPM" }
+}
+
+pub fn star_label(stars: f64) -> Label {
+    let n = std.num.min(((stars.max(0.0) * 100.0).round() / 100.0).to_i64(), 15)
+    let name = if n == 0 { "Below 1 star" } else if n == 1 { "1 star" } else if n == 15 { "Over 15 stars" } else { "$n stars" }
+    Label { order: n, name, tone: star_tone(n.to_f64()) }
+}
+
+pub fn length_label(ms: f64) -> Label {
+    for n in [1i64, 2, 3, 4, 5, 10] { if ms <= n.to_f64() * 60000.0 { return Label { order: n, name: if n == 1 { "1 minute or less" } else { "$n minutes or less" } } } }
+    Label { order: LATER, name: "Over 10 minutes" }
+}
+
+pub fn date_label(date: i64, now: i64) -> Label {
+    if date <= 0 { return Label { order: LATER, name: "Never" } }
+    let days = std.num.max(now - date, 0) / 86400
+    if days == 0 { return Label { order: 0, name: "Today" } }
+    if days == 1 { return Label { order: 1, name: "Yesterday" } }
+    if days < 7 { return Label { order: 2, name: "Last week" } }
+    if days < 30 { return Label { order: 3, name: "Last month" } }
+    let months = days / 30
+    if months >= 5 { return Label { order: 9, name: "Over 5 months ago" } }
+    Label { order: 3 + months, name: if months == 1 { "1 month ago" } else { "$months months ago" } }
+}
+
+pub fn rank_label(grade: str) -> Label {
+    let names = ["SS", "S", "A", "B", "C", "D"]
+    for i in 0..names.len() { if names[i] == grade { return Label { order: i.to_i64(), name: grade.clone(), tone: rank_tone(grade) } } }
+    Label { order: LATER, name: "Unplayed" }
+}
+
+fn App.last_of(a: App, c: Chart) -> i64 {
+    let memo = if a.memos.get_view(c.hash) is .Some(m) { m.last } else { 0 }
+    std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup(c.hash) ?? 0, a.lasts.lookup(c.md5) ?? 0))
+}
+
+fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
+    let s = a.library.songs[song]
+    let c = s.charts[chart]
+    match a.settings.group {
+        1 => [initial(s.artist)],
+        2 => [initial(s.mapper)],
+        3 => [tempo_label(c.bpm)],
+        GROUP_PILES => {
+            let held = a.piled.lookup(c.md5) ?? []
+            if held.is_empty() { [Label { order: LATER, name: "Not in a collection" }] } else { [Label { order: i.to_i64(), name: a.piles[i].name.clone() } for i in held] }
+        }
+        5 => [date_label(s.added, a.today)],
+        GROUP_STARS => [star_label(c.stars)],
+        GROUP_LAST => [date_label(a.last_of(c), a.today)],
+        8 => [length_label(c.length)],
+        GROUP_RANK => [rank_label(if a.top_of(c) is .Some(i) { a.library.pasts[i].grade.clone() } else { "" })],
+        _ => [initial(s.title)],
+    }
+}
+
+fn App.weight(a: App, e: Seat) -> f64 {
+    let s = a.library.songs[e.song]
+    let c = s.charts[e.charts[e.charts.len() - 1]]
+    match a.settings.sort {
+        SORT_STARS => c.stars,
+        3 => c.length,
+        4 => c.bpm,
+        _ => -s.added.to_f64(),
+    }
+}
+
+fn App.fits(a: App, c: Chart) -> bool {
+    if c.stars < a.low || (a.high < MOST && c.stars > a.high) { return false }
+    if a.kept is .Some(k) { k.contains(c.md5) } else { true }
+}
+
+fn App.matching(mut a: App) -> Vec<Seat> {
+    let words = std.text.ascii_lower_str(a.query).split(" ")
+    let apart = a.settings.sort == SORT_STARS || a.settings.group == GROUP_STARS || a.settings.group == GROUP_RANK
+    let rows: Vec<Seat> = []
+    a.found = 0
+    for i in 0..a.library.songs.len() {
+        let fit = [k for k in 0..a.library.songs[i].charts.len() if a.fits(a.library.songs[i].charts[k])]
+        if fit.is_empty() || !a.library.songs[i].suits(words) { continue }
+        a.found += 1
+        if apart { for k in fit { rows.push(Seat { song: i, charts: [k], solo: true }) } } else { rows.push(Seat { song: i, charts: fit, solo: false }) }
+    }
+    if a.settings.sort == 1 { rows.sort_by { x, y => std.text.ascii_lower_str(a.library.songs[x.song].artist).cmp(std.text.ascii_lower_str(a.library.songs[y.song].artist)) } }
+    if a.settings.sort > 1 { rows.sort_by { x, y => order(a.weight(x), a.weight(y)) } }
+    rows
+}
+
+fn App.shelve(a: App, rows: Vec<Seat>) -> Vec<Stack> {
+    let out: Vec<Stack> = []
+    let places: Map<str, u64> = Map.new()
+    for e in rows {
+        for k in e.charts {
+            for l in a.labels(e.song, k) {
+                let at = places.lookup(l.name) ?? out.len()
+                if at == out.len() {
+                    places.insert(l.name.clone(), at)
+                    out.push(Stack { label: Label { order: l.order, name: l.name.clone(), tone: l.tone } })
+                }
+                let n = out[at].entries.len()
+                if n > 0 && !e.solo && out[at].entries[n - 1].song == e.song { out[at].entries[n - 1].charts.push(k) } else { out[at].entries.push(Seat { song: e.song, charts: [k], solo: e.solo }) }
+            }
+        }
+    }
+    out.sort_by { x, y => x.label.order.cmp(y.label.order) }
+    out
+}
+
+pub fn App.sift(mut a: App) {
+    let name = if a.shelf < a.shelves.len() { a.shelves[a.shelf].label.name.clone() } else { "" }
+    let rows = a.matching()
+    a.shelf = NOWHERE
+    if a.settings.group == 0 {
+        a.shelves = if rows.is_empty() { [] } else { [Stack { label: Label { order: 0, name: "" }, entries: move rows }] }
+        if !a.shelves.is_empty() { a.shelf = 0 }
+    } else {
+        a.shelves = a.shelve(rows)
+        for i in 0..a.shelves.len() { if a.shelves[i].label.name == name { a.shelf = i } }
+    }
+    a.flow.shut = 0.0
+    a.seat()
+}
+
+fn Stack.find(s: Stack, song: u64, chart: u64, loose: bool) -> Option<u64> {
+    for i in 0..s.entries.len() { if s.entries[i].song == song && (loose || s.entries[i].charts.contains(chart)) { return .Some(i) } }
+    .None
+}
+
+fn App.find(a: App, song: u64, chart: u64) -> Option<(u64, u64)> {
+    for loose in [false, true] {
+        if a.shelf < a.shelves.len() { if a.shelves[a.shelf].find(song, chart, loose) is .Some(k) { return .Some((a.shelf, k)) } }
+        for i in 0..a.shelves.len() { if a.shelves[i].find(song, chart, loose) is .Some(k) { return .Some((i, k)) } }
+    }
+    .None
+}
+
+fn App.show_charts(mut a: App) { a.shown = if a.entry != NOWHERE && !a.shelves[a.shelf].entries[a.entry].solo { a.shelves[a.shelf].entries[a.entry].charts.clone() } else { [] } }
+
+fn App.seat(mut a: App) {
+    a.entry = if a.shelf < a.shelves.len() { a.shelves[a.shelf].find(a.song, a.chart, false) ?? NOWHERE } else { NOWHERE }
+    a.show_charts()
+}
+
+fn App.resift(mut a: App) needs { Mac, std.sys.Fs } {
+    a.sift()
+    if a.shelves.is_empty() { return }
+    let place = a.find(a.song, a.chart) ?? (0, 0)
+    let e = a.shelves[place.0].entries[place.1]
+    let (song, chart, held) = (e.song, e.charts[0], e.song == a.song && e.charts.contains(a.chart))
+    if held {
+        a.shelf = place.0
+        a.entry = place.1
+        a.show_charts()
+        a.goal = a.centred()
+    } else { a.land(song, chart, .Some(place)) }
+    a.flow.shut = 0.0
+    a.flow.unfold = 1.0
+    a.flow.spread = 1.0
+    a.scroll = a.goal
+}
+
+fn App.clear_filter(mut a: App) {
+    a.query = ""
+    a.low = 0.0
+    a.high = MOST
+    a.pile = ""
+    a.kept = .None
+}
+
+struct Rack { heads: u64 = 0, shelf: u64 = NOWHERE, count: u64 = 0, row: u64 = NOWHERE, tall: f32 = 0.0, gone: u64 = 0, left: f32 = 0.0, spread: f32 = 1.0 }
+
+fn App.rack(a: App) -> Rack {
+    let placed = a.entry != NOWHERE
+    Rack {
+        heads: if a.settings.group > 0 { a.shelves.len() } else { 0 },
+        shelf: a.shelf,
+        count: if a.shelf < a.shelves.len() { a.shelves[a.shelf].entries.len() } else { 0 },
+        row: a.entry,
+        tall: if a.shown.is_empty() { 0.0 } else { a.shown.len().to_f32() * (CHART_H + GAP) + 5.0 },
+        gone: a.shut_at,
+        left: if placed { a.shut_tall * a.flow.shut } else { 0.0 },
+        spread: a.flow.spread,
+    }
+}
+
+fn Rack.base(k: Rack) -> f32 { if k.heads > 0 && k.shelf != NOWHERE { (k.shelf + 1).to_f32() * (HEAD_TALL + GAP) } else { 0.0 } }
+
+fn Rack.within(k: Rack, i: u64, unfold: f32) -> f32 {
+    let y = i.to_f32() * (SONG_H + GAP)
+    if i > k.row { y += k.tall * unfold }
+    if i > k.gone { y += k.left }
+    if k.row > k.gone { y -= k.left }
+    y
+}
+
+fn Rack.song(k: Rack, i: u64, unfold: f32) -> f32 { k.base() + k.within(i, unfold) * k.spread }
+
+fn Rack.chart(k: Rack, i: u64, unfold: f32) -> f32 { k.base() + (k.within(k.row, unfold) + lerp(SONG_H - CHART_H, SONG_H + GAP + i.to_f32() * (CHART_H + GAP), unfold)) * k.spread }
+
+fn Rack.head(k: Rack, i: u64, unfold: f32) -> f32 {
+    let y = i.to_f32() * (HEAD_TALL + GAP)
+    if k.shelf != NOWHERE && i > k.shelf { y + k.within(k.count, unfold) * k.spread } else { y }
+}
+
+fn Rack.whole(k: Rack) -> f32 { if k.heads > 0 { k.head(k.heads, 1.0) } else { k.song(k.count, 1.0) } }
+
+fn App.shown_at(a: App) -> u64 {
+    for i in 0..a.shown.len() { if a.shown[i] == a.chart { return i } }
+    0
+}
+
+fn App.centred(a: App) -> f32 {
+    let from = a.rack().base() + a.entry.to_f32() * (SONG_H + GAP)
+    if a.shown.is_empty() { from + SONG_H / 2.0 } else { from + SONG_H + GAP + a.shown_at().to_f32() * (CHART_H + GAP) + CHART_H / 2.0 }
+}
+
+pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } { a.land(song, chart, a.find(song, chart)) }
+
+fn App.land(mut a: App, song: u64, chart: u64, place: Option<(u64, u64)>) needs { Mac, std.sys.Fs } {
+    let moved = song != a.song
+    let old = a.rack()
+    let (shelf, entry) = place ?? (a.shelf, NOWHERE)
+    let same = shelf == a.shelf
+    let from = if entry == NOWHERE { 0.0 } else if same { old.song(entry, a.flow.unfold) } else { old.head(shelf, a.flow.unfold) }
+    if !same || entry != a.entry {
+        a.flow.shut = if same && old.row != NOWHERE { 1.0 } else { 0.0 }
+        a.shut_at = old.row
+        a.shut_tall = old.tall * a.flow.unfold
+        a.flow.unfold = 0.0
+    }
+    if !same { a.flow.spread = 0.0 }
+    a.flow.step = 0.0
+    a.song = song
+    a.shelf = shelf
+    a.entry = entry
+    a.show_charts()
+    a.chart = std.num.min(chart, a.library.songs[song].charts.len() - 1)
+    if entry != NOWHERE {
+        if !a.shelves[shelf].entries[entry].charts.contains(a.chart) { a.chart = a.shelves[shelf].entries[entry].charts[0] }
+        let now = a.rack()
+        a.scroll += (if same { now.song(entry, a.flow.unfold) } else { now.head(shelf, a.flow.unfold) }) - from
+        a.goal = a.centred()
+    }
+    a.board_at = 0
+    a.library.open(song)
+    a.peek()
+    a.hang_back()
+    if !moved && a.heard is .Some(_) { return }
+    a.chosen = Mac.now()
+}
+
+fn App.turn_shelf(mut a: App, i: u64) {
+    let from = a.rack().head(i, a.flow.unfold)
+    a.shelf = if a.shelf == i { NOWHERE } else { i }
+    a.flow.spread = 0.0
+    a.flow.shut = 0.0
+    a.flow.unfold = 1.0
+    a.seat()
+    a.scroll += a.rack().head(i, 1.0) - from
+    a.goal = a.scroll
+}
+
+fn App.beside(a: App, down: bool) -> (u64, u64) {
+    let n = a.shelves.len()
+    if a.entry == NOWHERE { return a.find(a.song, a.chart) ?? (0, 0) }
+    if down { return if a.entry + 1 < a.shelves[a.shelf].entries.len() { (a.shelf, a.entry + 1) } else { ((a.shelf + 1) % n, 0) } }
+    if a.entry > 0 { return (a.shelf, a.entry - 1) }
+    let last = (a.shelf + n - 1) % n
+    (last, a.shelves[last].entries.len() - 1)
+}
+
+fn App.move_song(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    if a.shelves.is_empty() { return }
+    let to = a.beside(down)
+    let e = a.shelves[to.0].entries[to.1]
+    let (song, chart) = (e.song, e.charts[0])
+    a.land(song, chart, .Some(to))
+}
+
+fn App.move_chart(mut a: App, down: bool) needs { Mac, std.sys.Fs } {
+    if a.shelves.is_empty() { return }
+    let (at, n) = (a.shown_at(), a.shown.len())
+    if n > 0 && (if down { at + 1 < n } else { at > 0 }) {
+        let (song, next, place) = (a.song, a.shown[if down { at + 1 } else { at - 1 }], (a.shelf, a.entry))
+        a.land(song, next, .Some(place))
+        return
+    }
+    let to = a.beside(down)
+    let e = a.shelves[to.0].entries[to.1]
+    let (song, chart) = (e.song, e.charts[if down { 0 } else { e.charts.len() - 1 }])
+    a.land(song, chart, .Some(to))
+}
+
+fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
+    let all: u64 = 0
+    for s in a.shelves { all += s.entries.len() }
+    if all == 0 { return }
+    let n = a.draw_lot() % all
+    let i: u64 = 0
+    while n >= a.shelves[i].entries.len() {
+        n -= a.shelves[i].entries.len()
+        i += 1
+    }
+    let lot = a.draw_lot()
+    let e = a.shelves[i].entries[n]
+    let (song, chart) = (e.song, e.charts[lot % e.charts.len()])
+    a.land(song, chart, .Some((i, n)))
+}
+
+fn App.draw_head(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { Mac } {
+    let s = a.shelves[i]
+    let open = i == a.shelf
+    let k = if open { a.flow.spread } else { 0.0 }
+    let y = area.y + area.h / 2.0
+    c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 12.0, 0x66000000, 0.0)
+    c.plate(area, 10.0, s.label.tone)
+    let body = Area { x: area.x + 5.0 + 17.0 * k, y: area.y, w: area.w, h: area.h }
+    c.plate(body, 10.0, if over { RAISED } else { DEEP })
+    c.ramp(Area { x: body.x, y: body.y, w: body.w * 0.6, h: body.h }, 10.0, faded(s.label.tone, 0.12 + 0.3 * k), faded(s.label.tone, 0.0), true, 0.0)
+    if k > 0.0 { c.icon(ICON_DOWN, P { x: area.x + 11.0, y }, 12.0, faded(0xE0000000, k)) }
+    c.print(fitted(s.label.name, 17.0, .Bold, area.w - 150.0), P { x: body.x + 15.0, y }, 17.0, .Bold, WHITE, 0.0)
+    let count = "${s.entries.len()}"
+    let pill = Area { x: c.room.w - 84.0, y: y - 9.0, w: 52.0, h: 18.0 }
+    c.plate(pill, 9.0, 0xB0000000)
+    c.write(count, P { x: pill.x + 26.0, y }, 12.0, .Bold, WHITE, 0.5)
+}

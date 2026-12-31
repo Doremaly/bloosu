@@ -217,6 +217,10 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.panel is .Mods { return a.touch_mods(t, r) }
+    if a.panel is .Piles {
+        a.touch_piles(t, r)
+        return true
+    }
     if a.dragged is .Some(i) {
         if t.kind == MOVED || t.kind == RELEASED { a.drag(i) }
         if t.kind == RELEASED {

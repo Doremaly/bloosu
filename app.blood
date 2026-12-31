@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Failed }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -27,7 +27,19 @@ pub struct App {
     halt: Halt = .None
     row: u64 = 0
     query: str = ""
-    rows: Vec<u64> = []
+    shelves: Vec<Stack> = []
+    shelf: u64 = NOWHERE
+    entry: u64 = NOWHERE
+    found: u64 = 0
+    piles: Vec<Pile> = []
+    piled: Map<str, Vec<u64>> = Map.new()
+    gone: Vec<str> = []
+    pile: str = ""
+    kept: Option<Set<str>> = .None
+    naming: Option<u64> = .None
+    draft: str = ""
+    doomed: Option<u64> = .None
+    lasts: Map<str, i64> = Map.new()
     board: Vec<u64> = []
     tops: Map<str, u64> = Map.new()
     record: bool = false
@@ -58,7 +70,9 @@ pub struct App {
     quit: bool = false
     opened: bool = false
     held: bool = false
-    sorting: bool = false
+    fold: Fold = .None
+    folded: Fold = .Sort
+    fold_from: u64 = 0
     detailed: bool = false
     trail: Vec<u64> = []
     back: str = ""
@@ -154,7 +168,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.panel = .None
     a.dragged = .None
     a.grip = .None
-    a.sorting = false
+    a.fold = .None
     a.since = Mac.now()
     a.halt = .None
     a.awake = a.since + 2.5
@@ -299,9 +313,10 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
     a.sung = Speed { pitch, rate }
 }
 
-fn App.leave(mut a: App) needs { Mac } {
+fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
     if a.halt is .Failed || a.play.game.map.mods.live() { a.heard = .None }
     if a.halt is .Menu | .Aim { Mac.song_roll(1) }
+    if a.settings.group == GROUP_LAST || a.settings.group == GROUP_RANK { a.resift() }
     a.go(.Select)
 }
 
@@ -579,12 +594,11 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.heard = .None
     a.back = ""
     a.trail = []
-    a.query = ""
-    a.low = 0.0
-    a.high = MOST
+    a.clear_filter()
     a.wear()
-    a.sift()
+    a.fill_piles()
     a.rank()
+    a.sift()
     if a.library.songs.is_empty() { a.opened = true } else {
         let first = a.draw_lot() % a.library.songs.len()
         a.choose(first, 0)
@@ -666,9 +680,7 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     a.heard = .None
     a.held = false
     a.trail = []
-    a.query = ""
-    a.low = 0.0
-    a.high = MOST
+    a.clear_filter()
     a.sift()
     a.choose(at, 0)
     if a.screen is .Menu { a.to_select() }

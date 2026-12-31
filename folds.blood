@@ -1,0 +1,136 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub enum Fold { None, Sort, Group, Pile }
+
+const FOLDS: [Fold; 3] = [.Sort, .Group, .Pile]
+const FOLD_LINES: u64 = 24
+const FOLD_STEP: f32 = 31.0
+
+fn fold_area(r: Room, i: u64) -> Area {
+    let left = shelf(r) + 4.0
+    let wide = (r.w - 44.0 - left - 16.0) / 3.0
+    Area { x: left + i.to_f32() * (wide + 8.0), y: 98.0, w: wide, h: 30.0 }
+}
+
+fn fold_line(r: Room, fold: Fold, i: u64) -> Area {
+    let top = fold_area(r, match fold {
+        .Group => 1,
+        .Pile => 2,
+        _ => 0,
+    })
+    let y = top.y + 36.0 + i.to_f32() * FOLD_STEP
+    let wide = if fold is .Pile { top.w + 60.0 } else { top.w }
+    Area { x: top.x + top.w - wide - SLANT * (y - top.y), y, w: wide, h: FOLD_STEP - 2.0 }
+}
+
+fn plus_area(line: Area) -> Area { Area { x: line.x + line.w - 38.0, y: line.y, w: 38.0, h: line.h } }
+
+fn App.fold_names(a: App, fold: Fold) -> Vec<str> {
+    match fold {
+        .None => [],
+        .Sort => SORTS.to_vec(),
+        .Group => GROUPS.to_vec(),
+        .Pile => {
+            let out: Vec<str> = ["All maps"]
+            for p in a.piles { out.push(p.name.clone()) }
+            out.push("Manage collections")
+            out
+        }
+    }
+}
+
+fn App.fold_room(a: App, r: Room, fold: Fold) -> u64 { std.num.min(std.num.min(a.fold_names(fold).len(), FOLD_LINES), ((r.h - 134.0 - FOOT - 20.0) / FOLD_STEP).max(3.0).to_u64()) }
+
+fn App.turn_fold(mut a: App, fold: Fold) {
+    a.fold = fold
+    a.folded = fold
+    a.fold_from = 0
+}
+
+fn App.roll_fold(mut a: App, r: Room, y: f32) {
+    let more = (a.fold_names(a.fold).len() - a.fold_room(r, a.fold)).to_i64()
+    a.fold_from = std.num.clamp(a.fold_from.to_i64() - (if y > 0.0 { 1 } else { -1 }), 0, more).to_u64()
+}
+
+fn App.fold_spots(a: App, r: Room, mut out: Vec<Button>) {
+    if a.fold is .None { return }
+    for i in 0..a.fold_room(r, a.fold) {
+        let line = fold_line(r, a.fold, i)
+        out.push(Button { id: SPOT_BY + i, area: line })
+        let at = a.fold_from + i
+        if a.fold is .Pile && at > 0 && at <= a.piles.len() { out.push(Button { id: SPOT_PLUS + i, area: plus_area(line) }) }
+    }
+}
+
+fn App.pick_line(mut a: App, fold: Fold, i: u64) needs { Mac, std.sys.Fs } {
+    let at = a.fold_from + i
+    match fold {
+        .None => return,
+        .Pile => {
+            if at > a.piles.len() {
+                a.toggle_panel(.Piles)
+                return
+            }
+            let name = if at == 0 { "" } else { a.piles[at - 1].name.clone() }
+            a.pick_pile(name)
+            return
+        }
+        .Sort => { a.settings.sort = at }
+        .Group => { a.settings.group = at }
+    }
+    a.keep()
+    a.resift()
+}
+
+fn App.fold_value(a: App, fold: Fold) -> str {
+    match fold {
+        .Sort => SORTS[a.settings.sort % SORTS.len()].clone(),
+        .Group => GROUPS[a.settings.group % GROUPS.len()].clone(),
+        _ => if a.pile.is_empty() { "All maps" } else { a.pile.clone() },
+    }
+}
+
+fn App.draw_folds(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    for i in 0..FOLDS.len() {
+        let area = fold_area(r, i)
+        let y = area.y + area.h / 2.0
+        c.slab(area, 8.0, lit(BRIGHT, a.warm[SPOT_SORT + i]))
+        let x = area.x + 16.0
+        if FOLDS[i] is .Pile {
+            c.icon(ICON_FOLDER, P { x: x + 7.0, y }, 14.0, faded(WHITE, 0.65))
+            x += 22.0
+        } else {
+            let name = if i == 0 { "Sort" } else { "Group" }
+            c.write(name, P { x, y }, 13.0, .Plain, faded(WHITE, 0.65), 0.0)
+            x += measure(name, 13.0, .Plain) + 8.0
+        }
+        c.write(fitted(a.fold_value(FOLDS[i]), 13.0, .Bold, area.x + area.w - 34.0 - x), P { x, y }, 13.0, .Bold, WHITE, 0.0)
+        c.icon(ICON_DOWN, P { x: area.x + area.w - 19.0, y }, 11.0, WHITE)
+    }
+    let k = a.flow.sorts
+    if k <= 0.01 { return }
+    let names = a.fold_names(a.folded)
+    let room = a.fold_room(r, a.folded)
+    let chosen = a.fold_value(a.folded)
+    for i in 0..room {
+        let at = a.fold_from + i
+        if at >= names.len() { break }
+        let line = fold_line(r, a.folded, i)
+        let area = Area { x: line.x, y: line.y - (1.0 - k) * (10.0 + i.to_f32() * 12.0), w: line.w, h: line.h }
+        let y = area.y + area.h / 2.0
+        let warm = if a.fold is .None { 0.0 } else { a.warm[SPOT_BY + i] }
+        c.shadow(area, 6.0, 10.0, faded(0x80000000, k), SLANT)
+        c.slab(area, 6.0, faded(mixed(lit(BRIGHT, warm), ROSE, if names[at] == chosen { 0.55 } else { 0.0 }), k))
+        let more = (at == names.len() - 1 || i + 1 < room) && (at == 0 || i > 0)
+        c.write(fitted(names[at], 13.0, .Bold, area.w - (if a.folded is .Pile { 96.0 } else { 34.0 })), P { x: area.x + 20.0, y }, 13.0, .Bold, faded(WHITE, if more { k } else { k * 0.6 }), 0.0)
+        if !(a.folded is .Pile) || at == 0 || at > a.piles.len() { continue }
+        let plus = plus_area(area)
+        c.write("${a.piles[at - 1].maps.len()}", P { x: plus.x - 4.0, y }, 12.0, .Plain, faded(WHITE, 0.6 * k), 1.0)
+        let hot = if a.fold is .None { 0.0 } else { a.warm[SPOT_PLUS + i] }
+        let held = a.holds(at - 1)
+        c.disc(P { x: plus.x + 17.0, y }, 9.0, faded(if held { mixed(BASE, BAD, 0.4 + 0.6 * hot) } else { mixed(BASE, GOOD, 0.4 + 0.6 * hot) }, k))
+        c.plate(Area { x: plus.x + 12.5, y: y - 1.0, w: 9.0, h: 2.0 }, 1.0, faded(WHITE, k))
+        if !held { c.plate(Area { x: plus.x + 16.0, y: y - 4.5, w: 2.0, h: 9.0 }, 1.0, faded(WHITE, k)) }
+    }
+}

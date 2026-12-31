@@ -785,12 +785,6 @@ pub fn Rater.strength(r: Rater, m: Beatmap, count: u64) -> Strength {
     s
 }
 
-pub fn Beatmap.strength(m: Beatmap) -> Strength {
-    let r = Rater.of(m)
-    r.feed(m.mods, m.objects.len())
-    r.strength(m, m.objects.len())
-}
-
 fn spun(ms: f64) -> u64 {
     let halves = (ms / 1000.0 * (477.0 / 60.0) * 2.0).to_u64()
     let bar = (ms / 1000.0 * 3.0).to_u64() + 3

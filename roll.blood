@@ -11,7 +11,7 @@ const RAIL_SIDE: f32 = 14.0
 
 fn App.reach_of(a: App, r: Room, roll: Roll) -> Reach {
     match roll {
-        .Songs => Reach { rail: Area { x: r.w - 9.0, y: CREST + 10.0, w: 5.0, h: r.h - CREST - 210.0 }, most: a.rack().song(a.rows.len(), 1.0), at: a.scroll },
+        .Songs => Reach { rail: Area { x: r.w - 9.0, y: CREST + 10.0, w: 5.0, h: r.h - CREST - 210.0 }, most: a.rack().whole(), at: a.scroll },
         .Board => {
             let room = board_room(r)
             let more = if a.board.len() > room { a.board.len() - room } else { 0 }
@@ -67,7 +67,7 @@ fn App.haul(mut a: App, r: Room) {
 fn App.let_go(mut a: App) -> bool { if a.grip.take() is .Some(g) { !g.bar && !g.moved } else { false } }
 
 fn App.roll_at(a: App, r: Room) -> Option<Roll> {
-    if a.sorting || !(a.panel is .None) || a.spot_at(r) is .Some(_) { return .None }
+    if !(a.fold is .None) || !(a.panel is .None) || a.spot_at(r) is .Some(_) { return .None }
     if a.pointer.x > r.w / 2.0 { return if a.pointer.y > CREST && a.pointer.y < r.h - FOOT { .Some(.Songs) } else { .None } }
     if !a.detailed && a.pointer.y > BOARD && a.pointer.y < r.h - 90.0 { .Some(.Board) } else { .None }
 }

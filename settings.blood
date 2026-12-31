@@ -59,6 +59,7 @@ namespace bloosu
     soft: bool = true
     folder: str = ""
     sort: u64 = 0
+    group: u64 = 0
     order: u64 = 0
 }
 

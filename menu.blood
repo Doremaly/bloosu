@@ -49,20 +49,14 @@ fn App.hold_music(mut a: App) needs { Mac } {
     Mac.song_roll(if a.held { 0 } else { 1 })
 }
 
-fn App.to_select(mut a: App) needs { Mac } {
+fn App.to_select(mut a: App) needs { Mac, std.sys.Fs } {
     if a.library.songs.is_empty() {
         a.say("add a map first")
         return
     }
     if a.held { a.hold_music() }
-    if !a.unfolded() {
-        a.query = ""
-        a.low = 0.0
-        a.high = MOST
-        a.sift()
-    }
-    a.goal = a.centred()
-    a.scroll = a.goal
+    if a.find(a.song, a.chart) is .None { a.clear_filter() }
+    a.resift()
     a.go(.Select)
 }
 

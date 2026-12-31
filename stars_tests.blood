@@ -9,6 +9,12 @@ fn winding() -> str {
     out
 }
 
+fn Beatmap.strength(m: Beatmap) -> Strength {
+    let r = Rater.of(m)
+    r.feed(m.mods, m.objects.len())
+    r.strength(m, m.objects.len())
+}
+
 test "stars and pp are the ones osu! gives" {
     let played = Haul { great: 55, ok: 2, meh: 1, miss: 2, ticks_lost: 0, tails: 8, best: 40, accuracy: 0.9333, old: 0 }
     let hard = Mods {}.toggled(.Hidden).toggled(.DoubleTime)

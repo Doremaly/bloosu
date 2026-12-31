@@ -60,10 +60,10 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.screen = .Select
     a.shoot_lobby(mut c, "$out/select.png")?
     a.detailed = true
-    a.sorting = true
+    a.turn_fold(.Group)
     a.shoot_lobby(mut c, "$out/details.png")?
     a.detailed = false
-    a.sorting = false
+    a.fold = .None
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?
