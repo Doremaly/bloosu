@@ -292,7 +292,7 @@ typedef struct { SDL_AudioStream *bend; void *file; stb_vorbis *ogg; drmp3 *mp3;
 
 static struct {
     SDL_AudioStream *stream;
-    double rate, latency, clock, passed;
+    double rate, latency, clock, passed, asked;
     SDL_Thread *worker;
     bool alive;
     atomic_bool stop, ended;
@@ -444,7 +444,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.3.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.3.1", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -1192,8 +1192,9 @@ static void render(float *out, uint32_t n, double host) {
 static void SDLCALL feed(void *ctx, SDL_AudioStream *stream, int more, int total) {
     double now = bc_now();
     a.clock += a.passed;
+    if (now - a.asked > a.passed * 0.5) a.clock = fabs(now - a.clock) > 0.03 ? now : a.clock + (now - a.clock) * 0.02;
+    a.asked = now;
     a.passed = 0.0;
-    a.clock = fabs(now - a.clock) > 0.03 ? now : a.clock + (now - a.clock) * 0.02;
     while (more > 0) {
         float out[CHUNK * 2];
         uint32_t n = (uint32_t)MIN(CHUNK, (more + 7) / 8);
