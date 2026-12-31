@@ -230,9 +230,9 @@ static const char *const PAINT =
 "  if (kind == 5u) {\n"
 "    float c = cos(p.x), n = sin(p.x);\n"
 "    vec2 at = vec2(c * spot.x + n * spot.y, abs(c * spot.y - n * spot.x));\n"
-"    float k = half_size.x;\n"
+"    float k = half_size.x * (1.0 - p.w);\n"
 "    float d = leg(at, vec2(k * 0.38, 0.0), vec2(-k * 0.3, k * 0.66)) - p.y * 0.5;\n"
-"    return over(fill, clamp(0.5 - d / px, 0.0, 1.0));\n"
+"    return over(fill, clamp(0.5 - d / max(px, p.z), 0.0, 1.0));\n"
 "  }\n"
 "  if (kind == 6u) return over(mix(fill, edge, p.x > 0.5 ? uv.x : uv.y), clamp(0.5 - box(spot, half_size, min(p.y, min(half_size.x, half_size.y))) / px, 0.0, 1.0));\n"
 "  if (kind == 10u) return over(vec4(texture(picture, filling(vec2((spot.x - p.w * spot.y) / (half_size.x + abs(p.w) * half_size.y) * 0.5 + 0.5, uv.y), vec2(half_size.x + abs(p.w) * half_size.y, half_size.y), vec2(p.y, 1.0)), -0.5).rgb * fill.rgb, fill.a), clamp(0.5 - box(spot, half_size, p.x) / px, 0.0, 1.0));\n"
@@ -587,6 +587,8 @@ uint32_t bc_full(uint32_t on) {
 void bc_zoom(float k) { g.small = k; }
 
 void bc_frames(uint32_t times) { g.times = times; }
+
+double bc_hertz(void) { return 1.0 / period(); }
 
 static uint32_t give_up(void) {
     fprintf(stderr, "%s\n", SDL_GetError());

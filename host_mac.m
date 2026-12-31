@@ -117,10 +117,10 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  if (v.kind == 5) {\n"
 "    float c = cos(v.p.x), n = sin(v.p.x);\n"
 "    float2 p = float2(c * v.local.x + n * v.local.y, c * v.local.y - n * v.local.x);\n"
-"    float k = v.half_size.x;\n"
+"    float k = v.half_size.x * (1.0 - v.p.w);\n"
 "    p.y = abs(p.y);\n"
 "    float d = leg(p, float2(k * 0.38, 0.0), float2(-k * 0.3, k * 0.66)) - v.p.y * 0.5;\n"
-"    return over(v.fill, saturate(0.5 - d / px));\n"
+"    return over(v.fill, saturate(0.5 - d / max(px, v.p.z)));\n"
 "  }\n"
 "  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
 "  float wider = v.half_size.x + abs(v.p.w) * v.half_size.y;\n"
@@ -862,6 +862,8 @@ void bc_zoom(float k) {
 }
 
 void bc_frames(uint32_t times) {}
+
+double bc_hertz(void) { return g.window ? g.window.screen.maximumFramesPerSecond : 0.0; }
 
 void bc_pick(uint32_t folder) {
     @autoreleasepool {
