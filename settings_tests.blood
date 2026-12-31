@@ -72,3 +72,18 @@ test "both left keys press the left button" {
     assert keys_of(2) == RIGHT && keys_of(32) == RIGHT && keys_of(8) == RIGHT
     assert keys_of(17) == LEFT && keys_of(48) == LEFT | RIGHT
 }
+
+test "every number of lanes keeps its own keys" {
+    let s = Settings {}
+    for lanes in 1..=MOST_KEYS {
+        let keys = s.keys_for(lanes)
+        assert keys.len() == lanes
+        for i in 0..lanes { for k in 0..i { assert keys[i] != keys[k] } }
+    }
+    assert s.keys_for(7)[3] == SPACE && s.keys_for(MOST_KEYS + 1).is_empty()
+    s.bind_lanes([6, 7, 45, 46])
+    let back = std.json.decode<Settings>(std.json.encode(s))?
+    assert back.keys_for(4) == [6u32, 7, 45, 46] && back.keys_for(5) == first_keys(5)
+    s.bind_lanes(first_keys(4))
+    assert s.lane_keys.is_empty()
+}

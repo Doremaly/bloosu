@@ -180,3 +180,20 @@ test "the tempo is the one that lasts longest" {
     assert tempo([], 1000.0) == 0.0
     assert tempo([Beat { at: 0.0, length: 500.0 }, Beat { at: 1000.0, length: 300.0 }], 9000.0) == 200.0
 }
+
+test "a set with osu! and mania maps becomes two songs" {
+    let one = Chart { name: "Insane", stars: 4.0, length: 0.0, bpm: 0.0, hash: "a", md5: "" }
+    let two = Chart { name: "Hard", stars: 3.0, length: 0.0, bpm: 0.0, hash: "b", md5: "", lanes: 7 }
+    let s = Song { title: "Both", artist: "", mapper: "", preview: 0.0, audio: "", back: "", charts: [one, two] }
+    let parts = halved([s])
+    assert parts.len() == 2 && !parts[0].falls() && parts[1].falls()
+    assert parts[0].charts.len() == 1 && parts[0].charts[0].hash == "a" && parts[1].charts[0].hash == "b"
+    assert parts[1].charts[0].title() == "[7K] Hard" && parts[0].charts[0].title() == "Insane"
+}
+
+test "a score saved before mania is an osu! score" {
+    let text = std.json.encode(Past { chart: "abc", total: 7, own: true })
+    assert text.contains("\"mode\":0")
+    let old = std.json.decode<Past>(text.replace(",\"mode\":0", ""))?
+    assert old.mode == 0 && old.total == 7
+}

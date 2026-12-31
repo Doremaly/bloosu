@@ -541,7 +541,7 @@ fn quick_level(m: Beatmap) -> (f64, f64) {
 
 fn Paint.fact(mut c: Paint, at: P, name: str, value: f32, tone: u32) needs { Mac } {
     c.write(name, at, 11.5, .Plain, faded(WHITE, 0.65), 0.0)
-    c.write(fixed(value.to_f64(), 1), P { x: at.x + 62.0, y: at.y }, 11.5, .Bold, WHITE, 1.0)
+    c.write(fixed(value.to_f64(), if name == "Keys" { 0 } else { 1 }), P { x: at.x + 62.0, y: at.y }, 11.5, .Bold, WHITE, 1.0)
     c.plate(Area { x: at.x, y: at.y + 11.0, w: 62.0, h: 4.0 }, 2.0, 0x24FFFFFF)
     c.plate(Area { x: at.x, y: at.y + 11.0, w: (62.0 * (value / 10.0).clamp(0.0, 1.0)).max(4.0), h: 4.0 }, 2.0, tone)
 }
