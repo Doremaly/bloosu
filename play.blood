@@ -13,6 +13,7 @@ pub struct Play {
     held: u8 = 0
     marks: Vec<Mark> = []
     slips: Vec<Slip> = []
+    held_back: Vec<Event> = []
     trail: Vec<Spot> = []
     reel: Option<Reel> = .None
     tape: Vec<Frame> = []
@@ -95,9 +96,22 @@ fn Play.leave(mut p: Play, at: f64, place: P) {
     if p.trail.len() > 400 { p.trail = p.trail.slice(p.trail.len() - 200, p.trail.len()) }
 }
 
+pub fn Play.heard(mut p: Play) -> Vec<Event> {
+    let (due, later): (Vec<Event>, Vec<Event>) = ([], [])
+    for e in p.game.events { p.held_back.push(e) }
+    for e in p.held_back { if e.verdict is .TailHit && p.game.now < p.game.map.objects[e.object].end { later.push(e) } else { due.push(e) } }
+    p.held_back = move later
+    due
+}
+
+pub fn Play.lost(p: Play) -> bool {
+    let over = if p.reel is .Some(r) { r.next == r.frames.len() && (r.exact || !p.game.finished()) } else { true }
+    over && p.game.health.failed
+}
+
 pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
+    for e in p.heard() { if level > 0.0 { p.game.ring(k, e, level, tapped) } }
     for e in p.game.events {
-        if level > 0.0 { p.game.ring(k, e, level, tapped) }
         if p.game.lateness(e) is .Some(late) { p.slips.push(Slip { at: e.at, late }) }
         if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
         if e.verdict.landed() {

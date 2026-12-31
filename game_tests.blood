@@ -113,6 +113,24 @@ test "letting go just before the slider ends keeps the end, letting go earlier l
     }
 }
 
+test "the sound of a slider's end waits for the end, though the end counts 36 ms before it" {
+    let p = Play.new(parsed("$HEAD$SLIDER\n")?)
+    p.game.tap(2000.0, at(100.0, 100.0))
+    let (counted, heard): (f64, f64) = (0.0, 0.0)
+    while p.game.now < 3100.0 {
+        p.game.step(p.game.now + 1.0, p.game.ball(0), LEFT)
+        if counted == 0.0 && p.game.score.tally.tails == 1 { counted = p.game.now }
+        for e in p.heard() {
+            if e.verdict is .TailHit {
+                assert heard == 0.0
+                heard = p.game.now
+            }
+        }
+        p.game.events.clear()
+    }
+    assert counted == 2964.0 && heard == p.game.map.objects[0].end
+}
+
 test "a slider whose start was missed can still be picked up" {
     let g = game(SLIDER)?
     g.step(1900.0, at(0.0, 300.0), 0)
@@ -294,6 +312,21 @@ test "a recorded play gives the same score when it is packed, unpacked and watch
     g.follow(mut reel, std.f64.INFINITY)
     assert p.game.score.tally.great + p.game.score.tally.small > 0
     assert g.score.tally == p.game.score.tally && g.total() == p.game.total() && g.health.level == p.game.health.level
+}
+
+test "watching a failed play ends where it failed" {
+    let played = Play.new(parsed("$HEAD$ROW\n")?)
+    let now: f64 = 0.0
+    while !played.lost() && now < 60000.0 {
+        now += 5.0
+        played.reach(now)
+    }
+    let watched = Play.new(parsed("$HEAD$ROW\n")?)
+    watched.reel = .Some(Reel { frames: played.tape.clone(), exact: true })
+    watched.reach(now - 10.0)
+    assert !watched.lost()
+    watched.reach(now + 5000.0)
+    assert watched.lost() && watched.game.now == played.game.now && !watched.game.finished()
 }
 
 test "a damaged recording is refused" {
