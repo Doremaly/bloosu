@@ -410,6 +410,7 @@ pub fn clock(ms: f64) -> str {
 }
 
 fn quick_level(m: Beatmap) -> (f64, f64) {
+    if m.lanes > 0 { return (0.0, m.hard.to_f64()) }
     let rate = m.mods.rate()
     let wait = m.preempt / rate
     let great = (80.0 - 6.0 * m.hard.to_f64()) / rate

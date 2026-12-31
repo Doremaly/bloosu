@@ -28,7 +28,7 @@ const BEND: (f32, f32) = (366.0, 520.0)
 const CREASE: f32 = 112.0
 const BASE_H: f32 = 88.0
 const THREAD: f32 = 3.0
-const FEET_X: [f32; 3] = [316.0, 393.0, 470.0]
+const OLD_FEET: [(u64, f32, f32, str, str, str); 4] = [(SPOT_MODE, 224.0, 90.0, "Mode", "F5", "selection-mode"), (SPOT_MODS, 316.0, 75.0, "Mods", "F1", "selection-mods"), (SPOT_MODS + 1, 393.0, 75.0, "Random", "F2", "selection-random"), (SPOT_MODS + 2, 470.0, 75.0, "Options", "F4", "selection-options")]
 const SHOT: (f32, f32) = (115.0, 86.0)
 const CARD_EDGE: f32 = 9.0
 const NUDGE: f32 = 16.0
@@ -137,12 +137,12 @@ fn App.old_back(a: App, r: Room) -> Area {
 
 fn old_foot(r: Room, i: u64) -> Area {
     let s = r.sheet()
-    s.area(FEET_X[i], s.h - BASE_H, 75.0, BASE_H)
+    s.area(OLD_FEET[i].1, s.h - BASE_H, OLD_FEET[i].2, BASE_H)
 }
 
 fn App.retro_spots(a: App, r: Room) -> Vec<Button> {
     let out = [Button { id: SPOT_BACK, area: a.old_back(r), lean: false }, Button { id: SPOT_ORDER, area: old_combo(r, .Rank), lean: false }]
-    for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: old_foot(r, i), lean: false }) }
+    for i in 0..OLD_FEET.len() { out.push(Button { id: OLD_FEET[i].0, area: old_foot(r, i), lean: false }) }
     for i in 0..TABS.len() { out.push(Button { id: SPOT_TAB + i, area: tab_area(r, i), lean: false }) }
     for i in 0..2u64 { out.push(Button { id: SPOT_SORT + i, area: old_combo(r, FOLDS[i]), lean: false }) }
     a.fold_spots(r, mut out)
@@ -233,7 +233,7 @@ fn App.draw_facts_of(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     c.words(s, "Circles: ${f.circles} Sliders: ${f.sliders} Spinners: ${f.spinners}", 6.0, 69.0, 15.0, .Plain, WHITE, 0.0)
     if a.map is .Some(m) {
         let (approach, hard) = quick_level(m)
-        c.words(s, "CS:${brief(m.size.to_f64())} AR:${brief(approach)} OD:${brief(hard)} HP:${brief(m.drain.to_f64())} Stars:${fixed(a.stars_of(chart), 2)}", 6.0, 86.0, 12.5, .Plain, WHITE, 0.0)
+        c.words(s, "${if m.lanes > 0 { "Keys:${m.lanes}" } else { "CS:${brief(m.size.to_f64())} AR:${brief(approach)}" }} OD:${brief(hard)} HP:${brief(m.drain.to_f64())} Stars:${fixed(a.stars_of(chart), 2)}", 6.0, 86.0, 12.5, .Plain, WHITE, 0.0)
     }
 }
 
@@ -413,7 +413,7 @@ fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64,
     let room = s.w - from - 14.0
     c.cut(s, one.title, from, y - 26.0, 21.0, .Plain, soft, room)
     c.cut(s, "${one.artist} // ${one.mapper}", from, y - 6.0, 15.0, .Plain, soft, room)
-    c.cut(s, level.name, x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
+    c.cut(s, level.title(), x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
     let stars = if chosen { a.stars_of(level) } else { level.stars }
     let star = a.pic("star")
     for n in 0..10u64 {
@@ -527,25 +527,27 @@ fn App.draw_way_back(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
 
 fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let r = c.room
-    let words = [("Mods", "F1", "selection-mods"), ("Random", "F2", "selection-random"), ("Options", "F4", "selection-options")]
-    if a.pic("selection-mode") is .Some(p) { c.pin(p, P { x: 224.0 * s.k, y: r.h }, P { y: 1.0 }, s.k, WHITE) }
-    for i in 0..3u64 {
+    let tones = [d.line, d.feet[0], d.feet[1], d.feet[2]]
+    let own = a.pic(if a.falls() { "mode-mania-small" } else { "mode-osu-small" })
+    for i in 0..OLD_FEET.len() {
         let area = old_foot(r, i)
-        let warm = a.warm[SPOT_MODS + i]
-        if a.pic(words[i].2) is .Some(p) {
+        let (id, _, _, word, key, name) = OLD_FEET[i]
+        let warm = a.warm[id]
+        if a.pic(name) is .Some(p) {
             c.pin(p, P { x: area.x, y: r.h }, P { y: 1.0 }, s.k, WHITE)
-            if a.pic("${words[i].2}-over") is .Some(q) { c.pin(q, P { x: area.x, y: r.h }, P { y: 1.0 }, s.k, faded(WHITE, warm)) }
+            if a.pic("$name-over") is .Some(q) { c.pin(q, P { x: area.x, y: r.h }, P { y: 1.0 }, s.k, faded(WHITE, warm)) }
             continue
         }
-        c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: area.h }, 0.0, mixed(lit(mixed(d.top, WHITE, 0.09), warm), WHITE, 0.4 * a.heat(SPOT_MODS + i).flash))
-        c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: 4.0 * s.k }, 0.0, d.feet[i])
-        c.write(words[i].0, P { x: area.x + area.w / 2.0, y: area.y + 42.0 * s.k }, s.letter(16.0), .Plain, WHITE, 0.5)
-        c.write(words[i].1, P { x: area.x + area.w - 7.0 * s.k, y: area.y + 76.0 * s.k }, s.letter(12.0), .Plain, faded(WHITE, 0.7), 1.0)
+        c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: area.h }, 0.0, mixed(lit(mixed(d.top, WHITE, 0.09), warm), WHITE, 0.4 * a.heat(id).flash))
+        c.plate(Area { x: area.x, y: area.y + THREAD * s.k / 2.0, w: area.w, h: 4.0 * s.k }, 0.0, tones[i])
+        c.write(word, P { x: area.x + area.w / 2.0, y: area.y + (if id == SPOT_MODE { 20.0 } else { 42.0 }) * s.k }, s.letter(16.0), .Plain, WHITE, 0.5)
+        c.write(key, P { x: area.x + area.w - 7.0 * s.k, y: area.y + 76.0 * s.k }, s.letter(12.0), .Plain, faded(WHITE, 0.7), 1.0)
     }
-    if a.pic("mode-osu-small") is .Some(p) { c.pin(p, P { x: 270.0 * s.k, y: r.h - 57.0 * s.k }, P { x: 0.5, y: 0.5 }, s.k, WHITE) }
+    let middle = P { x: 270.0 * s.k, y: r.h - (if own is .None { 42.0 } else { 57.0 }) * s.k }
+    if own is .Some(p) { c.pin(p, middle, P { x: 0.5, y: 0.5 }, s.k, WHITE) } else { c.icon(if a.falls() { ICON_LANES } else { ICON_RING }, middle, s.letter(28.0), WHITE) }
     if a.mods.bits == 0 { return }
     let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
-    let place = old_foot(r, 0)
+    let place = old_foot(r, 1)
     let area = Area { x: place.x, y: place.y - 32.0 * s.k, w: measure(label, s.letter(15.0), .Bold) + 24.0 * s.k, h: 26.0 * s.k }
     c.plate(area, 3.0 * s.k, d.feet[0])
     c.write(label, P { x: area.x + 12.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(15.0), .Bold, WHITE, 0.0)

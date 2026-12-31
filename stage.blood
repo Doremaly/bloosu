@@ -241,10 +241,22 @@ fn Play.bars_ahead(p: Play, d: Deck, at: f64) -> Vec<f32> {
     out
 }
 
+fn Play.tip(p: Play, mut c: Paint, d: Deck, i: u64, x: f32, now: f64, veil: f32) {
+    if p.fall <= 0.0 { return }
+    let hub = P { x, y: d.at(d.far(p.stage.falls[i].0 - now)) }
+    let s = p.tumbled(i, Stance { at: hub })
+    let drop = TUMBLE * d.unit * p.fall * p.fall
+    c.warp = .Some(Stance { at: hub.plus(P { y: drop }), x: s.x, y: s.y, turn: s.turn })
+    c.slide = P { y: drop }
+    c.veil = veil * (1.0 - 1.6 * p.fall).max(0.0)
+}
+
 fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
     let now = depth_of(p.stage.turns, at)
+    let (veil, slide) = (c.veil, c.slide)
     for k in 0..p.game.map.lanes {
         for i in p.falling(d, k, now, at) {
+            p.tip(mut c, d, i, d.left(k) + d.lane / 2.0, now, veil)
             if p.game.map.objects[i].kind is .Hold {
                 p.draw_hold(mut c, d, i, now, at)
                 continue
@@ -256,6 +268,9 @@ fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
             c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { lane_tone(k, p.game.map.lanes) }, alpha))
         }
     }
+    c.warp = .None
+    c.slide = slide
+    c.veil = veil
 }
 
 fn Play.cover(p: Play, d: Deck) -> f32 { (160.0 + p.game.score.combo.to_f32() * 0.5).min(400.0) * d.unit }

@@ -206,7 +206,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     }
     if screen is .Results {
         a.play.earn(a.play.game.map.objects.len())
-        if a.retro() { a.suit.open(a.skin_files(), grade_file(a.play.game.score.grade(), a.play.game.map.mods.names())) }
+        if a.retro() { a.suit.open(a.skin_files(), grade_file(a.play.game.score.grade(), a.play.game.map.mods.names()), a.play.game.map.lanes > 0) }
     }
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {

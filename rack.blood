@@ -123,8 +123,10 @@ fn Play.draw_tail(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, i: u64, now: 
 fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
     let m = if p.game.map.mods.has(.Hidden) { Mist { near: p.cover(d) * 0.65, far: p.cover(d) } } else { Mist {} }
     let now = depth_of(p.stage.turns, at)
+    let (veil, slide) = (c.veil, c.slide)
     for k in 0..g.lanes {
         for i in p.falling(d, k, now, at) {
+            p.tip(mut c, d, i, g.left_of(d, k) + g.wide[k] * g.scale(d) / 2.0, now, veil)
             if p.game.map.objects[i].kind is .Hold {
                 p.draw_tail(mut c, d, g, l, i, now, at, m)
                 continue
@@ -137,6 +139,9 @@ fn Play.draw_falls(p: Play, mut c: Paint, d: Deck, g: Rig, l: Look, at: f64) {
             c.slice(d, pic, Cut { x: g.left_of(d, k), w: g.wide[k] * g.scale(d), low, high: low + g.high(d, pic) }, faded(if pic.id < PICTURES { WHITE } else { lane_tone(k, g.lanes) }, alpha), m, false)
         }
     }
+    c.warp = .None
+    c.slide = slide
+    c.veil = veil
 }
 
 fn Play.draw_flares(p: Play, mut c: Paint, d: Deck, g: Rig, at: f64) {
