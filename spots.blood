@@ -60,7 +60,7 @@ fn App.spot_at(a: App, r: Room) -> Option<u64> {
 }
 
 fn App.warm_up(mut a: App, r: Room) {
-    let over = a.spot_at(r) ?? WARMS
+    let over = if a.halt is .Menu | .Failed { SPOT_HALT + a.row } else { a.spot_at(r) ?? WARMS }
     for i in 0..WARMS { a.warm[i] = glide(a.warm[i], if i == over { 1.0 } else { 0.0 }, a.passed, 0.05) }
 }
 

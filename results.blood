@@ -35,7 +35,7 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
     c.print(song.charts[a.chart].name, P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 14.0, .Bold, faded(WHITE, 0.75), 0.5)
     let words = if !failed { HALTS } else if a.watches() { ENDED } else { FAILS }
     for i in 0..3u64 {
-        let h = a.warm[SPOT_HALT + i].max(if i == a.row { 1.0 } else { 0.0 })
+        let h = a.warm[SPOT_HALT + i]
         let place = halt_area(r, i)
         let grown = 42.0 * h
         let (tone, icon): (u32, u32) = if failed && i == 0 { (HALT_TONES[1].0, ICON_RETRY) } else if failed && i == 1 { (0xFF3C8FD0, ICON_PLAY) } else { HALT_TONES[i] }

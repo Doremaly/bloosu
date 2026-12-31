@@ -4,6 +4,8 @@ A small osu! client for Windows, Linux and Mac, written in [Blood](https://githu
 standard maps you already have in osu!, with your skins, and `.osz` files you give it. It only reads the osu! folder and
 never writes to it.
 
+![The main menu of Bloosu](docs/menu.png)
+
 ![Bloosu playing a map with Autoplay](docs/play.png)
 
 > [!NOTE]
@@ -30,10 +32,10 @@ virtual machines, so please open an issue if something is wrong.
 ### Maps
 
 Bloosu finds the maps and skins of osu!lazer and osu!stable by itself. If you have both, a map is listed once. If your
-osu! folder is not in the usual place, start Bloosu with `--library DIR`.
+osu! folder is not in the usual place, drop it on the window or choose it in Settings → Maps.
 
 Without osu!, download a map from [osu.ppy.sh](https://osu.ppy.sh/beatmapsets) and drop the `.osz` file on the window,
-or open it with Bloosu. The map is unpacked into the `Songs` folder next to your settings.
+press add map in the menu, or open the file with Bloosu. The map is unpacked into the `Songs` folder next to your settings.
 
 ### Build
 
@@ -50,6 +52,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 
 ## What works
 
+- a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
+- 52 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - mods: Easy, No Fail, Half Time, Hard Rock, Sudden Death, Perfect, Double Time, Nightcore, Hidden, Flashlight, Autoplay
 - health and failing
@@ -57,14 +61,20 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - maps from osu!lazer, osu!stable and `.osz` files
 - skins from your osu! library: pictures, fonts, colours and sounds
 - hit sounds from the map
-- search, sorting and a random song
+- search, sorting, a star range and a random song
 - your osu!lazer scores next to each map, and replays you can watch
 - your own scores with their replays, kept apart from osu!
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 
 ## Keys
 
-| In the song list | |
+| In the menu | |
+|---|---|
+| click the circle, Enter, Space or P | open the menu, then play |
+| O | settings |
+| ← and → | previous and next song |
+
+| In song select | |
 |---|---|
 | typing | search; `stars>4` and `stars<6` work too |
 | arrows, Enter | choose a map and play |
@@ -75,12 +85,16 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 
 | In the game | |
 |---|---|
-| Z, X, mouse buttons | hit; the keys can be changed in the settings |
+| Z, X, mouse buttons | hit |
 | Space | skip the intro |
 | Esc | pause |
 | ` | restart |
+| Tab | show the interface always, in breaks or never |
 | − and = | move the notes later or earlier by 5 ms |
-| , and . | volume |
+| , and . | music volume |
+
+The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
+two keys on each side.
 
 Settings, scores, replays and maps from `.osz` files are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
@@ -98,6 +112,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 `--watch REPLAY` shows a replay, where REPLAY is the start of its file name in `osu/files`.
 `--measure` prints frame time and delays when the game closes.
+`--library DIR` uses only the osu! folder DIR this time.
 `--shots DIR REPLAY SECOND...` saves pictures of every screen without opening a window.
 
 ## Decisions

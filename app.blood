@@ -38,6 +38,7 @@ pub struct App {
     seed: u64 = 1
     today: i64 = 0
     pointer: P = P {}
+    rest: P = P {}
     scroll: f32 = 0.0
     goal: f32 = 0.0
     height: f32 = 800.0
@@ -243,6 +244,7 @@ fn App.stop(mut a: App, halt: Halt) needs { Mac } {
     hush()
     a.halt = halt
     a.row = 0
+    a.rest = a.pointer
     a.since = Mac.now() - 1.0
 }
 
@@ -306,7 +308,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let f = Field.of(r)
     let at = P { x: t.x, y: t.y }
     if a.halt is .Menu | .Failed {
-        if t.kind == MOVED { for i in 0..3u64 { if halt_area(r, i).catches(at) { a.row = i } } }
+        if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..3u64 { if halt_area(r, i).catches(at) { a.row = i } } }
         if t.kind != PRESSED { return }
         if t.code == UP { a.row = (a.row + 2) % 3 }
         if t.code == DOWN { a.row = (a.row + 1) % 3 }
