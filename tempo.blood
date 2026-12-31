@@ -1,0 +1,38 @@
+namespace bloosu
+
+const RECENT: u64 = 8
+const RAMPED: f64 = 0.75
+const CATCHES: f64 = 50.0
+
+fn Beatmap.ramp(m: Beatmap, at: f64) -> f64 {
+    let up = m.mods.has(.WindUp)
+    let (from, to) = (m.mods.dials[if up { WU_FROM } else { WD_FROM }], m.mods.dials[if up { WU_TO } else { WD_TO }])
+    if m.objects.is_empty() { return from }
+    let first = m.objects[0].start
+    let long = RAMPED * (m.last_end() - first)
+    ((from + (to - from) * ((at - first) / long.max(1.0)).clamp(0.0, 1.0)) * 100.0).round_ties_even() / 100.0
+}
+
+fn Game.set_rate(mut g: Game, passed: f64) {
+    if g.map.mods.has(.WindUp) || g.map.mods.has(.WindDown) { g.rate = g.map.ramp(g.now) }
+    if g.map.mods.has(.AdaptiveSpeed) && passed > 0.0 { g.rate = g.goal + (g.rate - g.goal) * 0.5f64.pow(passed / CATCHES) }
+}
+
+fn Game.adapt(mut g: Game, i: u64, hit: bool) {
+    let start = g.map.objects[i].start
+    let j = i
+    while j > 0 && g.map.objects[j - 1].start >= start { j -= 1 }
+    while j > 0 && g.map.objects[j - 1].kind is .Spinner { j -= 1 }
+    if j == 0 { return }
+    let last = g.map.objects[j - 1].start
+    let change = if hit { ((start - last) / (g.now - last)).clamp(0.9, 1.11) } else { 0.95 }
+    g.recent = g.recent.slice(1, g.recent.len())
+    g.recent.push((change * g.rate).clamp(0.4, 2.5))
+    let (sum, steady): (f64, i64) = (0.0, 0)
+    for k in 0..g.recent.len() {
+        sum += g.recent[k]
+        if k > 0 && g.recent[k] > g.recent[k - 1] { steady += 1 }
+        if k > 0 && g.recent[k] < g.recent[k - 1] { steady -= 1 }
+    }
+    g.goal += (sum / RECENT.to_f64() - g.goal) * steady.abs().to_f64() / (RECENT - 1).to_f64()
+}

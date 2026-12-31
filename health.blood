@@ -9,6 +9,8 @@ pub struct Health {
     streak: u64 = 2
     lives: u64 = 0
     failed: bool = false
+    old: bool = false
+    gain: f64 = 1.0
 }
 
 const TOLERANCE: f64 = 0.01
@@ -22,8 +24,8 @@ fn Verdict.heals(v: Verdict, stop: Option<Stop>, drain: f64) -> f64 {
         .Ok => 0.011,
         .Meh => 0.002,
         .Miss => ranged(drain, -0.03, -0.125, -0.2),
-        .TickMiss => ranged(drain, -0.02, -0.075, -0.14),
-        .TickHit | .TailHit => if stop is .Some(s) && s is .Tick { 0.015 } else { 0.02 },
+        .TickMiss | .SmallMiss => ranged(drain, -0.02, -0.075, -0.14),
+        .TickHit | .TailHit | .SmallHit => if stop is .Some(s) && s is .Tick { 0.015 } else { 0.02 },
         .SmallBonus => 0.0085,
         .LargeBonus => 0.01,
         .None | .TailMiss => 0.0,
@@ -46,11 +48,12 @@ fn Beatmap.calm(m: Beatmap) -> Vec<Rest> {
 
 fn Beatmap.drain_rate(m: Beatmap) -> f64 {
     let drain = m.drain.to_f64()
+    let old = m.mods.asks(.Classic, CL_HEADS)
     let gains: Vec<(f64, f64)> = []
     for o in m.objects {
-        if o.kind is .Slider { gains.push((o.start, 0.03)) }
+        if o.kind is .Slider { gains.push((o.start, if old { 0.02 } else { 0.03 })) }
         for p in o.parts { gains.push((p.at, if p.stop is .Tick { 0.015 } else { 0.02 })) }
-        gains.push((o.end, if o.kind is .Slider { 0.0 } else { 0.03 }))
+        gains.push((o.end, if o.kind is .Slider && !old { 0.0 } else { 0.03 }))
     }
     if gains.len() <= 1 { return 0.0 }
     let target = ranged(drain, 0.99, 0.9, 0.4)
@@ -80,9 +83,68 @@ fn Beatmap.drain_rate(m: Beatmap) -> f64 {
     rate
 }
 
+fn Object.old_gains(o: Object, heads: bool) -> f64 {
+    if o.kind is .Spinner { return o.minor().to_f64() * 0.0085 }
+    let out: f64 = if o.kind is .Slider { if heads { 0.03 } else { 0.02 } } else { 0.0 }
+    for p in o.parts { out += if p.stop is .Tick { 0.015 } else { 0.02 } }
+    out
+}
+
+fn Beatmap.old_drain(m: Beatmap) -> (f64, f64) {
+    let hard = m.drain.to_f64()
+    let (lowest, last_low, spare) = (ranged(hard, 0.975, 0.8, 0.3), ranged(hard, 0.99, 0.9, 0.4), ranged(hard, 0.04, 0.02, 0.0))
+    let heads = !m.mods.on(CL_HEADS)
+    let (drop, gain): (f64, f64) = (0.00025, 1.0)
+    while !(gain == std.f64.INFINITY) {
+        let (level, free): (f64, f64) = (1.0, 1.0)
+        let last = m.objects[0].start
+        let rest: u64 = 0
+        let failed = false
+        for o in m.objects {
+            while rest < m.rests.len() && m.rests[rest].to <= o.start {
+                last = o.start
+                rest += 1
+            }
+            let lost = drop * (o.start - last)
+            last = o.end
+            level = (level - lost).max(0.0)
+            free = (free - lost).max(0.0)
+            let held = drop * (o.end - o.start)
+            let over = (held - level).max(0.0)
+            failed = level <= lowest
+            if failed { break }
+            let won = o.old_gains(heads) * gain
+            let whole = if o.kind is .Slider && heads { 0.0 } else { 0.03 * gain }
+            level = ((level - held).max(0.0) + won).min(1.0)
+            free = (free - held).max(0.0) + won + whole
+            failed = over > 0.0 && level - over <= lowest
+            if failed { break }
+            level = (level + whole).min(1.0)
+        }
+        if failed {
+            drop *= 0.96
+            continue
+        }
+        if level < last_low {
+            drop *= 0.94
+            gain *= 1.01
+            continue
+        }
+        if (free - 1.0) / m.objects.len().to_f64() < spare {
+            drop *= 0.96
+            gain *= 1.01
+            continue
+        }
+        return (drop, gain)
+    }
+    (0.0, 1.0)
+}
+
 pub fn Health.of(m: Beatmap) -> Health {
     if m.objects.is_empty() { return Health {} }
-    Health { rate: m.drain_rate(), from: m.objects[0].start, to: m.objects[m.objects.len() - 1].end, calm: m.calm(), lives: if m.mods.has(.Easy) { 2 } else { 0 } }
+    let old = m.mods.asks(.Classic, CL_DRAIN)
+    let (rate, gain) = if old { m.old_drain() } else { (m.drain_rate(), 1.0f64) }
+    Health { old, gain, rate, from: m.objects[0].start, to: m.objects[m.objects.len() - 1].end, calm: m.calm(), lives: if m.mods.has(.Easy) { m.mods.dials[EZ_LIVES].to_u64() } else { 0 } }
 }
 
 pub fn Health.pass(mut h: Health, before: f64, now: f64) {
@@ -93,16 +155,19 @@ pub fn Health.pass(mut h: Health, before: f64, now: f64) {
 
 fn Health.break_streak(mut h: Health, v: Verdict) {
     let most: u64 = match v {
-        .TickMiss | .Ok | .TailMiss => 1,
+        .TickMiss | .Ok | .TailMiss | .SmallMiss => 1,
         .Meh | .Miss => 0,
         _ => FULL_STREAK,
     }
     h.streak = std.num.min(h.streak, most)
 }
 
-fn Mods.forbids(m: Mods, v: Verdict) -> bool {
-    if m.has(.SuddenDeath) { return v is .Miss | .TickMiss }
-    m.has(.Perfect) && v is .Ok | .Meh | .Miss | .TickMiss | .TailMiss
+fn Game.forbids(g: Game, v: Verdict) -> bool {
+    let m = g.map.mods
+    if m.has(.AccuracyChallenge) && (if m.dials[AC_MODE] < 0.5 { g.score.reachable(g.full) } else { g.score.accuracy() }) < m.dials[AC_LEAST] { return true }
+    if (m.has(.SuddenDeath) || m.has(.TargetPractice)) && v is .Miss | .TickMiss { return true }
+    if m.asks(.SuddenDeath, SD_TAILS) { return v is .TailMiss | .SmallMiss }
+    m.has(.Perfect) && v is .Ok | .Meh | .Miss | .TickMiss | .TailMiss | .SmallMiss
 }
 
 fn Health.end(mut h: Health, mods: Mods, broken: bool) {
@@ -115,15 +180,15 @@ fn Health.end(mut h: Health, mods: Mods, broken: bool) {
     h.failed = true
 }
 
-fn Game.feel(mut g: Game, i: u64, verdict: Verdict, stop: Option<Stop>) {
+fn Game.feel(mut g: Game, i: u64, verdict: Verdict, stop: Option<Stop>, whole: bool) {
     if g.health.failed { return }
-    let whole = !(g.map.objects[i].kind is .Slider) && !(verdict is .SmallBonus | .LargeBonus)
     if whole && g.map.objects[i].fresh { g.health.streak = FULL_STREAK }
     g.health.break_streak(verdict)
     let gain = verdict.heals(stop, g.map.drain.to_f64())
-    if whole && g.closes(i) && !(verdict is .Miss) { gain += REWARDS[g.health.streak] }
+    if gain > 0.0 { gain *= g.health.gain }
+    if whole && !g.health.old && g.closes(i) && !(verdict is .Miss) { gain += REWARDS[g.health.streak] }
     g.health.level = (g.health.level + gain).clamp(0.0, 1.0)
-    if !(verdict is .SmallBonus | .LargeBonus) { g.health.end(g.map.mods, g.map.mods.forbids(verdict)) }
+    if !(verdict is .SmallBonus | .LargeBonus) { g.health.end(g.map.mods, g.forbids(verdict)) }
 }
 
 fn Game.closes(g: Game, i: u64) -> bool { i + 1 == g.map.objects.len() || g.map.objects[i + 1].fresh }
@@ -137,5 +202,5 @@ fn Game.feel_slider(mut g: Game, i: u64) {
         g.health.end(g.map.mods, false)
         return
     }
-    if g.closes(i) { g.health.level = (g.health.level + REWARDS[g.health.streak]).min(1.0) }
+    if g.closes(i) && !g.health.old { g.health.level = (g.health.level + REWARDS[g.health.streak]).min(1.0) }
 }

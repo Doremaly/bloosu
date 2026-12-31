@@ -6,6 +6,8 @@ pub const LEFT: u8 = 1
 pub const RIGHT: u8 = 2
 const EARLIEST: f64 = 400.0
 const FOLLOW: f32 = 2.4
+const UNSNAPPED: f64 = 3.0
+const EASILY: f64 = 1.01
 const DEGREES: f32 = 180.0 / std.f32.PI
 
 pub fn Windows.of(hard: f32) -> Windows {
@@ -38,9 +40,10 @@ pub struct Fate {
     any_after: Option<f64> = .None
     spin: Spin = Spin {}
     shaken_at: f64 = -1000000.0
+    place: P = P {}
 }
 
-@derive(Copy) pub struct Event { at: f64, object: u64, verdict: Verdict, place: P, offset: f64 = 0.0, node: u64 = 0 }
+@derive(Copy) pub struct Event { at: f64, object: u64, verdict: Verdict, place: P, offset: f64 = 0.0, node: u64 = 0, whole: bool = false }
 
 pub struct Game {
     map: Beatmap
@@ -54,15 +57,23 @@ pub struct Game {
     cursor: P = CENTRE
     keys: u8 = 0
     events: Vec<Event> = []
+    bends: bool = false
+    sways: Vec<Sway> = []
+    rate: f64 = 1.0
+    goal: f64 = 1.0
+    recent: Vec<f64> = []
 }
 
 pub fn Game.new(move map: Beatmap) -> Game {
     let fates: Vec<Fate> = []
-    for o in map.objects { fates.push(Fate { parts: Vec.filled(o.parts.len(), .None) }) }
+    for i in 0..map.objects.len() { fates.push(Fate { parts: Vec.filled(map.objects[i].parts.len(), .None), place: map.spot(i) }) }
+    let bends = map.mods.bend()
+    let sways = if map.mods.has(.Wiggle) { [o.sway(map.mods.dials[WG_POWER]) for o in map.objects] } else { [] }
+    let rate = map.mods.rate()
     let windows = Windows.of(map.hard)
     let full = Score.flawless(map)
     let health = Health.of(map)
-    Game { map: move map, windows, fates, full, health }
+    Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate) }
 }
 
 pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(g.map.own)) }
@@ -72,7 +83,7 @@ pub fn Game.finished(g: Game) -> bool { g.next == g.map.objects.len() }
 pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.objects[i].start - g.map.objects[i].preempt <= g.now }
 
 pub fn Game.lateness(g: Game, e: Event) -> Option<f64> {
-    if e.node > 0 || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }
+    if e.node > 0 || e.whole || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }
 }
 
 pub fn Game.hold(mut g: Game, keys: u8) { g.keys = g.keys | keys }
@@ -82,6 +93,8 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
     g.health.pass(before, now)
     g.now = now
     g.cursor = cursor
+    g.set_rate(now - before)
+    g.pull(now - before)
     g.keys = g.keys & keys
     for key in [LEFT, RIGHT] {
         if keys & key != 0 && g.keys & key == 0 {
@@ -95,7 +108,7 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
             match g.map.objects[i].kind {
                 .Circle => g.tick_circle(i),
                 .Slider => g.tick_slider(i),
-                .Spinner => g.tick_spinner(i),
+                .Spinner => g.tick_spinner(i, before),
             }
         }
         i += 1
@@ -103,18 +116,22 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
     while g.next < g.fates.len() && g.fates[g.next].done { g.next += 1 }
 }
 
-fn Game.note(mut g: Game, i: u64, verdict: Verdict, place: P, offset: f64, node: u64, stop: Option<Stop>) {
+fn Game.note(mut g: Game, i: u64, verdict: Verdict, place: P, offset: f64, node: u64, stop: Option<Stop>, whole: bool) {
     g.score.add(verdict)
-    g.feel(i, verdict, stop)
-    g.events.push(Event { at: g.now, object: i, verdict, place, offset, node })
+    g.feel(i, verdict, stop, whole)
+    g.events.push(Event { at: g.now, object: i, verdict, place, offset, node, whole: whole && g.map.objects[i].kind is .Slider })
 }
+
+fn Game.locks(g: Game) -> bool { g.map.mods.asks(.Classic, CL_LOCK) }
+
+fn Game.old_heads(g: Game) -> bool { g.map.mods.asks(.Classic, CL_HEADS) }
 
 fn Game.press(mut g: Game, key: u8) {
     let i = g.next
     while g.shown(i) {
-        let open = !(g.map.objects[i].kind is .Spinner) && g.fates[i].head is .None
-        if open && g.cursor.minus(g.map.spot(i)).square() <= g.map.radius() * g.map.radius() {
-            g.strike(i)
+        let open = !(g.map.objects[i].kind is .Spinner) && (g.fates[i].head is .None || (g.locks() && !g.fates[i].done))
+        if open && g.head(i, g.now).back(g.cursor).square() <= g.map.radius() * g.map.radius() {
+            if g.fates[i].head is .None { g.strike(i) }
             if g.fates[i].key == 0 { g.fates[i].key = key }
             return
         }
@@ -122,7 +139,26 @@ fn Game.press(mut g: Game, key: u8) {
     }
 }
 
+fn Game.strike_old(mut g: Game, i: u64) {
+    let start = g.map.objects[i].start
+    let verdict = g.windows.judge(g.now - start)
+    let whole = g.map.objects[i].kind is .Slider
+    if !whole && i > 0 && g.map.objects[i - 1].stack > 0 && !g.fates[i - 1].done { return }
+    let locked = verdict is .None || (start - g.now).abs() >= (if g.map.mods.has(.Autopilot) { EARLIEST - 200.0 } else { EARLIEST })
+    for j in g.next..i { locked = locked || (!g.fates[j].done && g.map.objects[j].end + UNSNAPPED < start) }
+    if locked {
+        g.fates[i].shaken_at = g.now
+        return
+    }
+    g.close_head(i, verdict)
+    if whole && !(verdict is .Miss) { g.catch_up(i) }
+}
+
 fn Game.strike(mut g: Game, i: u64) {
+    if g.locks() {
+        g.strike_old(i)
+        return
+    }
     let start = g.map.objects[i].start
     let verdict = g.windows.judge(g.now - start)
     let blocker: Option<u64> = .None
@@ -141,7 +177,7 @@ fn Game.strike(mut g: Game, i: u64) {
 fn Game.settle_head(mut g: Game, i: u64, verdict: Verdict) {
     let start = g.map.objects[i].start
     for j in g.next..i {
-        if g.map.objects[j].start < start && !(g.map.objects[j].kind is .Spinner) && g.fates[j].head is .None { g.close_head(j, .Miss) }
+        if g.map.objects[j].start < start && !(g.map.objects[j].kind is .Spinner) && g.fates[j].head is .None && !g.locks() { g.close_head(j, .Miss) }
     }
     g.close_head(i, verdict)
 }
@@ -149,11 +185,14 @@ fn Game.settle_head(mut g: Game, i: u64, verdict: Verdict) {
 fn Game.close_head(mut g: Game, i: u64, verdict: Verdict) {
     g.fates[i].head = verdict
     g.fates[i].head_at = g.now
-    if g.map.objects[i].kind is .Circle {
+    let whole = g.map.objects[i].kind is .Circle
+    if whole {
         g.fates[i].done = true
         g.fates[i].done_at = g.now
     }
-    g.note(i, verdict, g.map.spot(i), g.now - g.map.objects[i].start, 0, .None)
+    let told: Verdict = if whole || !g.old_heads() { verdict } else if verdict.landed() { .TickHit } else { .TickMiss }
+    g.note(i, told, g.head(i, g.now).at, g.now - g.map.objects[i].start, 0, .None, whole)
+    if g.map.mods.has(.AdaptiveSpeed) { g.adapt(i, verdict.landed()) }
 }
 
 fn Game.tick_circle(mut g: Game, i: u64) {
@@ -165,12 +204,14 @@ pub fn Game.progress(g: Game, i: u64) -> f64 {
     if o.end <= o.start { 1.0 } else { ((g.now - o.start) / (o.end - o.start)).clamp(0.0, 1.0) }
 }
 
-pub fn Game.ball(g: Game, i: u64) -> P { g.map.spot(i).plus(g.map.objects[i].along(g.progress(i))) }
+pub fn Game.ball(g: Game, i: u64) -> P { g.pose(i, g.now).put(g.map.objects[i].along(g.progress(i))) }
 
 fn Game.reaches(g: Game, i: u64, spot: P, wide: bool) -> bool {
     let r = g.map.radius() * (if wide { FOLLOW } else { 1.0 })
-    g.cursor.minus(spot).square() <= r * r
+    g.pose(i, g.now).back(g.cursor).minus(spot).square() <= r * r
 }
+
+fn Game.on_ball(g: Game, i: u64, wide: bool) -> bool { g.reaches(i, g.map.objects[i].along(g.progress(i)), wide) }
 
 fn Game.track(mut g: Game, i: u64, near: bool) {
     let key = g.fates[i].key
@@ -179,17 +220,20 @@ fn Game.track(mut g: Game, i: u64, near: bool) {
     g.fates[i].held = g.keys
     let bound = key != 0 && (if g.fates[i].any_after is .Some(from) { g.now <= from } else { true })
     let pressed = if bound { g.keys & key != 0 } else { g.keys != 0 }
+    let was = g.fates[i].tracking
     g.fates[i].tracking = near && pressed
+    let last = g.fates[i].parts.len() - 1
+    if was && !g.fates[i].tracking && g.map.mods.has(.StrictTracking) && g.now >= g.map.objects[i].start && g.fates[i].parts[last] is .None { g.close_part(i, last, false) }
 }
 
 fn Game.catch_up(mut g: Game, i: u64) {
-    if !g.reaches(i, g.ball(i), true) { return }
+    if !g.on_ball(i, true) { return }
     let whole = true
-    let shift = g.map.shift(i)
+    let from = g.map.objects[i].at
     for k in 0..g.fates[i].parts.len() {
         let part = g.map.objects[i].parts[k]
         if part.at > g.now { break }
-        if g.fates[i].parts[k] is .None && !g.reaches(i, part.place.plus(shift), true) {
+        if g.fates[i].parts[k] is .None && !g.reaches(i, part.place.minus(from), true) {
             whole = false
             break
         }
@@ -198,22 +242,22 @@ fn Game.catch_up(mut g: Game, i: u64) {
         if g.map.objects[i].parts[k].at > g.now { break }
         if g.fates[i].parts[k] is .None { g.close_part(i, k, whole) }
     }
-    g.track(i, whole || g.reaches(i, g.ball(i), false))
+    g.track(i, whole || g.on_ball(i, false))
 }
 
 fn Game.close_part(mut g: Game, i: u64, k: u64, hit: bool) {
     let part = g.map.objects[i].parts[k]
-    let verdict: Verdict = if part.stop is .Tail {
-        if hit { .TailHit } else { .TailMiss }
-    } else if hit { .TickHit } else { .TickMiss }
+    let verdict: Verdict = if part.stop is .Tail && !g.map.mods.has(.StrictTracking) {
+        if g.old_heads() { if hit { .SmallHit } else { .SmallMiss } } else if hit { .TailHit } else { .TailMiss }
+    } else if part.stop is .Tail && hit { .TailHit } else if hit { .TickHit } else { .TickMiss }
     g.fates[i].parts[k] = verdict
     let node: u64 = 0
     if !(part.stop is .Tick) { for n in 0..k + 1 { if !(g.map.objects[i].parts[n].stop is .Tick) { node += 1 } } }
-    g.note(i, verdict, part.place.plus(g.map.shift(i)), g.now - part.at, node, .Some(part.stop))
+    g.note(i, verdict, g.pose(i, g.now).put(part.place.minus(g.map.objects[i].at)), g.now - part.at, node, .Some(part.stop), false)
 }
 
 fn Game.tick_slider(mut g: Game, i: u64) {
-    g.track(i, g.reaches(i, g.ball(i), g.fates[i].tracking))
+    g.track(i, g.on_ball(i, g.fates[i].tracking))
     let last = g.fates[i].parts.len() - 1
     if !(g.fates[i].head is .None) {
         for k in 0..last + 1 {
@@ -229,8 +273,16 @@ fn Game.tick_slider(mut g: Game, i: u64) {
         g.fates[i].done = true
         g.fates[i].done_at = g.now
         g.fates[i].tracking = false
-        g.feel_slider(i)
+        if g.old_heads() { g.close_slider(i) } else { g.feel_slider(i) }
     }
+}
+
+fn Game.close_slider(mut g: Game, i: u64) {
+    let hits: u64 = if g.fates[i].head.landed() { 1 } else { 0 }
+    for v in g.fates[i].parts { if v.landed() { hits += 1 } }
+    let all = g.fates[i].parts.len() + 1
+    let verdict: Verdict = if hits == all { .Great } else if hits == 0 { .Miss } else if hits * 2 >= all { .Ok } else { .Meh }
+    g.note(i, verdict, g.ball(i), 0.0, 0, .None, true)
 }
 
 fn Spin.turn(mut s: Spin, delta: f32) {
@@ -248,20 +300,21 @@ pub fn Game.spun(g: Game, i: u64) -> f32 {
     if turns == 0 { 1.0 } else { g.fates[i].spin.turned() / 360.0 / turns.to_f32() }
 }
 
-fn Game.tick_spinner(mut g: Game, i: u64) {
+fn Game.tick_spinner(mut g: Game, i: u64, before: f64) {
     let (start, end) = (g.map.objects[i].start, g.map.objects[i].end)
-    let arm = g.cursor.minus(CENTRE)
+    let alone = g.map.mods.has(.SpunOut)
+    let arm = g.cursor.minus(g.pose(i, g.now).at)
     let angle = -arm.x.atan2(arm.y) * DEGREES
     let delta = if g.fates[i].spin.angle is .Some(last) { angle - last } else { 0.0 }
     if delta > 180.0 { delta -= 360.0 }
     if delta < -180.0 { delta += 360.0 }
     g.fates[i].spin.angle = .Some(angle)
-    let live = start <= g.now && g.now < end && g.keys != 0
+    let live = start <= g.now && g.now < end && (alone || g.keys != 0)
     g.fates[i].tracking = live
-    if live && delta != 0.0 { g.fates[i].spin.turn(delta * g.map.mods.rate().to_f32()) }
+    if live && alone { g.fates[i].spin.turn((EASILY * g.map.objects[i].turns.to_f64() * 360.0 * (g.now - before.max(start)) / (end - start)).to_f32()) } else if live && delta != 0.0 { g.fates[i].spin.turn(delta * g.rate.to_f32()) }
     let slots = g.map.objects[i].minor() + g.map.objects[i].extra
     while g.fates[i].spin.paid < g.fates[i].spin.laps && g.fates[i].spin.paid < slots {
-        g.note(i, if g.fates[i].spin.paid < g.map.objects[i].minor() { .SmallBonus } else { .LargeBonus }, CENTRE, 0.0, 0, .None)
+        g.note(i, if g.fates[i].spin.paid < g.map.objects[i].minor() { .SmallBonus } else { .LargeBonus }, CENTRE, 0.0, 0, .None, false)
         g.fates[i].spin.paid += 1
     }
     if g.now < end { return }
@@ -271,5 +324,5 @@ fn Game.tick_spinner(mut g: Game, i: u64) {
     g.fates[i].head_at = g.now
     g.fates[i].done = true
     g.fates[i].done_at = g.now
-    g.note(i, verdict, CENTRE, 0.0, 0, .None)
+    g.note(i, verdict, g.pose(i, g.now).at, 0.0, 0, .None, true)
 }

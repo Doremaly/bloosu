@@ -340,4 +340,5 @@ pub fn Beatmap.remake(mut m: Beatmap) {
         }
     }
     if m.mods.has(.FreezeFrame) { m.freeze() }
+    if m.mods.has(.Hidden) { for i in 0..m.objects.len() { if !(m.objects[i].kind is .Slider) { m.objects[i].fade = m.objects[i].preempt * 0.4 } } }
 }

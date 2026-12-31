@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq, Show) pub enum Verdict { None, Great, Ok, Meh, Miss, TickHit, TickMiss, TailHit, TailMiss, SmallBonus, LargeBonus }
+@derive(Copy, Eq, Show) pub enum Verdict { None, Great, Ok, Meh, Miss, TickHit, TickMiss, TailHit, TailMiss, SmallHit, SmallMiss, SmallBonus, LargeBonus }
 
 pub fn Verdict.worth(v: Verdict) -> u64 {
     match v {
@@ -9,9 +9,9 @@ pub fn Verdict.worth(v: Verdict) -> u64 {
         .Meh => 50,
         .TickHit => 30,
         .TailHit => 150,
-        .SmallBonus => 10,
+        .SmallHit | .SmallBonus => 10,
         .LargeBonus => 50,
-        .None | .Miss | .TickMiss | .TailMiss => 0,
+        .None | .Miss | .TickMiss | .TailMiss | .SmallMiss => 0,
     }
 }
 
@@ -20,11 +20,12 @@ pub fn Verdict.peak(v: Verdict) -> u64 {
         .Great | .Ok | .Meh | .Miss => 300,
         .TickHit | .TickMiss => 30,
         .TailHit | .TailMiss => 150,
+        .SmallHit | .SmallMiss => 10,
         .None | .SmallBonus | .LargeBonus => 0,
     }
 }
 
-pub fn Verdict.landed(v: Verdict) -> bool { v is .Great | .Ok | .Meh | .TickHit | .TailHit }
+pub fn Verdict.landed(v: Verdict) -> bool { v is .Great | .Ok | .Meh | .TickHit | .TailHit | .SmallHit }
 
 @derive(Eq, Show) pub struct Tally {
     great: u64 = 0
@@ -35,6 +36,8 @@ pub fn Verdict.landed(v: Verdict) -> bool { v is .Great | .Ok | .Meh | .TickHit 
     ticks_lost: u64 = 0
     tails: u64 = 0
     tails_lost: u64 = 0
+    dots: u64 = 0
+    dots_lost: u64 = 0
     small: u64 = 0
     large: u64 = 0
 }
@@ -61,10 +64,12 @@ pub fn Score.add(mut s: Score, v: Verdict) {
         .TickMiss => { s.tally.ticks_lost += 1 }
         .TailHit => { s.tally.tails += 1 }
         .TailMiss => { s.tally.tails_lost += 1 }
+        .SmallHit => { s.tally.dots += 1 }
+        .SmallMiss => { s.tally.dots_lost += 1 }
         .SmallBonus => { s.tally.small += 1 }
         .LargeBonus => { s.tally.large += 1 }
     }
-    if v.landed() { s.combo += 1 } else if v is .Miss | .TickMiss { s.combo = 0 }
+    if v.landed() && !(v is .SmallHit) { s.combo += 1 } else if v is .Miss | .TickMiss { s.combo = 0 }
     if s.combo > s.best { s.best = s.combo }
     let peak = v.peak()
     if peak == 0 {
@@ -74,19 +79,24 @@ pub fn Score.add(mut s: Score, v: Verdict) {
     s.peak += peak
     s.judged += 1
     s.base += v.worth()
-    if v.landed() { s.chain += peak.to_f64() * s.combo.to_f64().sqrt() }
+    if v.landed() || v is .SmallMiss { s.chain += peak.to_f64() * s.combo.to_f64().sqrt() }
 }
 
 pub fn Score.flawless(m: Beatmap) -> Score {
     let s = Score {}
+    let old = m.mods.asks(.Classic, CL_HEADS)
     for o in m.objects {
-        s.add(.Great)
-        for part in o.parts { s.add(if part.stop is .Tail { .TailHit } else { .TickHit }) }
+        let whole = old && o.kind is .Slider
+        s.add(if whole { .TickHit } else { .Great })
+        for part in o.parts { s.add(if !(part.stop is .Tail) { .TickHit } else if old { .SmallHit } else { .TailHit }) }
+        if whole { s.add(.Great) }
     }
     s
 }
 
 pub fn Score.accuracy(s: Score) -> f64 { if s.peak == 0 { 1.0 } else { s.base.to_f64() / s.peak.to_f64() } }
+
+pub fn Score.reachable(s: Score, full: Score) -> f64 { if full.peak == 0 { 1.0 } else { (s.base + full.peak - s.peak).to_f64() / full.peak.to_f64() } }
 
 pub fn Score.total(s: Score, full: Score, worth: f64) -> u64 {
     let accuracy = s.accuracy()

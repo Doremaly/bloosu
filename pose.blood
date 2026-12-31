@@ -1,0 +1,150 @@
+namespace bloosu
+
+const SWAY: f64 = 100.0
+const SWAYED: f64 = 7.0
+const EYE: f32 = 200.0
+const CLOSEST: f32 = 1.5
+const LONGER: f64 = 500.0
+
+@derive(Copy) pub struct Stance { at: P, x: f32 = 1.0, y: f32 = 1.0, turn: f32 = 0.0 }
+
+pub struct Sway { before: Vec<P> = [], within: Vec<P> = [] }
+
+pub fn Stance.put(s: Stance, q: P) -> P {
+    let p = P { x: q.x * s.x, y: q.y * s.y }
+    s.at.plus(if s.turn == 0.0 { p } else { p.rotated(s.turn) })
+}
+
+pub fn Stance.back(s: Stance, p: P) -> P {
+    let q = p.minus(s.at)
+    if s.turn != 0.0 { q = q.rotated(-s.turn) }
+    P { x: q.x / s.x, y: q.y / s.y }
+}
+
+const SETTLED: u64 = 17
+const SLOWED: u64 = 16
+
+fn Object.arrived(o: Object, at: f64) -> f64 { ((at - o.start + o.preempt) / o.preempt.max(1.0)).clamp(0.0, 1.0) }
+
+fn Mods.bend(m: Mods) -> bool {
+    for one in [Mod.Transform, .Wiggle, .SpinIn, .Grow, .Deflate, .Magnetised, .Repel, .Depth] { if m.has(one) { return true } }
+    false
+}
+
+fn swayed(dice: Dice, times: u64, power: f64) -> Vec<P> {
+    let left = dice.clone()
+    let out: Vec<P> = []
+    for _ in 0..times {
+        let angle = (left.roll() * 2.0 * std.f64.PI).to_f32().to_f64()
+        let far = (left.roll() * power * SWAYED).to_f32().to_f64()
+        out.push(P { x: (far * angle.cos()).to_f32(), y: (far * angle.sin()).to_f32() })
+    }
+    out
+}
+
+fn Object.sway(o: Object, power: f64) -> Sway {
+    let first = (o.preempt.trunc() / SWAY).to_u64()
+    let more = if o.kind is .Circle { 0 } else { ((o.end - o.start) / SWAY).to_u64() }
+    let all = swayed(Dice.of(o.start.to_i64()), first + more, power)
+    Sway { before: all.slice(0, first), within: all.slice(first, all.len()) }
+}
+
+fn between(places: Vec<P>, from: P, t: f64) -> P {
+    if places.is_empty() || t <= 0.0 { return from }
+    let n = (t / SWAY).to_u64()
+    if n >= places.len() { return places[places.len() - 1] }
+    let last = if n == 0 { from } else { places[n - 1] }
+    last.plus(places[n].minus(last).times((t / SWAY).fract().to_f32()))
+}
+
+fn Sway.head(s: Sway, o: Object, at: f64) -> P { between(s.before, P {}, at - o.start + o.preempt) }
+
+fn Sway.body(s: Sway, o: Object, at: f64) -> P { between(s.within, s.head(o, at), at - o.start) }
+
+fn Object.depth(o: Object, at: f64, most: f64) -> f32 {
+    let speed = most / o.preempt
+    let since = at.max(o.start - o.preempt) - o.start + o.preempt
+    let floor = (EYE / CLOSEST - EYE).to_f64()
+    if o.kind is .Circle || most - (o.end - o.start + o.preempt) * speed > floor { return (most - since * speed).to_f32() }
+    let stay = o.end - o.start + LONGER
+    let slow = (-floor / stay).min(speed)
+    if at >= o.start { return (-(at.min(o.start + stay) - o.start) * slow).to_f32() }
+    let braking = o.preempt * 0.2
+    let far = braking * (speed + slow) * 0.5
+    let t = at - o.start + braking
+    if t < 0.0 { return (far + speed * (o.preempt - braking) - since * speed).to_f32() }
+    (far - speed * t - (slow - speed) / braking * t * t * 0.5).to_f32()
+}
+
+pub fn Game.pose(g: Game, i: u64, at: f64) -> Stance {
+    let o = g.map.objects[i]
+    let m = g.map.mods
+    let out = Stance { at: g.map.spot(i) }
+    if !g.bends { return out }
+    if m.has(.Transform) {
+        let angle = i.to_f64() * o.fade / 1000.0
+        let far = (o.preempt - o.fade) / 2.0 * (1.0 - eased(SETTLED, ((at - o.start + o.preempt + 1.0) / (o.preempt + 1.0)).clamp(0.0, 1.0)))
+        out.at = out.at.plus(P { x: (far * angle.cos()).to_f32(), y: (far * angle.sin()).to_f32() })
+    }
+    if m.has(.Wiggle) { out.at = out.at.plus(g.sways[i].body(o, at)) }
+    if o.kind is .Spinner { return out }
+    if m.has(.Magnetised) || m.has(.Repel) { out.at = g.fates[i].place }
+    let k = o.arrived(at)
+    if m.has(.Depth) {
+        let scale = EYE / (o.depth(at, m.dials[DP_DEPTH]) + EYE).max(1.0)
+        return Stance { at: CENTRE.plus(out.at.minus(CENTRE).times(scale)), x: scale, y: scale }
+    }
+    if m.has(.Grow) || m.has(.Deflate) {
+        let from = m.dials[if m.has(.Grow) { GR_FROM } else { DF_FROM }]
+        out.x = (from + (1.0 - from) * eased(SLOWED, k)).to_f32()
+        out.y = out.x
+    }
+    if m.has(.SpinIn) {
+        let e = eased(SETTLED, k).to_f32()
+        out.x = if o.kind is .Slider { e } else { 2.0 - e }
+        out.y = e
+        out.turn = if o.kind is .Slider { 0.0 } else { TURNED * (1.0 - e) }
+    }
+    out
+}
+
+pub fn Game.head(g: Game, i: u64, at: f64) -> Stance {
+    let out = g.pose(i, at)
+    let o = g.map.objects[i]
+    if !g.bends || !(o.kind is .Slider) { return out }
+    if g.map.mods.has(.Wiggle) { out.at = out.put(g.sways[i].head(o, at)) }
+    if g.map.mods.has(.SpinIn) {
+        let e = eased(SETTLED, o.arrived(at)).to_f32()
+        out.x *= 2.0 - e
+        out.y *= e
+        out.turn = TURNED * (1.0 - e)
+    }
+    out
+}
+
+fn drawn_to(from: P, to: P, half: f64, passed: f64) -> P { from.plus(to.minus(from).times((1.0 - 0.5f64.pow(passed / half)).to_f32())) }
+
+fn Game.pull(mut g: Game, passed: f64) {
+    let m = g.map.mods
+    let away = m.has(.Repel)
+    if passed <= 0.0 || !(away || m.has(.Magnetised)) { return }
+    let half = 3000.0 + (40.0 - 3000.0) * m.dials[MG_POWER]
+    let i = g.next
+    while g.shown(i) {
+        let o = g.map.objects[i]
+        let from = g.fates[i].place
+        let goal = g.cursor
+        if away {
+            goal = from.times(2.0).minus(g.cursor)
+            goal = P { x: goal.x.clamp(0.0, 512.0), y: goal.y.clamp(0.0, 384.0) }
+            half = from.far(g.cursor).to_f64() / (0.04 * m.dials[RP_POWER] + 0.04)
+            if o.kind is .Slider {
+                let (low, high) = o.curve.bounds(g.map.radius())
+                goal = P { x: goal.x.max(low.x).min(high.x), y: goal.y.max(low.y).min(high.y) }
+            }
+        }
+        if o.kind is .Slider && !(g.fates[i].head is .None) { goal = goal.minus(o.along(g.progress(i))) }
+        if !(o.kind is .Spinner) && half > 0.0 { g.fates[i].place = drawn_to(from, goal, half, passed) }
+        i += 1
+    }
+}
