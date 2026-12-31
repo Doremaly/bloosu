@@ -1,0 +1,173 @@
+namespace bloosu
+
+@derive(Copy) pub struct Haul { great: u64 = 0, ok: u64 = 0, meh: u64 = 0, miss: u64 = 0, ticks_lost: u64 = 0, tails: u64 = 0, best: u64 = 0, accuracy: f64 = 1.0, old: u64 = 0 }
+
+pub fn Haul.hits(h: Haul) -> f64 { (h.great + h.ok + h.meh + h.miss).to_f64() }
+
+fn Haul.flaws(h: Haul) -> f64 { (h.ok + h.meh + h.miss).to_f64() }
+
+fn missed(count: f64, hard: f64) -> f64 { 0.93 / (count / (4.0 * hard.max(1.0).ln()) + 1.0) }
+
+fn Strength.whole_combo(s: Strength) -> f64 {
+    let sliders = s.sliders.to_f64()
+    s.best.to_f64() - (4.0 + (0.04 + 0.06 * squared(s.aim_sliders.min(1.0))) * sliders).min(sliders)
+}
+
+fn Strength.capped(s: Strength, h: Haul, count: f64) -> f64 {
+    let most = std.num.min(s.sliders, (s.best - h.best) / 2).to_f64()
+    let misses = h.miss.to_f64()
+    if count - misses > most { misses + most } else { count }
+}
+
+fn Strength.breaks(s: Strength, h: Haul, classic: bool) -> f64 {
+    let misses = h.miss.to_f64()
+    if s.sliders == 0 { return misses }
+    let best = h.best.to_f64()
+    let whole = if classic { s.whole_combo() } else { s.best.to_f64() - (s.sliders - std.num.min(h.tails, s.sliders)).to_f64() }
+    let count = if best < whole { whole / best.max(1.0) } else { misses }
+    if classic { s.capped(h, count.min(h.flaws())) } else { count.min((h.ticks_lost + h.miss).to_f64()) }
+}
+
+fn old_worth(mods: Mods) -> f64 {
+    if mods.has(.Relax) || mods.has(.Autopilot) { return 0.0 }
+    let out: f64 = 1.0
+    for (one, v) in [(Mod.NoFail, 0.5f64), (.Easy, 0.5), (.HalfTime, 0.3), (.Daycore, 0.3), (.Hidden, 1.06), (.HardRock, 1.06), (.DoubleTime, 1.12), (.Nightcore, 1.12), (.Flashlight, 1.12), (.SpunOut, 0.9)] { if mods.has(one) { out *= v } }
+    out
+}
+
+fn Strength.old_score(s: Strength, h: Haul, combo: f64, each: f64, worth: f64) -> f64 {
+    let hits = combo / each - 1.0
+    let chained = if each > 0.0 { (2.0 * (each - 1.0) + (hits - 1.0) * each) * hits / 2.0 } else { 0.0 }
+    chained * h.accuracy * 300.0 / 25.0 * worth + (300.0 + s.nested) * h.accuracy * (h.hits() - h.miss.to_f64()) * combo / s.best.to_f64()
+}
+
+fn Strength.old_breaks(s: Strength, h: Haul, mods: Mods) -> f64 {
+    if s.best == 0 { return 0.0 }
+    let worth = s.base * old_worth(mods)
+    let best = s.best.to_f64()
+    let each = (best - 2.0) * best / (best + 2.0 * (s.chained / (12.0 * s.base) - 1.0)).max(1.0)
+    let most = h.miss.to_f64()
+    if s.sliders > 0 {
+        let whole = s.whole_combo()
+        let count = if h.best.to_f64() < whole { (whole / h.best.to_f64().max(1.0)).pow(2.5) } else { 0.0 }
+        most = s.capped(h, count.min(h.flaws()))
+    }
+    let left = h.old.to_f64() - s.old_score(h, h.best.to_f64(), each, worth)
+    if left <= 0.0 { return most }
+    (s.old_score(h, best - h.best.to_f64(), each, worth) / left).max(1.0).min(most)
+}
+
+fn Strength.loose(s: Strength, h: Haul, misses: f64, sliders: f64) -> f64 {
+    let flaws = (h.ok + h.meh).to_f64()
+    if misses <= 0.0 || flaws == 0.0 { return 0.0 }
+    let count = flaws.min(misses * sliders)
+    count * smooth(misses, 1.0, 2.0) * ((flaws - count + 4.5) / (flaws + 4.0)) * logistic(1.0 - h.best.to_f64() / s.best.to_f64(), 0.33, 15.0, 1.0)
+}
+
+fn Strength.wobble(s: Strength, h: Haul, w: Windows) -> Option<f64> {
+    if h.great + h.ok + h.meh == 0 { return .None }
+    let notes = s.speed_notes + (h.hits() - s.speed_notes) * 0.1
+    let miss = h.miss.to_f64().min(notes)
+    let meh = h.meh.to_f64().min(notes - miss)
+    let ok = h.ok.to_f64().min(notes - miss - meh)
+    let great = (notes - miss - meh - ok).max(0.0)
+    if great + ok + meh <= 0.0 { return .None }
+    let n = (great + ok).max(1.0)
+    let p = great / n
+    let z = 2.32634787404f64
+    let zz = z * z
+    let low = p.min((n * p + zz / 2.0) / (n + zz) - z / (n + zz) * (n * p * (1.0 - p) + zz / 4.0).sqrt())
+    let out = w.ok / 3.0f64.sqrt()
+    if low > 0.01 {
+        let root = 1.4142135623730950f64
+        out = w.great / (root * erf_back(low))
+        let tail = (2.0 / std.f64.PI).sqrt() * w.ok * (-0.5 * squared(w.ok / out)).exp() / (out * erf(w.ok / (root * out)))
+        out *= (1.0 - tail).sqrt()
+    }
+    let spread = (w.meh * w.meh + w.ok * w.meh + w.ok * w.ok) / 3.0
+    .Some((((great + ok) * out * out + meh * spread) / (great + ok + meh)).sqrt())
+}
+
+fn Strength.pay_aim(s: Strength, h: Haul, m: Beatmap, misses: f64, loose: f64, classic: bool, approach: f64) -> f64 {
+    let mods = m.mods
+    if mods.has(.Autopilot) { return 0.0 }
+    let aim = s.aim
+    if s.sliders > 0 && s.hard_sliders > 0.0 {
+        let lost = if classic { h.flaws().min((s.best - h.best).to_f64()) } else { (s.sliders - std.num.min(h.tails, s.sliders) + h.ticks_lost).to_f64() }
+        aim *= (1.0 - s.slider_part) * cubed(1.0 - lost.clamp(0.0, s.hard_sliders) / s.hard_sliders) + s.slider_part
+    }
+    let hits = h.hits()
+    let out = 4.0 * cubed(aim) * (0.95 + 0.35 * (hits / 2000.0).min(1.0) + (if hits > 2000.0 { (hits / 2000.0).log10() * 0.5 } else { 0.0 }))
+    if misses > 0.0 { out *= missed((misses + loose).min(h.flaws() + h.ticks_lost.to_f64()), s.aim_count) }
+    if mods.has(.Blinds) {
+        let drain = m.drain.to_f64()
+        out *= 1.3 + hits * (0.0016 / (1.0 + 2.0 * misses)) * h.accuracy.pow(16.0) * (1.0 - 0.003 * drain * drain)
+    } else if mods.has(.Traceable) {
+        let part = s.slider_part.pow(6.0)
+        out *= 1.0275 + 0.025 * (12.0 - approach.max(7.0)) * (0.5 + part / 2.0) + (if approach < 7.0 { 0.025 * (7.0 - approach.max(0.0)) * part } else { 0.0 }) + (if approach < 0.0 { 0.025 * (1.0 - 1.5f64.pow(approach)) * part } else { 0.0 })
+    }
+    out * h.accuracy
+}
+
+fn Strength.pay_speed(s: Strength, h: Haul, mods: Mods, misses: f64, loose: f64, wobble: f64) -> f64 {
+    let whole = 4.0 * cubed(s.speed)
+    let out = whole
+    if misses > 0.0 { out *= missed((misses + loose).min(h.flaws() + h.ticks_lost.to_f64()), s.speed_count) }
+    if mods.has(.Blinds) { out *= 1.12 }
+    let bar = 100.0 + 220.0 * (22.0 / wobble).pow(6.5)
+    if whole > bar {
+        let bent = 50.0 * (((whole - bar) / 50.0 + 1.0).ln() + bar / 50.0)
+        out *= (bent + (whole - bent) * (1.0 - unlerp(wobble, 22.0, 27.0))) / whole
+    }
+    out * squared(erf(20.0 * (4.0 / s.speed).pow(0.35) / wobble))
+}
+
+fn Strength.pay_accuracy(s: Strength, h: Haul, mods: Mods, classic: bool, hard: f64, approach: f64) -> f64 {
+    let judged = s.circles + (if classic { 0 } else { s.sliders })
+    if judged == 0 { return 0.0 }
+    let n = judged.to_f64()
+    let share = ((h.great.to_f64() - (h.hits() - n).max(0.0)) * 6.0 + h.ok.to_f64() * 2.0 + h.meh.to_f64()) / (n * 6.0)
+    if share <= 0.0 { return 0.0 }
+    let out = 1.52163f64.pow(hard) * share.pow(24.0) * 2.83 * (n / 1000.0).pow(if judged < 1000 { 0.3 } else { 0.1 })
+    if mods.has(.Blinds) { out * 1.14 } else if mods.has(.Traceable) { out * (1.0 + 0.08 * unlerp(approach, 11.5, 10.0)) } else { out }
+}
+
+pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
+    let h = given
+    let mods = m.mods
+    let rate = mods.rate()
+    h.accuracy = h.accuracy.clamp(0.0, 1.0)
+    h.best = std.num.min(h.best, s.best)
+    let hits = h.hits()
+    if hits == 0.0 { return 0.0 }
+    let classic = mods.asks(.Classic, CL_HEADS)
+    let base = Windows.of(m.hard)
+    let w = Windows { great: base.great / rate, ok: base.ok / rate, meh: base.meh / rate }
+    let hard = (79.5 - w.great) / 6.0
+    let wait = ranged(m.approach.to_f64(), 1800.0, 1200.0, 450.0) / rate
+    let approach = if wait > 1200.0 { (1800.0 - wait) / 600.0 * 5.0 } else { 5.0 + (1200.0 - wait) / 750.0 * 5.0 }
+    let misses = (if classic && h.old > 0 { s.old_breaks(h, mods) } else { s.breaks(h, classic) }).clamp(h.miss.to_f64(), hits)
+    let (loose, pressed): (f64, f64) = if classic { (s.loose(h, misses, s.aim_sliders), s.loose(h, misses, s.speed_sliders)) } else { (0.0, 0.0) }
+    let scale = PP_SCALE
+    if mods.has(.NoFail) { scale *= (1.0 - 0.02 * misses).max(0.9) }
+    if mods.has(.SpunOut) { scale *= 1.0 - (s.spinners.to_f64() / hits).pow(0.85) }
+    if mods.has(.Relax) {
+        let part = if hard > 0.0 { hard / 13.33 } else { 0.0 }
+        misses = (misses + h.ok.to_f64() * 0.75 * (1.0 - part).max(0.0) + h.meh.to_f64() * (1.0 - part.pow(5.0)).max(0.0)).min(hits)
+    }
+    let aim = s.pay_aim(h, m, misses, loose, classic, approach)
+    let speed: f64 = 0.0
+    let exact: f64 = 0.0
+    if !mods.has(.Relax) {
+        if s.wobble(h, w) is .Some(wobble) { speed = s.pay_speed(h, mods, misses, pressed, wobble) }
+        exact = s.pay_accuracy(h, mods, classic, hard, approach)
+    }
+    let reading = 4.0 * cubed(s.reading) * cubed(h.accuracy)
+    if misses > 0.0 { reading *= missed(misses + loose, s.reading_count) }
+    let light: f64 = 0.0
+    if mods.has(.Flashlight) {
+        light = 25.0 * squared(s.light) * (h.best.to_f64() / s.best.to_f64()).pow(0.8).min(1.0) * (0.5 + h.accuracy / 2.0)
+        if misses > 0.0 { light *= 0.97 * (1.0 - (misses / hits).pow(0.775)).pow(misses.pow(0.875)) }
+    }
+    norm(PP_NORM, [aim, speed, exact, minded(reading, light)]) * scale
+}
