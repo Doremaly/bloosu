@@ -51,6 +51,7 @@ pub fn main() -> u8 {
         let game = brought.len() == args.len()
         try {
             let library = Library.gather(roots, home)?
+            if library.songs.is_empty() && !library.trouble.is_empty() && !asked.is_empty() { return give_up(library.trouble, game) }
             if library.songs.is_empty() && !(asked.is_empty() && !check && shots.is_empty()) { fail Broken.NoMaps }
             if check { verify(library)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..])? } else { run(move library, home, brought, watched, measured)? }
             0

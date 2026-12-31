@@ -219,7 +219,7 @@ static float film_at(double ms, bool patient, void (*hang)(const uint8_t *bits, 
         if (!patient || ms < 0.0 || f.done || f.broken || ahead) break;
         AWAIT(f.news, f.lock);
     }
-    bool shown = !f.leap && f.head != f.tail && f.stills[f.tail % STILLS].at <= ms;
+    bool shown = !f.leap && f.head != f.tail && f.stills[f.tail % STILLS].at <= ms + STEP_BACK;
     uint64_t now = f.tail;
     double length = f.length;
     FREE(f.lock);
