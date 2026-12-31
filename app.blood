@@ -454,7 +454,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()
     let ended = a.play.game.finished() && live > over
     if !still && (at < first - 500.0 || (ended && live < a.play.board.end)) && a.settings.skip != NO_KEY { c.write("${std.text.ascii_lower_str(key_name(a.settings.skip))} to skip", P { x: c.room.w - (if a.settings.fps { 124.0 } else { 28.0 }), y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }
-    if a.watches() {
+    if a.watches() && (now < a.awake || !map.mods.has(.Cinema)) {
         c.write(a.replay_name(), P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5)
         a.draw_seek(mut c, at)
     }

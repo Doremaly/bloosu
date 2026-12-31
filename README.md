@@ -53,14 +53,16 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 53 settings with a search and a way back to the default for each one
+- 55 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
-- mods: Easy, No Fail, Half Time, Hard Rock, Sudden Death, Perfect, Double Time, Nightcore, Hidden, Flashlight, Autoplay
+- all 46 mods of osu!lazer with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
+  Barrel Roll; the settings are kept with each score
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files
 - skins from your osu! library: pictures, fonts, colours and sounds
+- the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
 - search, sorting, a star range and a random song
 - your osu!lazer scores next to each map, and replays you can watch
@@ -86,6 +88,15 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | drag a list or its bar | scroll |
 | F11, on Mac ⌃⌘F | full screen |
 
+| On the mod screen | |
+|---|---|
+| Q W E R | Easy, No Fail, Half Time, Daycore |
+| A S D F G H J K L | from Hard Rock to Blinds, in order |
+| Z X C V B | from Autoplay to Spun Out, in order |
+| arrows, Enter | choose any mod |
+| customise | the settings of the mods that are on |
+| Backspace | turn all mods off |
+
 | In the game | |
 |---|---|
 | Z, X, mouse buttons | hit |
@@ -98,7 +109,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
-two keys on each side.
+two keys on each side. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays and maps from `.osz` files are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
@@ -130,7 +141,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Score** may differ from osu! on some replays. They store the cursor about 60 times a second, which is not enough
   to repeat every spinner turn and slider end. Hits always match.
 - **Double Time and Half Time** cut and join the song between the drum hits, so none is lost. A hit can still move by
-  up to 8 ms, 1 ms on average. Nightcore and normal speed are exact.
+  up to 8 ms, 1 ms on average. Wind Up, Wind Down and Adaptive Speed do the same while the song plays. Nightcore and
+  normal speed are exact.
 - **Windows and Linux** draw with OpenGL 3.3 and get the window, input and sound from SDL. SDL gives raw mouse moves
   under X11 a wrong time, so Bloosu takes the time when it reads them.
 - **Sound on Linux** may be asked for in bunches when the sound server uses a big buffer. The song clock follows only the
@@ -142,12 +154,13 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   none is late, and restarting a map does not read them again.
 - **Going back in a replay** plays it again from the first note without showing it, so score, combo and health are
   always those of the replay. This takes about 15 ms.
+- **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
+- **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is drawn by Bloosu.
 - **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
 
 ## Not here
 
-Playing online, other game modes, the editor, pictures from the map's own skin, scores and replays of
-osu!stable, and star ratings with mods.
+Playing online, other game modes, the editor, scores and replays of osu!stable, and star ratings with mods.
 
 ## Credits
 
