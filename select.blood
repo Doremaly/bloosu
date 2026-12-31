@@ -436,6 +436,7 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     c.write(fitted("mapped by ${song.mapper}", 13.0, .Plain, (wide - 60.0 - after).max(0.0)), P { x: after, y: 160.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.0)
     let at: f32 = 22.0
     for (icon, n) in [(ICON_CIRCLE, a.facts.circles), (ICON_SLIDER, a.facts.sliders), (ICON_SPINNER, a.facts.spinners)] {
+        if at + 28.0 + measure("$n", 12.5, .Bold) > wide - 366.0 { break }
         c.icon(icon, P { x: at + 6.5, y: 199.0 }, 13.0, faded(WHITE, 0.65))
         c.write("$n", P { x: at + 19.0, y: 199.0 }, 12.5, .Bold, WHITE, 0.0)
         at += 34.0 + measure("$n", 12.5, .Bold)
@@ -489,14 +490,18 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
         c.ramp(Area { x: end - 196.0, y: area.y, w: 196.0, h: area.h }, 10.0, BRIGHT, mixed(BRIGHT, tone, 0.38), true, SLANT)
         c.slab(Area { x: end - 44.0, y: area.y, w: 44.0, h: area.h }, 10.0, tone)
         c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
-        c.write("#${place + 1}", P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0)
+        let left: f32 = if r.w < 1000.0 { 20.0 } else { 54.0 }
+        if left > 20.0 { c.write("#${place + 1}", P { x: 20.0, y }, 13.0, .Bold, faded(WHITE, 0.8), 0.0) }
         let tags = if past.mods.is_empty() { 0.0 } else { measure(past.mods, 12.0, .Bold) + 8.0 }
-        let name = fitted(past.player(), 14.0, .Bold, (end - 370.0 - 54.0 - tags).max(40.0))
-        c.write(name, P { x: 54.0, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
-        if tags > 0.0 { c.write(past.mods, P { x: 62.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
-        c.write(day_of(past.date, a.today, Mac.zone()), P { x: 54.0, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
-        c.write("COMBO", P { x: end - 304.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
-        c.write("${past.best}x", P { x: end - 304.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
+        let tight = end - 370.0 - left - tags < 40.0
+        let name = fitted(past.player(), 14.0, .Bold, (end - (if tight { 290.0 } else { 370.0 }) - left - tags).max(40.0))
+        c.write(name, P { x: left, y: y - 9.0 }, 14.0, .Bold, WHITE, 0.0)
+        if tags > 0.0 { c.write(past.mods, P { x: left + 8.0 + measure(name, 14.0, .Bold), y: y - 9.0 }, 12.0, .Bold, GOOD, 0.0) }
+        c.write(day_of(past.date, a.today, Mac.zone()), P { x: left, y: y + 10.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
+        if !tight {
+            c.write("COMBO", P { x: end - 304.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
+            c.write("${past.best}x", P { x: end - 304.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
+        }
         c.write("ACCURACY", P { x: end - 220.0, y: y - 9.0 }, 10.0, .Plain, faded(WHITE, 0.6), 1.0)
         c.write("${fixed(past.accuracy * 100.0, 2)}%", P { x: end - 220.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
         c.write(grouped(past.total), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
