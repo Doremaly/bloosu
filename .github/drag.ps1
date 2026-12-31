@@ -6,4 +6,5 @@ $files = New-Object System.Collections.Specialized.StringCollection
 $data = New-Object System.Windows.Forms.DataObject
 $data.SetFileDropList($files)
 $form.Add_MouseDown({ [void]$form.DoDragDrop($data, "Copy"); $form.Close() })
-[void]$form.ShowDialog()
+$form.Show(); $form.Hide(); $form.Show()
+[System.Windows.Forms.Application]::Run($form)

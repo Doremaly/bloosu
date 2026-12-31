@@ -70,7 +70,7 @@ $hold = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList "-N
 Start-Sleep 4
 [void][Hand]::SetCursorPos(30, 30); Start-Sleep -Milliseconds 300; [Hand]::Button($false); Start-Sleep -Milliseconds 300
 foreach ($n in 1..20) { [void][Hand]::SetCursorPos(30 + $n * 20, 30 + $n * 15); Start-Sleep -Milliseconds 30 }
-[Hand]::Button($true); Start-Sleep 1; Picture "8-dropped"
+Picture "8-dragging"; [Hand]::Button($true); Start-Sleep 1; Picture "8-dropped"
 if (-not $hold.HasExited) { $hold.Kill() }
 [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 300
 Press 0x0F; Click 747 606; Press 0x0F; Press 0x1C; Start-Sleep 6; Picture "9-video"

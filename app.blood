@@ -642,9 +642,10 @@ pub fn run(move library: Library, home: str, brought: Vec<str>, watched: str, me
     a.wear()
     a.sift()
     a.rank()
+    if !a.rows.is_empty() { a.choose(a.rows[0], 0) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.music.to_f32())
-    if !watched.is_empty() { a.watch(watched)? } else if a.heard is .None && !a.rows.is_empty() { a.choose(a.rows[0], 0) }
+    if !watched.is_empty() { a.watch(watched)? }
     let c = Paint {}
     let t = Touch {}
     loop {
