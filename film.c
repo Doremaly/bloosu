@@ -33,7 +33,7 @@ typedef int Outcome;
 
 enum { STILLS = 4, WIDEST = 1920 };
 
-static const double FADE = 500.0, LEAP = 1000.0, STEP_BACK = 100.0;
+static const double FADE = 500.0, LEAP = 1000.0, STEP_BACK = 100.0, MPEG_GROUP = 1000.0;
 
 typedef struct { uint8_t *bits; double at; } Still;
 
@@ -109,8 +109,11 @@ static bool reel_next(Reel *r, double *at) {
 
 static void reel_leap(Reel *r, double to) {
     int64_t start = r->stream->start_time == AV_NOPTS_VALUE ? 0 : r->stream->start_time;
+    bool loose = strncmp(r->file->iformat->name, "mpeg", 4) == 0;
+    if (loose) to -= MPEG_GROUP;
     int64_t mark = start + (int64_t)(MAX(0.0, to) / 1e3 / av_q2d(r->stream->time_base));
-    if (av_seek_frame(r->file, r->stream->index, mark, AVSEEK_FLAG_BACKWARD) < 0) av_seek_frame(r->file, r->stream->index, start, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
+    if (loose && to < 0.0) av_seek_frame(r->file, -1, 0, AVSEEK_FLAG_BYTE);
+    else if (av_seek_frame(r->file, r->stream->index, mark, AVSEEK_FLAG_BACKWARD) < 0) av_seek_frame(r->file, r->stream->index, start, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
     avcodec_flush_buffers(r->codec);
 }
 
