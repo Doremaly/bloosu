@@ -61,7 +61,7 @@ fn App.tick_intro(mut a: App, r: Room) needs { Mac } {
     let at = a.now - a.since
     if !a.intro.spoken && (a.retro() || at >= HELLO[0].0) {
         a.intro.spoken = true
-        if a.settings.voices { Mac.hit(WELCOME, (a.settings.interface * a.settings.master).to_f32(), 0.0, 0.0) }
+        if a.settings.voices { Mac.hit(if a.retro() { WELCOME + 1 } else { WELCOME }, (a.settings.interface * a.settings.master).to_f32(), 0.0, 0.0) }
     }
     if at >= (if a.retro() { OLD_MEETING } else { MEETING }) { a.meet(r) }
 }
