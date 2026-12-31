@@ -21,7 +21,11 @@ fn App.seek(mut a: App, to: f64) needs { Mac, std.sys.Fs } {
     let (first, last) = a.play.game.map.span()
     let goal = to.clamp(first - a.play.game.map.preempt, last)
     if goal < a.play.game.now {
-        if !a.prepare() { return }
+        let asked = a.mods
+        a.mods = a.play.game.map.mods
+        let ready = a.prepare()
+        a.mods = asked
+        if !ready { return }
         a.kit.learn(mut a.play.board, a.library.songs[a.song].files)
     }
     a.play.run(a.kit, goal)

@@ -386,3 +386,53 @@ test "typed letters do not move the cursor, whatever the keyboard layout" {
     assert (Touch { at: 0.0, x: 9.0, y: 9.0, kind: PRESSED, code: MOUSE }).points()
     assert (Touch { at: 0.0, x: 9.0, y: 9.0, kind: MOVED, code: 0 }).points()
 }
+
+test "a key that breaks Alternate or Single Tap does not hit, and any key is free again after a break" {
+    let pair = "100,100,2000,1,0\n300,100,2400,1,0\n100,300,9000,1,0\n"
+    for (one, wrong) in [(Mod.Alternate, LEFT), (.SingleTap, RIGHT)] {
+        let g = Game.new(Beatmap.modded("${HEAD.replace("[TimingPoints]", "[Events]\n2,2900,8000\n\n[TimingPoints]")}$pair", Mods {}.toggled(one))?)
+        g.tap(2000.0, at(100.0, 100.0))
+        g.step(2100.0, at(300.0, 100.0), 0)
+        g.step(2400.0, at(300.0, 100.0), wrong)
+        assert g.fates[0].head is .Great && g.fates[1].head is .None && g.scolded == 2400.0
+        g.step(2405.0, at(300.0, 100.0), LEFT + RIGHT)
+        assert g.fates[1].head is .Great
+        g.run(8990.0)
+        g.step(8991.0, at(100.0, 300.0), 0)
+        g.step(9000.0, at(100.0, 300.0), wrong)
+        assert g.fates[2].head is .Great
+    }
+}
+
+test "Relax hits what the cursor is on, and its recording needs no keys" {
+    let text = "$HEAD$SLIDER\n300,300,4000,1,0\n400,100,4500,1,0\n"
+    let p = Play.new(Beatmap.modded(text, Mods {}.toggled(.Relax))?)
+    let now: f64 = 1000.0
+    while now < 6000.0 {
+        now += 7.0
+        p.aim(now, if now > 4200.0 { at(300.0, 100.0) } else if now > 3500.0 { at(300.0, 300.0) } else { at(100.0 + ((now - 2000.0) / 5.0).clamp(0.0, 200.0).to_f32(), 100.0) })
+        p.press(now, 1, true)
+    }
+    assert p.game.score.tally.great == 2 && p.game.score.tally.miss == 1 && p.game.score.tally.tails == 1
+    let g = Game.new(Beatmap.modded(text, Mods {}.toggled(.Relax))?)
+    g.follow(mut Reel { frames: p.tape.clone(), exact: true }, std.f64.INFINITY)
+    assert g.total() == p.game.total() && g.score.tally == p.game.score.tally
+}
+
+test "Autopilot moves the cursor, the player only presses" {
+    let p = Play.new(Beatmap.modded("${HEAD}100,100,2000,1,0\n300,300,2500,1,0\n400,100,3000,1,0\n", Mods {}.toggled(.Autopilot))?)
+    p.path = p.game.map.perform().frames
+    for (when, bit) in [(2000.0f64, 1u8), (2500.0, 2), (3300.0, 1)] {
+        p.aim(when - 50.0, at(0.0, 0.0))
+        p.press(when, bit, true)
+        p.press(when + 40.0, bit, false)
+    }
+    assert p.game.score.tally.great == 2 && p.game.score.tally.miss == 1
+}
+
+test "a score remembers the settings of its mods" {
+    let m = Mods {}.toggled(.DoubleTime).toggled(.Random).with(DT_SPEED, 1.3).rolled(77.0)
+    let p = Past { mods: m.label(), rules: m.json() }
+    assert p.played() == .Some(m) && m.dials[RD_SEED] == 77.0 && p.mods == "DTRD 1.30×"
+    assert (Past { mods: "HDDT" }).played() == .Some(Mods {}.toggled(.Hidden).toggled(.DoubleTime))
+}

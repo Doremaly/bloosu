@@ -1,0 +1,96 @@
+namespace bloosu
+
+const AHEAD: f64 = 12.0
+const LIFT: f64 = 50.0
+const SCOLD: f64 = 1000.0
+
+@derive(Copy) pub struct Thumb { key: u8 = 0, other: u8 = RIGHT, at: f64 = -1000000.0 }
+
+fn Thumb.move_to(mut t: Thumb, at: f64, down: bool) -> bool {
+    if (t.key != 0) == down { return false }
+    t.at = at
+    t.key = if down { t.other } else { 0 }
+    if down { t.other = LEFT + RIGHT - t.other }
+    down
+}
+
+fn Game.earliest(g: Game, i: u64) -> f64 { g.map.objects[i].start - (if g.map.objects[i].kind is .Circle { g.windows.meh } else { 0.0 }) - 1.0 }
+
+fn Game.lulls(g: Game) -> Vec<Rest> {
+    let out: Vec<Rest> = [Rest { from: -std.f64.INFINITY, to: g.earliest(0) }]
+    for r in g.map.rests {
+        for i in 0..g.map.objects.len() {
+            if g.map.objects[i].start < r.to { continue }
+            out.push(Rest { from: r.from, to: g.earliest(i) })
+            break
+        }
+    }
+    out
+}
+
+fn Game.idle(g: Game) -> bool {
+    for r in g.quiet { if r.from <= g.now && g.now <= r.to { return true } }
+    false
+}
+
+fn Game.admits(mut g: Game, key: u8) -> bool {
+    if g.quiet.is_empty() || g.idle() { return true }
+    if g.last == 0 || (g.last == key) == g.map.mods.has(.SingleTap) {
+        g.last = key
+        return true
+    }
+    g.scolded = g.now
+    false
+}
+
+fn Game.offers(g: Game, i: u64, before: f64) -> bool {
+    let start = g.map.objects[i].start
+    if g.map.mods.on(RX_EXACT) { return before < start && g.now >= start }
+    g.now - start <= g.windows.meh && g.head(i, g.seen).back(g.cursor).square() <= g.map.radius() * g.map.radius()
+}
+
+fn Game.relax(mut g: Game, before: f64) -> u8 {
+    let (hit, hold) = (false, false)
+    let i = g.next
+    while i < g.born && g.now >= g.map.objects[i].start - AHEAD {
+        let o = g.map.objects[i]
+        let over = !(o.kind is .Circle) && g.now > o.end
+        if !over && !(o.kind is .Spinner) && g.fates[i].head is .None { hit = hit || g.offers(i, before) }
+        if !over && o.kind is .Slider { hold = hold || g.map.mods.on(RX_EXACT) || g.on_ball(i, g.fates[i].tracking) }
+        if !over && o.kind is .Spinner { hold = hold || o.turns > 0 }
+        i += 1
+    }
+    let t = g.thumb
+    if hit { let _ = t.move_to(g.now, false) }
+    let pressed = if hit || hold { t.move_to(g.now, true) } else { t.key != 0 && g.now - t.at > LIFT && t.move_to(g.now, false) }
+    if pressed { g.clicks.push(t.key) }
+    g.thumb = t
+    t.key
+}
+
+fn Play.guide(mut p: Play, to: f64) {
+    while p.guided < p.path.len() {
+        let next = p.path[p.guided]
+        let at = if p.guided == 0 { next.at } else { (next.at + p.path[p.guided - 1].at) / 2.0 }
+        if at > to { return }
+        p.game.reach(fine(at))
+        let keys = p.game.keys
+        p.step(fine_spot(next.spot), keys)
+        p.leave(p.game.now, next.spot)
+        p.guided += 1
+    }
+}
+
+fn Play.click(mut p: Play) {
+    for key in p.game.clicks {
+        p.counts[if key == LEFT { 0 } else { 1 }] += 1
+        p.tap(p.game.now, p.game.cursor)
+        p.pressed = p.game.now
+    }
+    p.game.clicks.clear()
+}
+
+fn Play.blush(p: Play, at: f64) -> u32 {
+    let part = part_of(at, p.game.scolded, SCOLD).to_f64()
+    if part >= 1.0 { WHITE } else { mixed(0xFFFF0000, WHITE, eased(13, part).to_f32()) }
+}

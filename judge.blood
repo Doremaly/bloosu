@@ -73,6 +73,12 @@ pub struct Game {
     lean: f32 = 0.0
     spare: [Vec<bool>; 2] = [[], []]
     gentle: bool = true
+    quiet: Vec<Rest> = []
+    last: u8 = 0
+    scolded: f64 = -1000000.0
+    relaxed: bool = false
+    thumb: Thumb = Thumb {}
+    clicks: Vec<u8> = []
 }
 
 pub fn Game.new(move map: Beatmap) -> Game {
@@ -84,7 +90,10 @@ pub fn Game.new(move map: Beatmap) -> Game {
     let windows = Windows.of(map.hard)
     let full = Score.flawless(map)
     let health = Health.of(map)
-    Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate) }
+    let g = Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate) }
+    g.relaxed = g.map.mods.has(.Relax)
+    if g.map.mods.has(.Alternate) || g.map.mods.has(.SingleTap) { g.quiet = g.lulls() }
+    g
 }
 
 pub fn Game.total(g: Game) -> u64 { g.score.total(g.full, g.map.mods.worth(g.map.own)) }
@@ -105,11 +114,13 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
     g.now = now
     g.moved = cursor != g.cursor
     g.cursor = cursor
-    g.keys = g.keys & keys
+    let down = if g.relaxed { g.relax(before) } else { keys }
+    g.keys = g.keys & down
+    if g.last != 0 && g.idle() { g.last = 0 }
     for key in [LEFT, RIGHT] {
-        if keys & key != 0 && g.keys & key == 0 {
+        if down & key != 0 && g.keys & key == 0 {
             g.keys = g.keys | key
-            g.press(key)
+            if g.admits(key) { g.press(key) }
         }
     }
     g.set_rate(now - before)

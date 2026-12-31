@@ -18,7 +18,7 @@ pub struct Song {
 
 pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
-@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", grade: str = "", replay: str = "", own: bool = false }
+@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", own: bool = false }
 
 pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], trouble: str = "" }
 
@@ -136,7 +136,13 @@ fn gather_skins(db: realm.Db, files: Files) -> Vec<Skin> fails { realm.Error } {
     out
 }
 
+pub fn Past.played(p: Past) -> Option<Mods> {
+    if p.rules.is_empty() { return Mods.named(p.mods) }
+    Mods.told(std.json.Cursor.new(std.bytes.of_str(p.rules))) catch { std.json.Bad { .. } => .None }
+}
+
 fn acronyms(json: str) -> str fails { std.json.Bad } {
+    if Mods.told(std.json.Cursor.new(std.bytes.of_str(json)))? is .Some(m) { return m.label() }
     if json.is_empty() { return "" }
     let out = ""
     let mods = std.json.Cursor.new(std.bytes.of_str(json))
@@ -179,6 +185,7 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
             accuracy: accuracies.lookup(key) ?? 0.0,
             date: dates.lookup(key) ?? 0,
             mods: acronyms(text_of(mods, key)) catch { std.json.Bad { .. } => "?" },
+            rules: text_of(mods, key),
             grade: match ranks.lookup(key) ?? 0 {
                 1 => "C",
                 2 => "B",

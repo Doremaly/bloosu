@@ -267,6 +267,12 @@ pub fn Mods.with(m: Mods, twist: u64, v: f64) -> Mods {
     out
 }
 
+pub fn Mods.rolled(m: Mods, seed: f64) -> Mods {
+    let out = m
+    for (one, twist) in [(Mod.Random, RD_SEED), (.TargetPractice, TP_SEED)] { if m.has(one) && m.dials[twist] == OWN { out.dials[twist] = seed } }
+    out
+}
+
 pub fn Mods.names(m: Mods) -> str {
     let out = ""
     for c in MODS { if m.has(c.id) { out.push(c.short) } }

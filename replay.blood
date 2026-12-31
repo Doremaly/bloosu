@@ -154,7 +154,7 @@ pub fn Game.reach(mut g: Game, to: f64) {
     if g.now < to { g.wait(to) }
 }
 
-pub struct Reel { frames: Vec<Frame>, pauses: Vec<f64> = [], next: u64 = 0, exact: bool = false }
+pub struct Reel { frames: Vec<Frame>, pauses: Vec<f64> = [], next: u64 = 0, exact: bool = false, pressed: bool = false }
 
 fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
     while r.next < r.frames.len() && r.frames[r.next].at <= to {
@@ -165,7 +165,10 @@ fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
     }
 }
 
+pub fn Replay.reel(r: Replay) -> Reel { Reel { frames: r.frames.clone(), pauses: r.pauses.clone(), pressed: r.version >= LAZER_REPLAY } }
+
 pub fn Game.follow(mut g: Game, mut r: Reel, to: f64) {
+    if r.pressed { g.relaxed = false }
     if r.exact {
         g.repeat(mut r, to)
         return
