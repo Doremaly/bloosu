@@ -28,7 +28,7 @@ const BEND: (f32, f32) = (366.0, 520.0)
 const CREASE: f32 = 112.0
 const BASE_H: f32 = 88.0
 const THREAD: f32 = 3.0
-const OLD_FEET: [(u64, f32, f32, str, str, str); 4] = [(SPOT_MODE, 224.0, 90.0, "Mode", "F5", "selection-mode"), (SPOT_MODS, 316.0, 75.0, "Mods", "F1", "selection-mods"), (SPOT_MODS + 1, 393.0, 75.0, "Random", "F2", "selection-random"), (SPOT_MODS + 2, 470.0, 75.0, "Options", "F4", "selection-options")]
+const OLD_FEET: [(u64, f32, f32, str, str, str); 4] = [(SPOT_MODE, 224.0, 90.0, "Mode", "F5", "selection-mode"), (SPOT_MODS, 316.0, 75.0, "Mods", "F1", "selection-mods"), (SPOT_MODS + 1, 393.0, 75.0, "Random", "F2", "selection-random"), (SPOT_MODS + 2, 470.0, 75.0, "Options", "F3", "selection-options")]
 const SHOT: (f32, f32) = (115.0, 86.0)
 const CARD_EDGE: f32 = 9.0
 const NUDGE: f32 = 16.0
@@ -546,11 +546,8 @@ fn App.draw_old_feet(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let middle = P { x: 270.0 * s.k, y: r.h - (if own is .None { 42.0 } else { 57.0 }) * s.k }
     if own is .Some(p) { c.pin(p, middle, P { x: 0.5, y: 0.5 }, s.k, WHITE) } else { c.icon(if a.falls() { ICON_LANES } else { ICON_RING }, middle, s.letter(28.0), WHITE) }
     if a.mods.bits == 0 { return }
-    let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
-    let place = old_foot(r, 1)
-    let area = Area { x: place.x, y: place.y - 32.0 * s.k, w: measure(label, s.letter(15.0), .Bold) + 24.0 * s.k, h: 26.0 * s.k }
-    c.plate(area, 3.0 * s.k, d.feet[0])
-    c.write(label, P { x: area.x + 12.0 * s.k, y: area.y + area.h / 2.0 }, s.letter(15.0), .Bold, WHITE, 0.0)
+    let place = old_foot(r, 0)
+    a.draw_badges(mut c, a.mods, P { x: place.x + CHARM.0 * 0.3 * s.k, y: place.y - 26.0 * s.k }, 0.6 * s.k, 1.0, 420.0 * s.k)
 }
 
 fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
@@ -577,13 +574,5 @@ fn App.draw_retro(a: App, mut c: Paint) needs { Mac } {
     a.draw_choices(mut c, s, d)
     a.draw_drop(mut c, s, d)
     c.slide = P {}
-    a.draw_mods(mut c)
-    let shown = a.flow.mods
-    if shown > 0.01 {
-        c.veil = k * shown
-        c.slide = P { y: (1.0 - shown) * 110.0 }
-        a.draw_feet(mut c)
-        c.slide = P {}
-    }
     c.veil = 1.0
 }

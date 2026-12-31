@@ -229,6 +229,10 @@ fn App.click_options(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
     if a.panel is .Mods { return a.touch_mods(t, r) }
+    if a.retro() && a.panel is .Quit | .Deeds {
+        a.touch_asks(t, r)
+        return true
+    }
     if a.panel is .Quit {
         a.touch_quit(t, r)
         return true

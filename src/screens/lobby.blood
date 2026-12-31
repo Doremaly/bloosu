@@ -23,6 +23,10 @@ fn App.draw_backdrop(a: App, mut c: Paint) needs { Mac } {
 fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.load
     if k <= 0.01 || a.library.songs.is_empty() { return }
+    if a.retro() {
+        a.draw_old_load(mut c)
+        return
+    }
     let r = c.room
     let song = a.library.songs[a.song]
     let chart = song.charts[a.chart]
@@ -65,7 +69,9 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_waves(mut c)
     if a.flow.menu > 0.01 { a.draw_menu(mut c) }
     a.draw_mark(mut c)
+    if a.retro() && a.screen is .Select { a.draw_charms(mut c) }
     a.draw_piles(mut c)
     a.draw_options(mut c)
     a.draw_quit(mut c)
+    a.draw_asks(mut c)
 }

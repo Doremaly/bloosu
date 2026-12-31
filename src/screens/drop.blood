@@ -44,7 +44,7 @@ fn App.list_tall(a: App, i: u64) -> f32 { if a.unrolled == i { (shown_choices(a.
 
 fn App.list_area(a: App, l: Line) -> Area {
     let line = a.line_area(l)
-    let from = if a.retro() { OLD_FIELD * a.grow } else { 0.0 }
+    let from = if a.retro() { line.w * OLD_FIELD } else { 0.0 }
     Area { x: line.x + from, y: line.y + line.h + (if a.retro() { -6.0 * a.grow } else { 3.0 }), w: line.w - from, h: (a.list_tall(l.at) - 4.0).max(0.0) }
 }
 
