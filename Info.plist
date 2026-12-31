@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>bloosu</string>
+    <key>CFBundleIconFile</key>
+    <string>Bloosu</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.blazee5.bloosu</string>
     <key>CFBundleName</key>

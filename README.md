@@ -21,8 +21,8 @@ More info → Run anyway.
 
 **NixOS** on a 64-bit PC: `nix run github:blazee5/bloosu`.
 
-**Mac** with Apple silicon and macOS 15 or later: open `Bloosu.app`. It is not notarized by Apple, so macOS blocks the
-first launch: open System Settings → Privacy & Security and click Open Anyway.
+**Mac** with Apple silicon and macOS 15 or later: open the `.dmg` and drag Bloosu to Applications. It is not notarized
+by Apple, so macOS blocks the first launch: open System Settings → Privacy & Security and click Open Anyway.
 
 Windows and Linux need a graphics card with OpenGL 3.3. These two versions are new and were mostly tried on
 virtual machines, so please open an issue if something is wrong.
