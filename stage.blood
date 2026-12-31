@@ -350,6 +350,8 @@ fn Play.draw_call(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
 }
 
 fn Play.draw_slips(p: Play, mut c: Paint, s: Settings, at: f64) {
+    let veil = c.veil
+    c.veil = veil * soften(p.stage.open)
     let d = Deck.of(c.room, p.game.map.lanes, s, p.game.rate)
     let size = s.error_size.to_f32() * d.unit
     let w = p.game.windows
@@ -373,6 +375,7 @@ fn Play.draw_slips(p: Play, mut c: Paint, s: Settings, at: f64) {
         c.plate(Area { x: x - 6.0 * size, y: y + slip.late.to_f32() * k - 1.0, w: 12.0 * size, h: 2.0 }, 1.0, faded(w.judge(slip.late).tone(), alpha * 0.75))
     }
     if weight > 0.0 { c.chevron(P { x: x - 13.0 * size, y: y + (sum / weight).to_f32() * k }, 4.5 * size, 2.2 * size, 0.0, WHITE) }
+    c.veil = veil
 }
 
 fn Verdict.reach(v: Verdict, w: Windows) -> f64 {
@@ -386,6 +389,8 @@ fn Verdict.reach(v: Verdict, w: Windows) -> f64 {
 }
 
 fn Play.draw_vial(p: Play, mut c: Paint, s: Settings, at: f64) {
+    let veil = c.veil
+    c.veil = veil * soften(p.stage.open)
     let d = Deck.of(c.room, p.game.map.lanes, s, p.game.rate)
     let wide = 13.0 * d.unit
     let glass = Area { x: (d.x + d.w + 12.0 * d.unit).min(c.room.w - wide - 4.0), y: d.h * 0.3, w: wide, h: d.h * 0.62 }
@@ -409,6 +414,7 @@ fn Play.draw_vial(p: Play, mut c: Paint, s: Settings, at: f64) {
         c.plate(Area { x: inner.x + inner.w * 0.2, y: blood.y + inner.w * 0.4, w: inner.w * 0.18, h: (full - inner.w * 0.8).max(1.0) }, inner.w * 0.09, faded(WHITE, 0.4))
     }
     c.frame(glass, r, 0, faded(WHITE, 0.4), 1.2)
+    c.veil = veil
 }
 
 fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
@@ -417,7 +423,9 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let risen = soften(p.stage.open)
     c.veil = veil * risen
     c.slide = P { x: slide.x, y: slide.y + (1.0 - risen) * (if d.up { -60.0 } else { 60.0 }) * d.unit }
-    c.shadow(Area { x: d.x, y: -80.0, w: d.w, h: d.h + 160.0 }, 0.0, 40.0, 0xC0000000, 0.0)
+    let shade = 40.0 * d.unit
+    c.ramp(Area { x: d.x - shade, y: -80.0, w: shade, h: d.h + 160.0 }, 0.0, 0, 0xA0000000, true, 0.0)
+    c.ramp(Area { x: d.x + d.w, y: -80.0, w: shade, h: d.h + 160.0 }, 0.0, 0xA0000000, 0, true, 0.0)
     for k in 0..p.game.map.lanes {
         let tone = lane_tone(k, p.game.map.lanes)
         let half = d.h * 0.42
