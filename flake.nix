@@ -14,7 +14,7 @@
         version = "0.8.0";
         src = pkgs.fetchurl {
           url = "https://github.com/blazee5/bloosu/releases/download/v${bloosu.version}/Bloosu-${bloosu.version}-linux-x64.tar.gz";
-          hash = "sha256-5O878bSF6RVaAulR4RewAX6VG1td+Y/FL0w+B2UgH24=";
+          hash = "sha256-Rgf4FjNWKY/6ik9UMY9RQ7CCWP4q/TDCFHEyX3iycM8=";
         };
         nativeBuildInputs = [ pkgs.autoPatchelfHook ];
         buildInputs = with pkgs; [
