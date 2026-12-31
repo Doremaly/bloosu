@@ -106,7 +106,7 @@ const KNOBS: [Knob; 64] = [
     Knob { part: 3, id: .Fps, name: "Frames per second", dial: .Flag },
     Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
     Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
-    Knob { part: 4, id: .Bursts, name: "Circles burst when hit", dial: .Flag },
+    Knob { part: 4, id: .Bursts, name: "Bursts when hit", dial: .Flag },
     Knob { part: 4, id: .Path, name: "Dots between the notes", dial: .Flag },
     Knob { part: 4, id: .FirstRing, name: "Hidden shows the first approach circle", dial: .Flag },
     Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },

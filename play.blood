@@ -221,6 +221,7 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     let ms = passed.clamp(0.0, 100.0)
     let k = (ms / 90.0).min(1.0).to_f32()
     p.life += (p.game.health.level.to_f32() - p.life) * k
+    p.stage.open = (p.stage.open + (ms / RISES).to_f32()).min(1.0)
     let combo = p.game.score.combo
     let m = p.game.map.mods
     let goal = BEAM * m.dials[FL_SIZE].to_f32() * (if p.game.map.resting(p.game.now) { 2.5 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.8125 } else { 0.625 })
@@ -552,10 +553,9 @@ fn Play.draw_marks(p: Play, mut c: Paint, l: Look, f: Field, at: f64) needs { Ma
 
 fn Play.draw_errors(p: Play, mut c: Paint, at: f64, size: f32) {
     let w = p.game.windows
-    let falls = p.game.map.lanes > 0
-    let wide = (260.0 * size).min(if falls { p.game.map.lanes.to_f32() * LANE_WIDE * c.room.h / TALLEST * 0.8 } else { c.room.w })
+    let wide = 260.0 * size
     let k = wide / 2.0 / w.meh.to_f32()
-    let (x, y) = (c.room.w / 2.0, if falls { c.room.h * 0.65 } else { c.room.h - 14.0 - 12.0 * size })
+    let (x, y) = (c.room.w / 2.0, c.room.h - 14.0 - 12.0 * size)
     for (reach, tone) in [(w.meh, WARN), (w.ok, GOOD), (w.great, WHITE)] {
         let half = reach.to_f32() * k
         c.plate(Area { x: x - half, y: y - 1.5 * size, w: half * 2.0, h: 3.0 * size }, 1.5 * size, faded(tone, 0.35))
@@ -607,7 +607,8 @@ fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs 
     if o.combo && s.combo > 0 && !s.lanes { if l.combo.is_empty() { c.write("${s.combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${s.combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
     let names = p.game.map.mods.names()
     if !names.is_empty() { c.write(names, P { x: right, y: 98.0 }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
-    if o.health_bar {
+    if o.health_bar && p.game.map.lanes > 0 { p.draw_vial(mut c, o, at) }
+    if o.health_bar && p.game.map.lanes == 0 {
         let bar = Area { x: 28.0, y: 28.0, w: (c.room.w * 0.24).clamp(180.0, 340.0), h: 7.0 }
         c.plate(bar, 3.5, 0x40FFFFFF)
         let tone = if p.life > 0.5 { WHITE } else { mixed(BAD, WHITE, p.life * 2.0) }
@@ -761,7 +762,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     if s.danger { p.draw_danger(mut c) }
     c.veil = if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }
     if c.veil > 0.0 {
-        if s.errors { p.draw_errors(mut c, at, s.error_size.to_f32()) }
+        if s.errors { if g.map.lanes > 0 { p.draw_slips(mut c, s, at) } else { p.draw_errors(mut c, at, s.error_size.to_f32()) } }
         p.draw_scores(mut c, l, s, at)
         if s.keys && g.map.lanes == 0 { p.draw_keys(mut c) }
     }
