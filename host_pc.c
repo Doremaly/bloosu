@@ -52,7 +52,7 @@ enum { COVER = 3, PICTURE = 7, THUMB = 10, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, READ, SHOWN, BROKEN };
 static const float WIDE = 1280.0f, TALL = 800.0f;
 
-typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q; } Inst;
+typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q, turn, wider, taller, hub[2]; } Inst;
 typedef struct { double at; float x, y; uint32_t kind, code; } Touch;
 typedef struct { float u, v, w, h, dx, dy, step, pad; } Slot;
 typedef struct { float w, h, scale, pad; } Room;
@@ -129,7 +129,8 @@ static const char *const STAGE = "#version 330 core\n"
 "layout(location = 0) in vec4 rect;\n"
 "layout(location = 1) in vec4 extra;\n"
 "layout(location = 2) in uvec3 looks;\n"
-"layout(location = 3) in float amount;\n"
+"layout(location = 3) in vec4 amount;\n"
+"layout(location = 4) in vec2 hub;\n"
 "uniform vec2 size;\n"
 "uniform float scale;\n"
 "out vec2 spot;\n"
@@ -146,7 +147,7 @@ static const char *const STAGE = "#version 330 core\n"
 "  kind = looks.z;\n"
 "  vec2 lo = rect.xy, hi = rect.xy + rect.zw;\n"
 "  float grow = 1.0 / scale;\n"
-"  if (kind == 20u) { float reach = amount + 3.0 / scale; lo = min(rect.xy, rect.zw) - reach; hi = max(rect.xy, rect.zw) + reach; grow = 0.0; }\n"
+"  if (kind == 20u) { float reach = amount.x + 3.0 / scale; lo = min(rect.xy, rect.zw) - reach; hi = max(rect.xy, rect.zw) + reach; grow = 0.0; }\n"
 "  if (kind == 0u) grow += extra.z;\n"
 "  if (kind == 2u || kind == 7u) grow = 0.0;\n"
 "  vec2 mid = (lo + hi) * 0.5;\n"
@@ -154,13 +155,15 @@ static const char *const STAGE = "#version 330 core\n"
 "  vec2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
 "  vec2 at = mid + (kind == 7u || kind == 11u ? vec2(cos(extra.x) * local.x - sin(extra.x) * local.y, sin(extra.x) * local.x + cos(extra.x) * local.y) : local);\n"
 "  if (kind == 0u || kind == 3u || kind == 6u || kind == 10u) at.x -= extra.w * local.y;\n"
+"  vec2 arm = (at - hub) * (1.0 + amount.zw);\n"
+"  at = hub + vec2(cos(amount.y) * arm.x - sin(amount.y) * arm.y, sin(amount.y) * arm.x + cos(amount.y) * arm.y);\n"
 "  gl_Position = vec4(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0, 0.0, 1.0);\n"
 "  spot = kind == 20u ? at : local;\n"
 "  p = kind == 20u ? rect : extra;\n"
 "  fill = tint(looks.x);\n"
 "  edge = tint(looks.y);\n"
 "  uv = kind == 2u ? (extra.xy + corner * extra.zw) / 2048.0 : corner;\n"
-"  q = amount;\n"
+"  q = amount.x;\n"
 "}\n";
 
 static const char *const COMMON = "#version 330 core\n"
@@ -542,7 +545,7 @@ static bool prepare(float w, float h, SDL_WindowFlags more) {
     gl.BindVertexArray(g.array);
     gl.GenBuffers(1, &g.buffer);
     gl.BindBuffer(GL_ARRAY_BUFFER, g.buffer);
-    for (GLuint i = 0; i < 4; i++) {
+    for (GLuint i = 0; i < 5; i++) {
         gl.EnableVertexAttribArray(i);
         gl.VertexAttribDivisor(i, 1);
     }
@@ -823,7 +826,8 @@ static void point_at(size_t first) {
     gl.VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(Inst), from);
     gl.VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(Inst), from + 16);
     gl.VertexAttribIPointer(2, 3, GL_UNSIGNED_INT, sizeof(Inst), from + 32);
-    gl.VertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Inst), from + 44);
+    gl.VertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(Inst), from + 44);
+    gl.VertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, sizeof(Inst), from + 60);
 }
 
 static void bind(uint32_t unit, GLuint id) {

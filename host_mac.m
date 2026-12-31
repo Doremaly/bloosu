@@ -36,7 +36,7 @@ static const uint8_t ICONS[] = {
 #embed "pc/icons.ttf"
 };
 
-typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q; } Inst;
+typedef struct { float x, y, w, h, p[4]; uint32_t fill, edge, kind; float q, turn, wider, taller, hub[2]; } Inst;
 typedef struct { double at; float x, y; uint32_t kind, code; } Touch;
 typedef struct { float u, v, w, h, dx, dy, step, pad; } Slot;
 typedef struct { float w, h, scale, pad; } Room;
@@ -45,7 +45,7 @@ typedef struct { float size[2]; float scale, fade; float now[2]; float was[2]; f
 
 static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "using namespace metal;\n"
-"struct Inst { packed_float4 rect; packed_float4 p; uint fill; uint edge; uint kind; float q; };\n"
+"struct Inst { packed_float4 rect; packed_float4 p; uint fill; uint edge; uint kind; float q; float turn; packed_float2 more; packed_float2 hub; };\n"
 "struct View { float2 size; float scale; float fade; float2 now; float2 was; float2 film; };\n"
 "struct V { float4 at [[position]]; float2 local; float2 half_size [[flat]]; float4 p [[flat]]; float4 fill [[flat]]; float4 edge [[flat]]; float2 uv; uint kind [[flat]]; float q [[flat]]; };\n"
 "struct Out { float4 colour [[color(0)]]; float mask [[color(1)]]; };\n"
@@ -63,6 +63,8 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  float2 local = (corner * 2.0 - 1.0) * (half_size + grow);\n"
 "  float2 at = mid + (i.kind == 7 || i.kind == 11 ? float2(cos(i.p[0]) * local.x - sin(i.p[0]) * local.y, sin(i.p[0]) * local.x + cos(i.p[0]) * local.y) : local);\n"
 "  if (i.kind == 0 || i.kind == 3 || i.kind == 6 || i.kind == 10) at.x -= i.p[3] * local.y;\n"
+"  float2 arm = (at - i.hub) * (1.0 + i.more);\n"
+"  at = i.hub + float2(cos(i.turn) * arm.x - sin(i.turn) * arm.y, sin(i.turn) * arm.x + cos(i.turn) * arm.y);\n"
 "  V o;\n"
 "  o.at = float4(at.x / view.size.x * 2.0 - 1.0, 1.0 - at.y / view.size.y * 2.0, 0.0, 1.0);\n"
 "  o.local = i.kind == 20 ? at : local;\n"

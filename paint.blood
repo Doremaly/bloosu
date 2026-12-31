@@ -13,6 +13,11 @@ namespace bloosu
     edge: u32 = 0
     kind: u32 = 0
     q: f32 = 0.0
+    turn: f32 = 0.0
+    wider: f32 = 0.0
+    taller: f32 = 0.0
+    hub_x: f32 = 0.0
+    hub_y: f32 = 0.0
 }
 
 @repr(C) @derive(Copy) pub struct Touch { at: f64 = 0.0, x: f32 = 0.0, y: f32 = 0.0, kind: u32 = 0, code: u32 = 0 }
@@ -105,7 +110,7 @@ const SLANT: f32 = 0.2
 
 @derive(Copy) pub struct Area { x: f32, y: f32, w: f32, h: f32 }
 
-pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, slide: P = P {} }
+pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None }
 
 pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
 
@@ -131,6 +136,7 @@ pub fn Paint.start(mut p: Paint) needs { Mac } {
     p.items.clear()
     p.veil = 1.0
     p.slide = P {}
+    p.warp = .None
     Mac.size(mut p.room)
 }
 
@@ -140,6 +146,13 @@ fn Paint.put(mut p: Paint, i: Inst) {
     inst.edge = faded(i.edge, p.veil)
     inst.x += p.slide.x
     inst.y += p.slide.y
+    if p.warp is .Some(s) {
+        inst.turn = s.turn
+        inst.wider = s.x - 1.0
+        inst.taller = s.y - 1.0
+        inst.hub_x = s.at.x
+        inst.hub_y = s.at.y
+    }
     p.items.push(inst)
 }
 
