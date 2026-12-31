@@ -150,7 +150,7 @@ fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catc
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.wears_at = std.f64.INFINITY
     a.look = Look {}
-    a.kit.skin = Map.new()
+    a.kit.strip()
     a.play.album = Album {}
     Mac.pictures_clear()
     for i in 0..a.library.skins.len() {

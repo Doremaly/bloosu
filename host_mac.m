@@ -23,7 +23,7 @@
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6 };
 enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
-enum { NOTHING = 7, FILED = 12 };
+enum { NOTHING = 7, FILED = 32 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
@@ -245,6 +245,7 @@ static struct {
     _Atomic float music;
     float music_now;
     float *samples[SAMPLES];
+    os_unfair_lock shelf;
     uint32_t lengths[SAMPLES], samples_len;
     Loop loops[LOOPS];
     Shot shots[QUEUE];
@@ -252,7 +253,7 @@ static struct {
     Voice voices[VOICES];
     _Atomic uint32_t stalls, heard;
     _Atomic uint64_t heard_us;
-} a = { .lock = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
+} a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 double bc_now(void) { return CACurrentMediaTime(); }
 
@@ -1096,42 +1097,7 @@ static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
 }
 
-static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 n, AudioBufferList *io) {
-    float *out = io->mBuffers[0].mData;
-    memset(out, 0, n * 8);
-    double host = AudioConvertHostTimeToNanos(ts->mHostTime) * 1e-9;
-    if (os_unfair_lock_trylock(&a.lock)) {
-        bool ready = atomic_load_explicit(&a.ready, memory_order_acquire), rolling = a.rolling && ready;
-        if (ready) {
-            uint64_t next = atomic_load_explicit(&a.read, memory_order_relaxed);
-            if (a.pos >= 0) a.now = atomic_load_explicit(&a.wrote, memory_order_acquire) > next ? a.pace[next % TAPE] : a.last;
-            mark(host, rolling);
-        }
-        if (rolling) {
-            UInt32 k = a.pos < 0 ? (UInt32)MIN((int64_t)n, -a.pos) : 0;
-            uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed);
-            uint64_t have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
-            UInt32 m = (UInt32)MIN((uint64_t)(n - k), have);
-            float want = atomic_load_explicit(&a.music, memory_order_relaxed), step = (want - a.music_now) / n;
-            double ran = k * a.now;
-            for (UInt32 i = 0; i < m; i++) {
-                const float *s = a.tape + ((read + i) % TAPE) * 2;
-                ran += a.pace[(read + i) % TAPE];
-                float v = a.music_now + step * (k + i);
-                out[(k + i) * 2] = s[0] * v;
-                out[(k + i) * 2 + 1] = s[1] * v;
-            }
-            a.music_now = want;
-            atomic_store_explicit(&a.read, read + m, memory_order_release);
-            bool ended = atomic_load_explicit(&a.ended, memory_order_acquire);
-            if (k + m < n && !ended) atomic_fetch_add_explicit(&a.stalls, 1, memory_order_relaxed);
-            if (m) a.last = a.pace[(read + m - 1) % TAPE];
-            if (ended) ran += (n - k - m) * a.last;
-            a.pos += ended ? n : k + m;
-            a.song += ran / a.rate * 1e3;
-        }
-        os_unfair_lock_unlock(&a.lock);
-    }
+static void sound(float *out, UInt32 n, double host) {
     uint32_t tail = atomic_load_explicit(&a.shot_tail, memory_order_relaxed), head = atomic_load_explicit(&a.shot_head, memory_order_acquire);
     for (; tail != head; tail++) {
         Shot s = a.shots[tail % QUEUE];
@@ -1180,6 +1146,48 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
             out[k * 2 + 1] += s[1] * l->level * MIN(1.0f, 1.0f + pan);
             l->at = (l->at + 1) % a.lengths[l->now];
         }
+    }
+}
+
+static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 n, AudioBufferList *io) {
+    float *out = io->mBuffers[0].mData;
+    memset(out, 0, n * 8);
+    double host = AudioConvertHostTimeToNanos(ts->mHostTime) * 1e-9;
+    if (os_unfair_lock_trylock(&a.lock)) {
+        bool ready = atomic_load_explicit(&a.ready, memory_order_acquire), rolling = a.rolling && ready;
+        if (ready) {
+            uint64_t next = atomic_load_explicit(&a.read, memory_order_relaxed);
+            if (a.pos >= 0) a.now = atomic_load_explicit(&a.wrote, memory_order_acquire) > next ? a.pace[next % TAPE] : a.last;
+            mark(host, rolling);
+        }
+        if (rolling) {
+            UInt32 k = a.pos < 0 ? (UInt32)MIN((int64_t)n, -a.pos) : 0;
+            uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed);
+            uint64_t have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
+            UInt32 m = (UInt32)MIN((uint64_t)(n - k), have);
+            float want = atomic_load_explicit(&a.music, memory_order_relaxed), step = (want - a.music_now) / n;
+            double ran = k * a.now;
+            for (UInt32 i = 0; i < m; i++) {
+                const float *s = a.tape + ((read + i) % TAPE) * 2;
+                ran += a.pace[(read + i) % TAPE];
+                float v = a.music_now + step * (k + i);
+                out[(k + i) * 2] = s[0] * v;
+                out[(k + i) * 2 + 1] = s[1] * v;
+            }
+            a.music_now = want;
+            atomic_store_explicit(&a.read, read + m, memory_order_release);
+            bool ended = atomic_load_explicit(&a.ended, memory_order_acquire);
+            if (k + m < n && !ended) atomic_fetch_add_explicit(&a.stalls, 1, memory_order_relaxed);
+            if (m) a.last = a.pace[(read + m - 1) % TAPE];
+            if (ended) ran += (n - k - m) * a.last;
+            a.pos += ended ? n : k + m;
+            a.song += ran / a.rate * 1e3;
+        }
+        os_unfair_lock_unlock(&a.lock);
+    }
+    if (os_unfair_lock_trylock(&a.shelf)) {
+        sound(out, n, host);
+        os_unfair_lock_unlock(&a.shelf);
     }
     for (UInt32 i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
     return noErr;
@@ -1594,6 +1602,29 @@ void bc_sample(uint32_t id, const float *data, size_t n) {
     for (size_t i = 0; i < n; i++) both[i * 2] = both[i * 2 + 1] = data[i];
     a.samples[id] = both;
     a.lengths[id] = (uint32_t)n;
+}
+
+void bc_samples_clear(void) {
+    float *old[SAMPLES];
+    uint32_t n = 0;
+    os_unfair_lock_lock(&a.shelf);
+    for (int i = 0; i < VOICES; i++) for (uint32_t k = FILED; k < a.samples_len; k++) if (a.voices[i].data == a.samples[k]) a.voices[i] = (Voice){ 0 };
+    for (int i = 0; i < LOOPS; i++) if (a.loops[i].now >= FILED || atomic_load(&a.loops[i].id) >= FILED) {
+        atomic_store(&a.loops[i].gain, 0.0f);
+        atomic_store(&a.loops[i].id, NOTHING);
+        a.loops[i].now = NOTHING;
+        a.loops[i].at = 0;
+        a.loops[i].level = 0.0f;
+    }
+    atomic_store(&a.shot_tail, atomic_load(&a.shot_head));
+    for (uint32_t k = FILED; k < a.samples_len; k++) {
+        old[n++] = a.samples[k];
+        a.samples[k] = NULL;
+        a.lengths[k] = 0;
+    }
+    a.samples_len = FILED;
+    os_unfair_lock_unlock(&a.shelf);
+    while (n) free(old[--n]);
 }
 
 uint32_t bc_sample_file(const uint8_t *path, size_t len) {

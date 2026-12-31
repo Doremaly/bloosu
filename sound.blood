@@ -130,6 +130,13 @@ fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> need
 
 pub fn Kit.wear(mut k: Kit, files: Map<str, str>) needs { Mac } { k.skin = k.gather(files, true) }
 
+pub fn Kit.strip(mut k: Kit) needs { Mac } {
+    Mac.samples_clear()
+    k.loaded = Map.new()
+    k.skin = Map.new()
+    k.map = Map.new()
+}
+
 pub fn Kit.open(mut k: Kit, files: Map<str, str>) needs { Mac } { k.map = k.gather(files, false) }
 
 fn Kit.learn(mut k: Kit, mut b: Board, files: Map<str, str>) needs { Mac } {
