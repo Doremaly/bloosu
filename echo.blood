@@ -14,7 +14,7 @@ fn App.dial(a: App) -> f64 {
 
 fn App.sense(a: App, t: Touch) -> Sense {
     let flags: Vec<f64> = []
-    if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag { flags.push(a.settings.value(k.id)) } } }
+    if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
     Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt }
 }

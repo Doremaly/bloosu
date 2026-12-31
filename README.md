@@ -69,7 +69,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
-- sounds for buttons, lists and switches, made for Bloosu
+- sounds for buttons, lists and switches, made for Bloosu, wood or water
 - your osu!lazer scores next to each map, and replays you can watch
 - your own scores with their replays, kept apart from osu!
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
