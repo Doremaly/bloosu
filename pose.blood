@@ -29,7 +29,7 @@ const SLOWED: u64 = 16
 fn Object.arrived(o: Object, at: f64) -> f64 { ((at - o.start + o.preempt) / o.preempt.max(1.0)).clamp(0.0, 1.0) }
 
 fn Mods.bend(m: Mods) -> bool {
-    for one in [Mod.Transform, .Wiggle, .SpinIn, .Grow, .Deflate, .Magnetised, .Repel, .Depth] { if m.has(one) { return true } }
+    for one in [Mod.Transform, .Wiggle, .SpinIn, .Grow, .Deflate, .Magnetised, .Repel, .Depth, .TargetPractice] { if m.has(one) { return true } }
     false
 }
 
@@ -101,6 +101,10 @@ pub fn Game.pose(g: Game, i: u64, at: f64) -> Stance {
     if m.has(.Grow) || m.has(.Deflate) {
         let from = m.dials[if m.has(.Grow) { GR_FROM } else { DF_FROM }]
         out.x = (from + (1.0 - from) * eased(SLOWED, k)).to_f32()
+        out.y = out.x
+    }
+    if m.has(.TargetPractice) {
+        out.x = (0.5 + 0.5 * k).to_f32()
         out.y = out.x
     }
     if m.has(.SpinIn) {

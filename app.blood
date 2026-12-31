@@ -206,7 +206,7 @@ fn App.read_board(a: App, mut map: Beatmap) -> Board needs { std.sys.Fs } {
     }
     map.add_film(story)
     let board = Board.of(loose_text(song.charts[a.chart].file), story, map.version, map.back)
-    if a.settings.story { board } else { Board { flashes: board.flashes } }
+    if a.settings.story || map.mods.has(.Cinema) { board } else { Board { flashes: board.flashes } }
 }
 
 pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
@@ -216,6 +216,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
     if play.reel is .None { play.game.cursor = a.play.game.cursor }
+    play.game.gentle = a.settings.first_ring
     a.play = move play
     a.record = false
 }
@@ -243,7 +244,7 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     }
     let board = a.read_board(mut map)
     let files = a.library.songs[a.song].files
-    if (files.lookup(plain(map.film)) ?? "").is_empty() || !a.settings.video { map.film = "" }
+    if (files.lookup(plain(map.film)) ?? "").is_empty() || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
     let reel = a.watching.take()
     a.begin(move map, reel)
     a.play.album.open(mut board, a.song, files, a.skin_files())
@@ -347,7 +348,6 @@ fn App.bit_of(a: App, code: u32) -> u8 {
 }
 
 fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
-    let f = Field.of(r)
     let at = P { x: t.x, y: t.y }
     if a.halt is .Menu | .Failed {
         if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..3u64 { if halt_area(r, i).catches(at) { a.row = i } } }
@@ -390,14 +390,14 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if a.halt is .Aim {
-        if t.kind == PRESSED && (bit != 0 || t.code == MOUSE) && a.pointer.far(f.on(a.play.game.cursor)) < RESUME {
+        if t.kind == PRESSED && (bit != 0 || t.code == MOUSE) && a.pointer.far(a.play.field(r, a.play.game.now).on(a.play.game.cursor)) < RESUME {
             a.play.resume(bit)
             Mac.song_roll(1)
             a.halt = .None
         }
         return
     }
-    if t.points() { a.play.aim(when, f.under(at)) }
+    if t.points() { a.play.aim(when, a.play.field(r, when).under(at)) }
     if bit != 0 && (t.kind == PRESSED || t.kind == RELEASED) { a.play.press(when, bit, t.kind == PRESSED) }
     a.play.drain(a.kit, level, if t.kind == PRESSED { t.at } else { 0.0 })
     if a.play.lost() { a.lose() }
@@ -422,7 +422,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     let level = a.settings.level()
     let still = !(a.halt is .None)
     if !still {
-        a.play.reach(live)
+        if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
         a.play.drain(a.kit, level, 0.0)
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)

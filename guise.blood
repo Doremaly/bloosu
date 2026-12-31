@@ -1,0 +1,193 @@
+namespace bloosu
+
+@derive(Copy) pub struct Bubble { at: f64, place: P, tone: u32, hit: bool, most: f32 }
+
+const SNAPS: [(f64, u32); 11] = [(1.0, 0xFFFFFFFF), (2.0, 0xFFED1121), (3.0, 0xFF8866EE), (4.0, 0xFF66CCFF), (5.0, 0xFFB3D944), (6.0, 0xFFEEAA00), (7.0, 0xFFB3D944), (8.0, 0xFFFFCC22), (9.0, 0xFFB3D944), (12.0, 0xFFCC6600), (16.0, 0xFF6644CC)]
+const RUSHES: [u64; 10] = [0, 29, 8, 14, 2, 6, 12, 1, 7, 13]
+const SHRUNK: f32 = 0.75
+const UNSEEN: f32 = 0.0002
+const LEAVES: f64 = 100.0
+const UNDIMMED: f64 = 96.0
+const SLACK: f32 = 0.05
+const OPENS: f64 = 500.0
+const SHUTS: f64 = 250.0
+
+fn Beatmap.snap_tone(m: Beatmap, at: f64) -> u32 {
+    let b = m.beat_of(at)
+    let (least, tone) = (std.f64.INFINITY, WHITE)
+    for (parts, one) in SNAPS {
+        let step = b.length / parts
+        let far = (b.at + ((at.max(0.0) - b.at) / step).round() * step - at).abs()
+        if least - far > 0.0000001 {
+            least = far
+            tone = one
+        }
+    }
+    tone
+}
+
+fn Beatmap.combo_tone(m: Beatmap, i: u64) -> u32 {
+    let n = m.objects[i].colour
+    0xFF000000 | (if m.colours.is_empty() { COLOURS[n % 4] } else { m.colours[n % m.colours.len()] })
+}
+
+fn Beatmap.tones(m: Beatmap) -> Vec<(u32, u32)> { if m.mods.has(.Synesthesia) { [(m.snap_tone(o.start), m.snap_tone(o.end)) for o in m.objects] } else { [(m.combo_tone(i), m.combo_tone(i)) for i in 0..m.objects.len()] } }
+
+pub fn Play.field(p: Play, r: Room, at: f64) -> Field {
+    let f = Field.of(r)
+    let m = p.game.map.mods
+    if !m.has(.BarrelRoll) { return f }
+    let k = f.k * SHRUNK
+    let turns = (at / 60000.0 * m.dials[BR_SPEED]).fract() * (if m.on(BR_WAY) { -1.0 } else { 1.0 })
+    Field { x: f.x + CENTRE.x * (f.k - k), y: f.y + CENTRE.y * (f.k - k), k, turn: (turns * std.f64.TAU).to_f32() }
+}
+
+fn Paint.tilt(mut c: Paint, f: Field, at: P) { if f.turn != 0.0 { c.warp = .Some(Stance { at, turn: f.turn }) } }
+
+fn Play.spared(p: Play, i: u64) -> bool { p.game.gentle && i == p.lead }
+
+fn Play.first(p: Play, i: u64) -> bool { p.game.gentle && i == 0 }
+
+fn Play.hides(p: Play) -> bool { p.game.map.mods.has(.Hidden) && !p.game.map.mods.on(HD_RINGS) }
+
+fn Play.shade(p: Play, i: u64, at: f64) -> f32 {
+    if !p.hides() { return 1.0 }
+    let o = p.game.map.objects[i]
+    1.0 - part_of(at, o.start - o.preempt * 0.6, o.preempt * 0.3)
+}
+
+fn Play.dawn(p: Play, i: u64, at: f64, fade: f64) -> f32 {
+    let o = p.game.map.objects[i]
+    let m = p.game.map.mods
+    let come = at - o.start + o.preempt
+    if m.has(.SpinIn) && !(o.kind is .Spinner) && !p.first(i) { return if come >= 0.0 { 1.0 } else { 0.0 } }
+    part_of(come, 0.0, fade)
+}
+
+fn Play.dusk(p: Play, i: u64, at: f64) -> f32 {
+    if p.hides() || !p.game.map.mods.asks(.Classic, CL_EARLY) { return 1.0 }
+    let w = p.game.windows
+    1.0 - part_of(at, p.game.map.objects[i].start + w.ok, w.meh - w.ok)
+}
+
+fn Play.gloom(p: Play, i: u64, at: f64) -> f32 {
+    if !p.game.map.mods.has(.TargetPractice) || p.first(i) { return 1.0 }
+    let start = p.game.map.objects[i].start
+    0.5 + 0.5 * part_of(at, start - p.game.map.beat_of(start).length - UNDIMMED, UNDIMMED)
+}
+
+fn Play.ringed(p: Play, i: u64) -> bool {
+    let m = p.game.map.mods
+    if m.has(.Hidden) && !p.spared(i) { return false }
+    if (m.has(.SpinIn) || m.has(.Grow) || m.has(.Deflate) || m.has(.TargetPractice)) && !p.first(i) { return false }
+    !m.has(.Depth) || m.on(DP_RINGS)
+}
+
+fn Play.ring_size(p: Play, i: u64, left: f32) -> f32 {
+    let m = p.game.map.mods
+    if m.has(.ApproachDifferent) {
+        let part = eased(RUSHES[m.dials[AD_STYLE].to_u64() % RUSHES.len()], 1.0 - left.to_f64()).to_f32()
+        return m.dials[AD_SIZE].to_f32() * (1.0 - part) + part
+    }
+    let from = if m.has(.FreezeFrame) { 4.0 * (p.game.map.objects[i].preempt / p.game.map.preempt).to_f32() } else { 4.0 }
+    1.0 + (from - 1.0) * left
+}
+
+fn Play.pathless(p: Play) -> bool {
+    let m = p.game.map.mods
+    m.has(.Magnetised) || m.has(.Repel) || m.has(.Depth)
+}
+
+fn Play.pop_bubble(mut p: Play, e: Event) {
+    if e.whole || e.verdict is .SmallBonus | .LargeBonus { return }
+    let slider = p.game.map.objects[e.object].kind is .Slider
+    p.bubbles.push(Bubble { at: e.at, place: if slider { e.place.minus(p.game.map.shift(e.object)) } else { e.place }, tone: p.tones[e.object].0, hit: e.verdict.landed(), most: (1.25 + 0.005 * p.game.score.combo.to_f32()).min(1.75) })
+    if p.bubbles.len() > 400 { p.bubbles = p.bubbles.slice(200, p.bubbles.len()) }
+}
+
+fn Play.draw_bubbles(p: Play, mut c: Paint, f: Field, at: f64) {
+    if p.bubbles.is_empty() { return }
+    let m = p.game.map
+    let life = 1700.0 + (m.objects[0].preempt * 2.0).pow(1.07)
+    let size = m.radius() * 0.95 * f.k
+    for b in p.bubbles {
+        let t = (at - b.at) / life
+        if t < 0.0 || t >= 1.0 { continue }
+        let burst = ((t - 0.8) / 0.2).max(0.0)
+        let r = size * (if burst > 0.0 { b.most * (1.0 + 0.5 * eased(13, burst).to_f32()) } else { 1.0 + (b.most - 1.0) * (t / 0.8).to_f32() })
+        let alpha = 1.0 - eased(22, burst).to_f32()
+        let tone = if b.hit { mixed(b.tone, 0xFF000000, 1.0 - 1.0 / 1.1) } else { 0xFF000000 }
+        let ripple = eased(13, (t / 0.3).min(1.0)).to_f32()
+        let place = f.on(b.place)
+        if b.hit && ripple < 1.0 {
+            let rim = r * (2.0 / 3.5) * (1.0 - ripple) + 2.0 * f.k * ripple
+            c.frame(Area { x: place.x - r, y: place.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(tone, alpha), faded(mixed(WHITE, tone, ripple), alpha), rim)
+        } else {
+            c.disc(place, r, faded(tone, alpha))
+        }
+    }
+}
+
+fn Play.closing(p: Play, at: f64) -> f64 {
+    let m = p.game.map
+    let turns: Vec<(f64, bool)> = [(m.objects[0].start - m.objects[0].preempt + SHUTS, true)]
+    for r in m.rests {
+        turns.push((r.from - OPENS, false))
+        turns.push((r.to + SHUTS, true))
+    }
+    let out: f64 = 0.0
+    for i in 0..turns.len() {
+        let (from, shut) = turns[i]
+        if at < from { break }
+        let gone = (if i + 1 < turns.len() { at.min(turns[i + 1].0) } else { at }) - from
+        out = if shut { out + (1.0 - out) * eased(33, (gone / 2500.0).min(1.0)) } else { out * (1.0 - eased(16, (gone / 1000.0).min(1.0))) }
+    }
+    out
+}
+
+fn Play.draw_blinds(p: Play, mut c: Paint, f: Field, at: f64) {
+    if !p.game.map.mods.has(.Blinds) { return }
+    let middle = f.on(CENTRE).x
+    let half = (if f.turn == 0.0 { CENTRE.x } else { CENTRE.length() }) * f.k
+    let reach = half + half * 2.0 * SLACK
+    let v = p.shut.clamp(0.0, 1.0) * p.closing(at).to_f32()
+    let deep = reach * (0.6 * v * v + 0.4 * v)
+    for side in [-1.0f32, 1.0] {
+        let edge = middle + side * (reach - deep)
+        let (x, wide): (f32, f32) = if side < 0.0 { (-2.0, edge + 3.0) } else { (edge - 1.0, c.room.w - edge + 3.0) }
+        if wide <= 3.0 { continue }
+        c.plate(Area { x, y: -2.0, w: wide, h: c.room.h + 4.0 }, 0.0, 0xFF000000)
+        let post = 6.0 * f.k
+        c.ramp(Area { x: if side < 0.0 { edge - post } else { edge }, y: 0.0, w: post, h: c.room.h }, 0.0, if side < 0.0 { 0xFF000000 } else { 0xFF3A3A44 }, if side < 0.0 { 0xFF3A3A44 } else { 0xFF000000 }, true, 0.0)
+    }
+}
+
+fn Play.shows_cursor(p: Play, at: f64) -> bool {
+    if p.game.map.resting(at) { return true }
+    let i = p.game.next
+    while p.game.shown(i) {
+        let o = p.game.map.objects[i]
+        if o.kind is .Spinner && at >= o.start - LEAVES && at <= o.end { return true }
+        i += 1
+    }
+    false
+}
+
+fn Play.disguise(mut p: Play, ms: f64) {
+    let m = p.game.map.mods
+    let at = p.game.now
+    let combo = p.game.score.combo.to_f64()
+    let part = (ms / LEAVES).min(1.0).to_f32()
+    if m.has(.NoScope) {
+        let goal = if p.shows_cursor(at) { 1.0 } else if m.dials[NS_COMBO] < 0.5 { UNSEEN } else { (1.0 - combo / m.dials[NS_COMBO]).to_f32().max(UNSEEN) }
+        p.ghost += (goal - p.ghost) * part
+    }
+    if m.has(.Bloom) {
+        let goal = (m.dials[BM_SIZE] * combo / m.dials[BM_COMBO]).clamp(1.0, m.dials[BM_SIZE]).to_f32()
+        p.bloat = if p.game.map.resting(at) { 1.0 } else { p.bloat + (goal - p.bloat) * part }
+    }
+    if m.has(.Blinds) {
+        let left = 1.0 - (ms / 200.0).min(1.0).to_f32()
+        p.shut += (p.game.health.level.to_f32() - p.shut) * (1.0 - left * left * left * left * left)
+    }
+}

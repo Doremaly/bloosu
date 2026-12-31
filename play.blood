@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy) pub struct Field { x: f32, y: f32, k: f32 }
+@derive(Copy) pub struct Field { x: f32, y: f32, k: f32, turn: f32 = 0.0 }
 
 @derive(Copy) pub struct Mark { at: f64, place: P, verdict: Verdict }
 
@@ -26,6 +26,12 @@ pub struct Play {
     life: f32 = 1.0
     torch: P = CENTRE
     beam: f32 = BEAM
+    tones: Vec<(u32, u32)> = []
+    lead: u64 = 0
+    ghost: f32 = 1.0
+    bloat: f32 = 1.0
+    shut: f32 = 0.0
+    bubbles: Vec<Bubble> = []
     board: Board = Board {}
     album: Album = Album {}
 }
@@ -52,9 +58,15 @@ pub fn Field.of(r: Room) -> Field {
     Field { x: (r.w - 512.0 * k) / 2.0, y: (r.h - 384.0 * k) / 2.0 + 8.0 * k, k }
 }
 
-pub fn Field.on(f: Field, p: P) -> P { P { x: f.x + p.x * f.k, y: f.y + p.y * f.k } }
+pub fn Field.on(f: Field, p: P) -> P {
+    let q = if f.turn == 0.0 { p } else { CENTRE.plus(p.minus(CENTRE).rotated(f.turn)) }
+    P { x: f.x + q.x * f.k, y: f.y + q.y * f.k }
+}
 
-pub fn Field.under(f: Field, p: P) -> P { P { x: (p.x - f.x) / f.k, y: (p.y - f.y) / f.k } }
+pub fn Field.under(f: Field, p: P) -> P {
+    let q = P { x: (p.x - f.x) / f.k, y: (p.y - f.y) / f.k }
+    if f.turn == 0.0 { q } else { CENTRE.plus(q.minus(CENTRE).rotated(-f.turn)) }
+}
 
 fn keys_of(held: u8) -> u8 { (if held & 21 != 0 { LEFT } else { 0 }) | (if held & 42 != 0 { RIGHT } else { 0 }) }
 
@@ -67,7 +79,13 @@ fn slot_of(bit: u8) -> u64 {
     }
 }
 
-pub fn Play.new(move map: Beatmap) -> Play { Play { game: Game.new(move map) } }
+pub fn Play.new(move map: Beatmap) -> Play {
+    let lead: u64 = 0
+    while lead < map.objects.len() && map.objects[lead].kind is .Spinner { lead += 1 }
+    let tones = map.tones()
+    let beam = BEAM * map.mods.dials[FL_SIZE].to_f32()
+    Play { game: Game.new(move map), tones, lead, beam }
+}
 
 pub fn Play.reach(mut p: Play, to: f64) {
     if p.reel is .Some(_) {
@@ -162,7 +180,7 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
     }
     for e in p.game.events {
         if p.game.lateness(e) is .Some(late) { p.slips.push(Slip { at: e.at, late }) }
-        if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
+        if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
         if e.verdict.landed() {
             p.popped = e.at
             p.streak += 1
@@ -188,11 +206,13 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     let k = (ms / 90.0).min(1.0).to_f32()
     p.life += (p.game.health.level.to_f32() - p.life) * k
     let combo = p.game.score.combo
-    let goal = BEAM * (if p.game.map.resting(p.game.now) { 2.5 } else if combo >= 200 { 0.625 } else if combo >= 100 { 0.8125 } else { 1.0 })
+    let m = p.game.map.mods
+    let goal = BEAM * m.dials[FL_SIZE].to_f32() * (if p.game.map.resting(p.game.now) { 2.5 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.8125 } else { 0.625 })
     let most = BEAM * (ms * 0.001875).to_f32()
     p.beam += (goal - p.beam).clamp(-most, most)
-    let part = (ms / 120.0).min(1.0).to_f32()
+    let part = (ms / m.dials[FL_DELAY]).min(1.0).to_f32()
     p.torch = p.torch.plus(p.game.cursor.minus(p.torch).times(1.0 - (1.0 - part) * (1.0 - part)))
+    p.disguise(ms)
 }
 
 fn soften(k: f32) -> f32 {
@@ -210,48 +230,51 @@ fn Curve.cut(c: Curve, from: f64, to: f64) -> Vec<P> {
     out
 }
 
-fn Beatmap.tint(m: Beatmap, i: u64) -> u32 {
-    let n = m.objects[i].colour
-    0xFF000000 | (if m.colours.is_empty() { COLOURS[n % 4] } else { m.colours[n % m.colours.len()] })
-}
-
 fn light_of(c: u32) -> f32 { (((c >> 16) & 255).to_f32() * 0.299 + ((c >> 8) & 255).to_f32() * 0.587 + (c & 255).to_f32() * 0.114) / 255.0 }
 
-fn Play.rise(p: Play, o: Object) -> f64 { if p.game.map.mods.has(.Hidden) { o.preempt * 0.4 } else { o.fade } }
-
-fn Play.shade(p: Play, i: u64, at: f64) -> f32 {
-    let m = p.game.map
-    if !m.mods.has(.Hidden) { return 1.0 }
-    1.0 - part_of(at, m.objects[i].start - m.objects[i].preempt * 0.6, m.objects[i].preempt * 0.3)
+fn Paint.number(mut c: Paint, label: str, at: P, size: f32, k: f32, fill: u32) needs { Mac } {
+    let own = k != 1.0 && c.warp is .None
+    if own { c.warp = .Some(Stance { at, x: k, y: k }) }
+    c.write(label, at, size, .Round, fill, 0.5)
+    if own { c.warp = .None }
 }
 
 fn draw_piece(mut c: Paint, l: Look, base: Vec<Pic>, over: Vec<Pic>, at: P, k: f32, tint: u32, label: str, alpha: f32, ink: f32, when: f64) needs { Mac } {
     if !base.is_empty() { c.picture(base[0], at, k, 0.0, faded(tint, alpha), false) }
     if !over.is_empty() && !l.over_number { c.picture(l.frame(over, when), at, k, 0.0, faded(WHITE, alpha), false) }
     if !label.is_empty() {
-        if l.digits.is_empty() { c.write(label, at, k * 60.0, .Round, faded(WHITE, ink), 0.5) } else { c.figures(l.digits, label, l.digits_lap, at, k * 0.8, 0.5, faded(WHITE, ink)) }
+        if l.digits.is_empty() { c.number(label, at, 60.0, k, faded(WHITE, ink)) } else { c.figures(l.digits, label, l.digits_lap, at, k * 0.8, 0.5, faded(WHITE, ink)) }
     }
     if !over.is_empty() && l.over_number { c.picture(l.frame(over, when), at, k, 0.0, faded(WHITE, alpha), false) }
 }
 
 fn Play.draw_circle(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u64, at: f64) needs { Mac } {
+    if p.game.map.mods.has(.Traceable) && !p.spared(i) { return }
+    let stance = p.game.head(i, at)
+    let even = stance.x == stance.y && stance.turn == 0.0
+    let middle = f.on(stance.at)
+    if !even { c.warp = .Some(Stance { at: middle, x: stance.x, y: stance.y, turn: stance.turn }) }
+    c.dim = p.gloom(i, at)
+    p.draw_note(mut c, l, s, f.k, i, at, middle, if even { stance.x } else { 1.0 })
+    c.dim = 1.0
+    c.warp = .None
+}
+
+fn Play.draw_note(p: Play, mut c: Paint, l: Look, s: Settings, unit: f32, i: u64, at: f64, middle: P, size: f32) needs { Mac } {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
-    let come = at - o.start + o.preempt
-    let alpha = part_of(come, 0.0, p.rise(o)) * p.shade(i, at)
-    let r = p.game.map.radius() * f.k
-    let k = p.game.map.scale * f.k
-    let spot = p.game.map.spot(i)
-    let tint = p.game.map.tint(i)
+    let alpha = p.dawn(i, at, if p.game.map.mods.has(.Hidden) { o.preempt * 0.4 } else { o.fade }) * p.shade(i, at)
+    let r = p.game.map.radius() * unit * size
+    let k = p.game.map.scale * unit * size
+    let tint = p.tones[i].0
     let since = at - fate.head_at
     let special = o.kind is .Slider && !l.head.is_empty()
     let label = "${o.number}"
-    if fate.head is .Miss {
+    if fate.head is .None { alpha *= p.dusk(i, at) } else if fate.head is .Miss {
         alpha *= 1.0 - part_of(since, 0.0, 120.0)
-    } else if !(fate.head is .None) {
+    } else {
         let part = part_of(since, 0.0, FLASH)
-        if !s.bursts || part >= 1.0 || p.game.map.mods.has(.Hidden) { return }
-        let middle = f.on(spot)
+        if !s.bursts || part >= 1.0 || p.hides() { return }
         let left = (1.0 - part) * (1.0 - part)
         if !l.circle.is_empty() {
             let grown = k * (1.0 + 0.4 * (1.0 - left))
@@ -265,45 +288,52 @@ fn Play.draw_circle(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     }
     if alpha <= 0.0 { return }
     let shaken = at - fate.shaken_at
-    if shaken >= 0.0 && shaken < 200.0 { spot.x += ((shaken / 200.0 * std.f64.TAU * 3.0).sin() * 6.0 * (1.0 - shaken / 200.0)).to_f32() }
-    let middle = f.on(spot)
+    let place = middle
+    if shaken >= 0.0 && shaken < 200.0 { place.x += ((shaken / 200.0 * std.f64.TAU * 3.0).sin() * 6.0 * (1.0 - shaken / 200.0)).to_f32() * unit }
     if !l.circle.is_empty() {
-        draw_piece(mut c, l, if special { l.head } else { l.circle }, if special { l.head_over } else { l.over }, middle, k, tint, label, alpha, alpha, at)
+        draw_piece(mut c, l, if special { l.head } else { l.circle }, if special { l.head_over } else { l.over }, place, k, tint, label, alpha, alpha, at)
         return
     }
-    c.glow(middle, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
-    c.frame(Area { x: middle.x - r, y: middle.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.1)
-    c.disc(middle, r * 0.82, faded(tint, alpha))
-    c.write(label, middle, r * (if label.len() > 1 { 0.78 } else { 0.95 }), .Round, faded(if light_of(tint) > 0.62 { INK } else { WHITE }, alpha), 0.5)
+    c.glow(place, r, r * 0.16, faded(0xFF000000, alpha * 0.4))
+    c.frame(Area { x: place.x - r, y: place.y - r, w: r * 2.0, h: r * 2.0 }, r, faded(0xFF101014, alpha), faded(WHITE, alpha), r * 0.1)
+    c.disc(place, r * 0.82, faded(tint, alpha))
+    c.number(label, place, r / size.max(0.001) * (if label.len() > 1 { 0.78 } else { 0.95 }), size, faded(if light_of(tint) > 0.62 { INK } else { WHITE }, alpha))
 }
 
-fn Play.draw_approach(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u64, at: f64) {
+fn Play.draw_approach(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64) {
     let o = p.game.map.objects[i]
-    if o.kind is .Spinner || !(p.game.fates[i].head is .None) || (p.game.map.mods.has(.Hidden) && !(i == 0 && s.first_ring)) { return }
+    if o.kind is .Spinner || !(p.game.fates[i].head is .None) || !p.ringed(i) { return }
     let come = at - o.start + o.preempt
     let left = ((o.start - at) / o.preempt).clamp(0.0, 1.0).to_f32()
     let alpha = part_of(come, 0.0, (o.fade * 2.0).min(o.preempt)) * 0.9 * (1.0 - part_of(at, o.start, 100.0))
     if alpha <= 0.0 { return }
+    let stance = p.game.head(i, at)
+    let place = f.on(stance.at)
+    let k = f.k * stance.x * p.ring_size(i, left)
+    let tint = p.tones[i].0
     if !l.approach.is_empty() {
-        c.picture(l.approach[0], f.on(p.game.map.spot(i)), p.game.map.scale * f.k * (1.0 + 3.0 * left), 0.0, faded(p.game.map.tint(i), alpha), false)
+        c.tilt(f, place)
+        c.picture(l.approach[0], place, p.game.map.scale * k, 0.0, faded(tint, alpha), false)
+        c.warp = .None
         return
     }
-    let r = p.game.map.radius() * f.k
-    c.ring(f.on(p.game.map.spot(i)), r * (1.0 + 3.0 * left), (r * 0.07).max(1.5), faded(mixed(p.game.map.tint(i), WHITE, 0.35), alpha))
+    let r = p.game.map.radius()
+    if k > 0.0 { c.ring(place, r * k, (r * f.k * 0.07).max(1.5), faded(mixed(tint, WHITE, 0.35), alpha)) }
 }
 
 fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u64, at: f64) needs { Mac } {
     let m = p.game.map
     let o = m.objects[i]
     let fate = p.game.fates[i]
-    let r = m.radius() * f.k
-    let size = m.scale * f.k
-    let hidden = m.mods.has(.Hidden)
-    let tint = m.tint(i)
+    let stance = p.game.pose(i, at)
+    let r = m.radius() * f.k * stance.x
+    let size = m.scale * f.k * stance.x
+    let hidden = p.hides()
+    let bare = m.mods.has(.Traceable) && !p.spared(i)
+    let (tint, last) = p.tones[i]
     let come = at - o.start + o.preempt
-    let alpha = part_of(come, 0.0, o.fade) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
-    if alpha <= 0.0 { return }
-    let base = m.spot(i)
+    let alpha = p.dawn(i, at, o.fade) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
+    if alpha <= 0.0 || r <= 0.0 { return }
     let progress = ((at - o.start) / (o.end - o.start).max(1.0)).clamp(0.0, 1.0)
     let laps = progress * o.spans.to_f64()
     let span = std.num.min(laps.to_u64(), o.spans - 1)
@@ -311,16 +341,19 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     let grown = if s.snake_in { part_of(come, 0.0, o.preempt / 3.0).to_f64() } else { 1.0 }
     let from = if s.snake_out && span + 1 == o.spans && span % 2 == 0 { within } else { 0.0 }
     let to = if s.snake_out && span + 1 == o.spans && span % 2 == 1 { 1.0 - within } else { grown }
-    let path = [f.on(base.plus(q)) for q in o.curve.cut(from, to)]
+    let path = [f.on(stance.put(q)) for q in o.curve.cut(from, to)]
     let from_hide = o.start - o.preempt + o.fade
     let gone = if hidden { part_of(at, from_hide, o.end - from_hide) } else { 0.0 }
     let slipped = fate.done && s.snake_out && fate.head.landed()
     let body = alpha * (1.0 - gone) * (1.0 - gone) * (if slipped { 1.0 - part_of(at, fate.done_at, SLIP) } else { 1.0 })
-    if l.circle.is_empty() { c.tube(path, r, faded(mixed(tint, 0xFF000000, 0.72), 0.86), WHITE, r * 0.1, body) } else { c.tube(path, r * 0.92, faded(l.track ?? tint, 0.7), l.border ?? WHITE, r * 0.11, body) }
-    if !l.circle.is_empty() && grown >= 1.0 {
+    let rim = if bare { tint } else if l.circle.is_empty() { WHITE } else { l.border ?? WHITE }
+    if l.circle.is_empty() { c.tube(path, r, if bare { 0 } else { faded(mixed(tint, 0xFF000000, 0.72), 0.86) }, rim, r * 0.1, body) } else { c.tube(path, r * 0.92, if bare { 0 } else { faded(l.track ?? tint, 0.7) }, rim, r * 0.11, body) }
+    if !l.circle.is_empty() && grown >= 1.0 && !bare {
         let special = !l.tail.is_empty()
-        let far = f.on(base.plus(o.curve.at(1.0)))
-        if o.spans == 1 && !fate.done { draw_piece(mut c, l, if special { l.tail } else { l.circle }, if special { l.tail_over } else { l.over }, far, size, tint, "", alpha * p.shade(i, at), 0.0, at) }
+        let far = f.on(stance.put(o.curve.at(1.0)))
+        c.tilt(f, far)
+        if o.spans == 1 && !fate.done { draw_piece(mut c, l, if special { l.tail } else { l.circle }, if special { l.tail_over } else { l.over }, far, size, last, "", alpha * p.shade(i, at), 0.0, at) }
+        c.warp = .None
     }
     let repeats: u64 = 0
     let gap = (o.end - o.start) / o.spans.to_f64()
@@ -330,7 +363,7 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
             if part.stop is .Repeat { repeats += 1 }
             continue
         }
-        let place = f.on(part.place.plus(m.shift(i)))
+        let place = f.on(stance.put(part.place.minus(o.at)))
         if part.stop is .Tick {
             let mine = ((part.at - o.start) / gap).to_u64()
             let hide = (m.preempt - 150.0).min(1000.0).max(1.0)
@@ -346,23 +379,23 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
             let near = o.curve.at(if part.along > 0.5 { 1.0 - 6.0 / o.curve.distance().max(12.0) } else { 6.0 / o.curve.distance().max(12.0) })
             let away = near.minus(o.curve.at(part.along))
             let beat = ((part.at - at) / 300.0).fract().abs().to_f32()
-            let angle = away.y.atan2(away.x)
+            let angle = away.y.atan2(away.x) + f.turn
             if !l.arrow.is_empty() {
                 let special = !l.tail.is_empty()
-                draw_piece(mut c, l, if special { l.tail } else { l.circle }, if special { l.tail_over } else { l.over }, place, size, tint, "", alpha * seen * p.shade(i, at), 0.0, at)
+                if !bare { draw_piece(mut c, l, if special { l.tail } else { l.circle }, if special { l.tail_over } else { l.over }, place, size, tint, "", alpha * seen * p.shade(i, at), 0.0, at) }
                 c.picture(l.arrow[0], place, size * (1.0 + 0.3 * beat), angle, faded(WHITE, alpha * seen), false)
                 continue
             }
-            c.disc(place, r * 0.82, faded(mixed(tint, 0xFF000000, 0.35), alpha * seen))
+            if !bare { c.disc(place, r * 0.82, faded(mixed(tint, 0xFF000000, 0.35), alpha * seen)) }
             c.chevron(place, r * (0.5 + 0.1 * beat), r * 0.17, angle, faded(WHITE, alpha * seen))
         }
     }
     p.draw_circle(mut c, l, s, f, i, at)
     if at < o.start || fate.done { return }
-    let ball = f.on(base.plus(o.along(progress)))
-    if fate.tracking && !l.follow.is_empty() { c.picture(l.frame(l.follow, at - o.start), ball, size, 0.0, WHITE, false) }
+    let ball = f.on(stance.put(o.along(progress)))
+    if fate.tracking && !l.follow.is_empty() { c.picture(l.frame(l.follow, at - o.start), ball, size, f.turn, WHITE, false) }
     if !l.ball.is_empty() {
-        let ahead = f.on(base.plus(o.along((progress + 0.004).min(1.0)))).minus(f.on(base.plus(o.along((progress - 0.004).max(0.0)))))
+        let ahead = f.on(stance.put(o.along((progress + 0.004).min(1.0)))).minus(f.on(stance.put(o.along((progress - 0.004).max(0.0)))))
         c.picture(l.frame(l.ball, at - o.start), ball, size, ahead.y.atan2(ahead.x), if l.tint_ball { tint } else { WHITE }, false)
         return
     }
@@ -377,7 +410,7 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
 fn Play.draw_disc(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64, alpha: f32) needs { Mac } {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
-    let middle = f.on(CENTRE)
+    let middle = f.on(p.game.pose(i, at).at)
     let part = p.game.spun(i).clamp(0.0, 1.0)
     let turn = fate.spin.sum / 180.0 * std.f32.PI
     let k = 0.625 * f.k
@@ -401,13 +434,15 @@ fn Play.draw_disc(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64, alp
 fn Play.draw_spinner(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64) needs { Mac } {
     let o = p.game.map.objects[i]
     let fate = p.game.fates[i]
-    let alpha = part_of(at, o.start - o.preempt, p.rise(o)) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
+    let alpha = p.dawn(i, at, o.fade) * (if fate.done { 1.0 - part_of(at, fate.done_at, FLASH) } else { 1.0 })
     if alpha <= 0.0 { return }
+    let middle = f.on(p.game.pose(i, at).at)
+    c.tilt(f, middle)
     if !l.spin_back.is_empty() || !l.spin_top.is_empty() || !l.spin_bottom.is_empty() {
         p.draw_disc(mut c, l, f, i, at, alpha)
+        c.warp = .None
         return
     }
-    let middle = f.on(CENTRE)
     let r = 150.0 * f.k
     let part = p.game.spun(i)
     let done = part >= 1.0
@@ -422,11 +457,12 @@ fn Play.draw_spinner(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64) 
     let laps = fate.spin.laps
     let text = if !done { "spin" } else if laps > p.game.map.objects[i].minor() { "+${(laps - p.game.map.objects[i].minor()) * 50}" } else { "clear" }
     c.write(text, P { x: middle.x, y: middle.y + r * 0.42 }, 24.0 * f.k, .Round, faded(tone, alpha), 0.5)
+    c.warp = .None
 }
 
 fn Play.draw_path(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64) {
     let m = p.game.map
-    if i == 0 { return }
+    if i == 0 || p.pathless() { return }
     let a = m.objects[i - 1]
     let b = m.objects[i]
     if b.number == 1 || a.kind is .Spinner || b.kind is .Spinner { return }
@@ -441,7 +477,7 @@ fn Play.draw_path(p: Play, mut c: Paint, l: Look, f: Field, i: u64, at: f64) {
         if alpha > 0.0 && l.path.is_empty() { c.disc(place, 2.2 * f.k, faded(WHITE, alpha * 0.55)) }
         if alpha > 0.0 && !l.path.is_empty() {
             let n = (((at - when + m.preempt.min(800.0)).max(0.0) / 1000.0 * 60.0).to_u64())
-            c.picture(l.path[std.num.min(n, l.path.len() - 1)], place, m.scale * f.k, step.y.atan2(step.x), faded(WHITE, alpha), false)
+            c.picture(l.path[std.num.min(n, l.path.len() - 1)], place, m.scale * f.k, step.y.atan2(step.x) + f.turn, faded(WHITE, alpha), false)
         }
         d += 32.0
     }
@@ -478,6 +514,7 @@ fn Play.draw_marks(p: Play, mut c: Paint, l: Look, f: Field, at: f64) needs { Ma
         if at - m.at > SKINNED { break }
         let place = f.on(m.place)
         let frames = l.burst(m.verdict)
+        c.tilt(f, place)
         if !frames.is_empty() {
             draw_burst(mut c, frames, place, p.game.map.scale * f.k, at - m.at, m.verdict is .Miss)
             continue
@@ -493,6 +530,7 @@ fn Play.draw_marks(p: Play, mut c: Paint, l: Look, f: Field, at: f64) needs { Ma
         }
         c.write(text, P { x: place.x, y: place.y + (if m.verdict is .Miss { 14.0 } else { -10.0 }) * f.k * soften(k) }, size * f.k, .Round, faded(tone, alpha), 0.5)
     }
+    c.warp = .None
 }
 
 fn Play.draw_errors(p: Play, mut c: Paint, at: f64, size: f32) {
@@ -578,7 +616,9 @@ fn Play.draw_keys(p: Play, mut c: Paint) needs { Mac } {
 }
 
 fn draw_border(mut c: Paint, f: Field, kind: u64) {
-    let (a, b) = (f.on(P {}), f.on(P { x: 512.0, y: 384.0 }))
+    c.tilt(f, f.on(CENTRE))
+    let flat = Field { x: f.x, y: f.y, k: f.k }
+    let (a, b) = (flat.on(P {}), flat.on(P { x: 512.0, y: 384.0 }))
     let tone = faded(WHITE, 0.45)
     let long = if kind == 1 { CORNER * f.k } else { b.x - a.x }
     let tall = if kind == 1 { CORNER * f.k } else { b.y - a.y }
@@ -590,6 +630,7 @@ fn draw_border(mut c: Paint, f: Field, kind: u64) {
         c.plate(Area { x, y: a.y, w: 2.0, h: tall }, 0.0, tone)
         if kind == 1 { c.plate(Area { x, y: b.y - tall, w: 2.0, h: tall }, 0.0, tone) }
     }
+    c.warp = .None
 }
 
 fn Play.draw_danger(p: Play, mut c: Paint) {
@@ -613,8 +654,8 @@ pub fn Play.light(p: Play, at: f64, base: f32) -> f32 { base + (0.54 - base).max
 
 fn Play.pointer_size(p: Play, s: Settings) -> f32 { s.cursor.to_f32() * (if s.fit_cursor { 1.0 - 0.7 * (p.game.map.size - 4.0) / 5.0 } else { 1.0 }) }
 
-pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, at: f64) {
-    let size = p.pointer_size(s)
+pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, at: f64, much: f32) {
+    let size = p.pointer_size(s) * much
     let k = 0.625 * Field.of(c.room).k * size
     let grown = 1.0 + (if l.grows && p.game.keys != 0 { 0.2 * part_of(at, p.pressed, 100.0) } else { 0.0 })
     if !l.cursor.is_empty() {
@@ -629,8 +670,10 @@ pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, 
 }
 
 pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
-    let f = Field.of(c.room)
+    if p.game.map.mods.has(.Cinema) { return }
+    let f = p.field(c.room, at)
     let size = p.pointer_size(s)
+    c.veil = p.ghost
     if s.ripples {
         for t in p.taps {
             let part = part_of(at, t.at, RIPPLE)
@@ -644,18 +687,24 @@ pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
         last = t.at
         if !l.trail.is_empty() { c.picture(l.trail[0], f.on(t.place), 0.625 * f.k * size, 0.0, faded(WHITE, 1.0 - age), !l.middle.is_empty()) } else if l.cursor.is_empty() { c.disc(f.on(t.place), 5.0 * size * (1.0 - age * 0.7), faded(WHITE, 0.22 * (1.0 - age))) }
     }
-    p.draw_pointer(mut c, l, s, f.on(p.game.cursor), at)
+    p.draw_pointer(mut c, l, s, f.on(p.game.cursor), at, p.bloat * f.k / Field.of(c.room).k)
+    c.veil = 1.0
 }
 
 pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
-    let f = Field.of(c.room)
+    let f = p.field(c.room, at)
     let g = p.game
-    let light = if s.breaks { p.light(at, s.light.to_f32()) } else { s.light.to_f32() }
-    let shown = if s.video && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
+    let cinema = g.map.mods.has(.Cinema)
+    let light = if cinema { 1.0 } else if s.breaks { p.light(at, s.light.to_f32()) } else { s.light.to_f32() }
+    let shown = if (s.video || cinema) && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
     let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
-    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, s.blur.to_f32() * SOFTEST / whole.w, light) }
+    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, if cinema { 0.0 } else { s.blur.to_f32() * SOFTEST / whole.w }, light) }
     if shown > 0.0 { c.film(light, shown) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
+    if cinema {
+        p.board.draw(mut c, p.album, at, light, true)
+        return
+    }
     if s.border > 0 { draw_border(mut c, f, s.border) }
     let until = g.next
     while until < g.map.objects.len() && g.map.objects[until].start - g.map.objects[until].preempt - 800.0 <= at { until += 1 }
@@ -674,9 +723,11 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     let i = until
     while i > from {
         i -= 1
-        p.draw_approach(mut c, l, s, f, i, at)
+        p.draw_approach(mut c, l, f, i, at)
     }
     p.draw_marks(mut c, l, f, at)
+    p.draw_bubbles(mut c, f, at)
+    p.draw_blinds(mut c, f, at)
     if g.map.mods.has(.Flashlight) {
         let dim: f32 = if g.next < g.fates.len() && g.map.objects[g.next].kind is .Slider && g.fates[g.next].tracking && at >= g.map.objects[g.next].start { 0.8 } else { 0.0 }
         c.torch(f.on(p.torch), p.beam * f.k, dim)
