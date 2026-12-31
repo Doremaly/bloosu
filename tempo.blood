@@ -8,8 +8,8 @@ fn Beatmap.ramp(m: Beatmap, at: f64) -> f64 {
     let up = m.mods.has(.WindUp)
     let (from, to) = (m.mods.dials[if up { WU_FROM } else { WD_FROM }], m.mods.dials[if up { WU_TO } else { WD_TO }])
     if m.objects.is_empty() { return from }
-    let first = m.objects[0].start
-    let long = RAMPED * (m.last_end() - first)
+    let (first, last) = m.whole ?? (m.objects[0].start, m.last_end())
+    let long = RAMPED * (last - first)
     ((from + (to - from) * ((at - first) / long.max(1.0)).clamp(0.0, 1.0)) * 100.0).round_ties_even() / 100.0
 }
 

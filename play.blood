@@ -610,8 +610,9 @@ fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs 
     if o.share { if l.score.is_empty() { c.write(accuracy, P { x: right, y: 70.0 }, 17.0, .Bold, faded(WHITE, 0.6), 1.0) } else { c.figures(l.score, accuracy, l.score_lap, P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, k * 0.58, 1.0, WHITE) } }
     if o.combo && s.combo > 0 { if l.combo.is_empty() { c.write("${s.combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${s.combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
     let names = p.game.map.mods.names()
-    if o.pp { c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y: 98.0 }, 15.0, .Bold, faded(WHITE, 0.6), 1.0) }
-    if !names.is_empty() { c.write(names, P { x: right, y: if o.pp { 122.0 } else { 98.0 } }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
+    let pays = o.pp && p.game.map.whole is .None
+    if pays { c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y: 98.0 }, 15.0, .Bold, faded(WHITE, 0.6), 1.0) }
+    if !names.is_empty() { c.write(names, P { x: right, y: if pays { 122.0 } else { 98.0 } }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
     if o.health_bar {
         let bar = Area { x: 28.0, y: 28.0, w: (c.room.w * 0.24).clamp(180.0, 340.0), h: 7.0 }
         c.plate(bar, 3.5, 0x40FFFFFF)

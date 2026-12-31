@@ -51,6 +51,7 @@ pub struct Beatmap {
     beats: Vec<Beat> = []
     paces: Vec<Pace> = []
     rests: Vec<Rest> = []
+    whole: Option<(f64, f64)> = .None
     colours: Vec<u32> = []
     border: Option<u32> = .None
     track: Option<u32> = .None

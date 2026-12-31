@@ -16,7 +16,6 @@ const SPOT_SCORES: u64 = 16
 const SPOT_DETAILS: u64 = 17
 const SPOT_ORDER: u64 = 18
 const SPOT_SORT: u64 = 19
-const SPOT_HALT: u64 = 26
 const SPOT_RETRY: u64 = 29
 const SPOT_WATCH: u64 = 30
 const SPOT_MOD: u64 = 31
@@ -25,7 +24,8 @@ const SPOT_TUNE: u64 = 78
 const SPOT_BY: u64 = 80
 const SPOT_PLUS: u64 = 104
 const SPOT_TAB: u64 = 128
-const WARMS: u64 = 136
+const SPOT_HALT: u64 = 136
+const WARMS: u64 = 140
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 
@@ -50,12 +50,12 @@ pub struct Flow {
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.panel is .Options | .Piles { return [] }
-    if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i) } for i in 0..2u64] }
+    if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => [],
-        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i) } for i in 0..3u64] } else { [] },
+        .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: halt_area(r, i, a.orders().len()) } for i in 0..a.orders().len()] } else { [] },
         .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }] },
     }
 }

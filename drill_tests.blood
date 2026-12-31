@@ -1,0 +1,89 @@
+namespace bloosu
+
+fn long_map(mods: Mods) -> Beatmap fails { BadMap } {
+    let text = HEAD.clone()
+    for i in 0..60u64 { text.push("${100 + i % 4 * 80},100,${2000 + i * 400},${if i % 4 == 0 { "5" } else { "1" }},0\n") }
+    Beatmap.modded(text, mods)?
+}
+
+fn practising(mods: Mods, from: u64, to: u64) -> App fails { BadMap } {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play, halt: .Menu }
+    let map = long_map(mods)?
+    let d = map.drill(0.0)
+    d.from = from
+    d.to = to
+    d.moved = true
+    a.drill = .Some(move d)
+    map.cut(from, to)
+    a.begin(move map, .None)
+    a
+}
+
+test "practice starts at a new combo at least four seconds before the place" {
+    let map = long_map(Mods {})?
+    let d = map.drill(14100.0)
+    assert d.starts[d.from] == 10000.0 && d.fresh[d.from] && d.to == 59
+    assert map.drill(9999.0).from == 8 && map.drill(-1000000.0).from == 0
+    let fast = long_map(Mods {}.toggled(.DoubleTime))?.drill(14100.0)
+    assert fast.starts[fast.from] == 6800.0
+}
+
+test "a cut map keeps the numbers, the colours and the places of its notes" {
+    let whole = long_map(Mods {})?
+    let part = long_map(Mods {})?
+    part.cut(13, 22)
+    assert part.objects.len() == 10
+    for i in 0..10u64 {
+        let k = i + 13
+        assert part.objects[i].start == whole.objects[k].start && part.objects[i].number == whole.objects[k].number && part.objects[i].colour == whole.objects[k].colour && part.objects[i].at == whole.objects[k].at
+    }
+}
+
+test "practice cannot be failed, but a mod that forbids misses starts the part again" {
+    for (mods, lost) in [(Mods {}, false), (Mods {}.toggled(.SuddenDeath), true), (Mods {}.toggled(.Perfect), true)] {
+        let a = practising(mods, 8, 40)?
+        a.play.game.run(24000.0)
+        assert a.play.game.finished() && a.play.lost() == lost
+        assert a.play.game.score.tally.miss == 33
+    }
+}
+
+test "Wind Up is as fast in a part as at that place of the whole map" {
+    let mods = Mods {}.toggled(.WindUp)
+    let whole = long_map(mods)?
+    let part = long_map(mods)?
+    part.cut(20, 40)
+    for at in [2000.0f64, 10000.0, 14000.0, 18000.0, 30000.0] { assert part.ramp(at) == whole.ramp(at) }
+    assert part.ramp(10000.0) > part.ramp(2000.0)
+}
+
+test "the ends of the part are dragged to notes and never cross" {
+    let r = Room { w: 1000.0, h: 700.0, scale: 1.0 }
+    let a = practising(Mods {}, 0, 59)?
+    let area = drill_area(r)
+    let y = area.y + 10.0
+    assert a.drill is .Some(d) && !d.moved
+    assert !a.touch_drill(Touch { kind: PRESSED, code: MOUSE, x: 500.0, y: 300.0 }, r)
+    assert a.touch_drill(Touch { kind: PRESSED, code: MOUSE, x: area.x + 2.0, y }, r)
+    assert a.touch_drill(Touch { kind: MOVED, x: area.x + area.w / 2.0, y }, r)
+    assert a.touch_drill(Touch { kind: RELEASED, code: MOUSE, x: area.x + area.w / 2.0, y }, r)
+    assert a.drill is .Some(d) && (d.from == 29 || d.from == 30) && d.to == 59 && d.moved
+    assert a.touch_drill(Touch { kind: PRESSED, code: MOUSE, x: area.x + area.w, y }, r)
+    assert a.touch_drill(Touch { kind: MOVED, x: area.x, y: 100.0 }, r)
+    assert a.touch_drill(Touch { kind: RELEASED, code: MOUSE, x: area.x, y: 100.0 }, r)
+    assert a.drill is .Some(d) && d.to == d.from
+    assert !a.touch_drill(Touch { kind: MOVED, x: area.x, y: 100.0 }, r)
+}
+
+test "practice is offered after a pause and a fail, and not in a replay" {
+    let a = App { home: "", play: Play.new(long_map(Mods {})?), screen: .Play, halt: .Menu }
+    assert a.orders() == [Order.Continue, .Again, .Practice, .Quit]
+    a.halt = .Failed
+    assert a.orders() == [Order.Again, .Practice, .Watch, .Quit]
+    a.play.reel = .Some(Reel { frames: [] })
+    assert a.orders() == [Order.Again, .Play, .Quit]
+    a.halt = .Menu
+    assert a.orders() == [Order.Continue, .Again, .Quit]
+    let b = practising(Mods {}, 3, 9)?
+    assert b.orders() == [Order.Continue, .Again, .Whole, .Quit]
+}

@@ -1,0 +1,123 @@
+namespace bloosu
+
+pub struct Drill { mods: Mods, starts: Vec<f64>, fresh: Vec<bool>, end: f64, from: u64, to: u64, moved: bool = false }
+
+@derive(Copy, Eq) enum Order { Continue, Again, Practice, Whole, Watch, Play, Quit }
+
+const DRAG_FROM: u64 = 103
+const DRAG_TO: u64 = 104
+const BEFORE: f64 = 4000.0
+const LAP: f64 = 500.0
+const HILLS: u64 = 120
+const HILL_TALL: f32 = 40.0
+
+fn Beatmap.drill(m: Beatmap, spot: f64) -> Drill {
+    let goal = spot - BEFORE * m.mods.rate()
+    let d = Drill { mods: m.mods, starts: [o.start for o in m.objects], fresh: [o.fresh for o in m.objects], end: m.last_end(), from: 0, to: m.objects.len() - 1 }
+    for i in 0..d.starts.len() { if d.fresh[i] && d.starts[i] <= goal { d.from = i } }
+    d
+}
+
+fn Beatmap.cut(mut m: Beatmap, from: u64, to: u64) {
+    m.whole = .Some((m.objects[0].start, m.last_end()))
+    m.objects = m.objects.slice(from, to + 1)
+}
+
+fn Mods.strict(m: Mods) -> bool { m.has(.SuddenDeath) || m.has(.Perfect) || m.has(.TargetPractice) || m.has(.AccuracyChallenge) }
+
+fn Drill.near(d: Drill, at: f64) -> u64 {
+    let best: u64 = 0
+    for i in 0..d.starts.len() { if (d.starts[i] - at).abs() < (d.starts[best] - at).abs() { best = i } }
+    best
+}
+
+fn Drill.part(d: Drill, at: f64) -> f32 { part_of(at, d.starts[0], (d.end - d.starts[0]).max(1.0)) }
+
+fn Drill.close(d: Drill) -> f64 { if d.to + 1 == d.starts.len() { d.end } else { d.starts[d.to] } }
+
+fn Drill.pull(mut d: Drill, last: bool, part: f64) {
+    let i = d.near(d.starts[0] + part * (d.end - d.starts[0]))
+    let was = (d.from, d.to)
+    if last { d.to = std.num.max(i, d.from) } else { d.from = std.num.min(i, d.to) }
+    if was != (d.from, d.to) { d.moved = true }
+}
+
+fn drill_area(r: Room) -> Area { Area { x: r.w * 0.15, y: r.h - 96.0, w: r.w * 0.7, h: HILL_TALL } }
+
+fn App.practise(mut a: App) needs { Mac, std.sys.Fs } {
+    a.drill = .Some(a.play.game.map.drill(a.play.game.now))
+    a.start()
+    a.say("pause to choose the part")
+}
+
+fn App.lap(mut a: App) needs { Mac, std.sys.Fs } {
+    let s = a.play.game.score
+    let told = "${fixed(s.accuracy() * 100.0, 2)}%, ${match s.tally.miss {
+        0 => "no misses",
+        1 => "1 miss",
+        _ => "${s.tally.miss} misses",
+    }}"
+    a.start()
+    a.say(told)
+}
+
+fn App.touch_drill(mut a: App, t: Touch, r: Room) -> bool {
+    let .Some(d) = a.drill else { return false }
+    let area = drill_area(r)
+    let part = ((t.x - area.x) / area.w).clamp(0.0, 1.0)
+    if t.kind == PRESSED && t.code == MOUSE && (Area { x: area.x - 14.0, y: area.y - 10.0, w: area.w + 28.0, h: area.h + 20.0 }).holds(P { x: t.x, y: t.y }) {
+        let (low, high) = (d.part(d.starts[d.from]), d.part(d.close()))
+        a.dragged = .Some(if part - low > high - part { DRAG_TO } else { DRAG_FROM })
+    }
+    let last = a.dragged is .Some(DRAG_TO)
+    if !last && !(a.dragged is .Some(DRAG_FROM)) { return false }
+    if t.kind == RELEASED { a.dragged = .None } else if t.points() {
+        let next = d.clone()
+        next.pull(last, part.to_f64())
+        a.drill = .Some(move next)
+    }
+    true
+}
+
+fn App.orders(a: App) -> Vec<Order> {
+    if a.watches() { return if a.halt is .Failed { [.Again, .Play, .Quit] } else { [.Continue, .Again, .Quit] } }
+    if a.halt is .Failed { return [.Again, .Practice, .Watch, .Quit] }
+    if a.drill is .Some(_) { [.Continue, .Again, .Whole, .Quit] } else { [.Continue, .Again, .Practice, .Quit] }
+}
+
+fn App.told_order(a: App, o: Order) -> (str, u32, u32) {
+    let failed = a.halt is .Failed
+    match o {
+        .Continue => (if a.drill is .Some(d) && d.moved { "Play this part" } else { "Continue" }, HALT_TONES[0].0, ICON_PLAY),
+        .Again => (if a.drill is .Some(_) { "Start the part again" } else if !failed { "Retry" } else if a.watches() { "Watch again" } else { "Try again" }, HALT_TONES[1].0, ICON_RETRY),
+        .Practice => (if failed { "Practice this part" } else { "Practice from here" }, 0xFF7A5BD0, ICON_RETRY),
+        .Whole => ("Play the whole map", 0xFF3C8FD0, ICON_PLAY),
+        .Watch => ("Watch it", 0xFF3C8FD0, ICON_PLAY),
+        .Play => ("Play", 0xFF3C8FD0, ICON_PLAY),
+        .Quit => ("Quit", HALT_TONES[2].0, ICON_CLOSE),
+    }
+}
+
+fn App.draw_drill(a: App, mut c: Paint) needs { Mac } {
+    let .Some(d) = a.drill else { return }
+    let area = drill_area(c.room)
+    let hills: Vec<f32> = Vec.filled(HILLS, 0.0)
+    for at in d.starts { hills[(d.part(at) * (HILLS - 1).to_f32()).to_u64()] += 1.0 }
+    let most: f32 = 1.0
+    for h in hills { most = most.max(h) }
+    let (low, high) = (d.part(d.starts[d.from]), d.part(d.close()))
+    let step = area.w / HILLS.to_f32()
+    for i in 0..HILLS {
+        let part = i.to_f32() / (HILLS - 1).to_f32()
+        let tall = 2.0 + (area.h - 2.0) * hills[i] / most
+        c.plate(Area { x: area.x + i.to_f32() * step, y: area.y + area.h - tall, w: step - 1.5, h: tall }, 0.0, faded(WHITE, if part >= low - 0.004 && part <= high + 0.004 { 0.95 } else { 0.28 }))
+    }
+    c.plate(Area { x: area.x + area.w * d.part(a.play.game.now) - 1.0, y: area.y - 6.0, w: 2.0, h: area.h + 6.0 }, 0.0, faded(WHITE, 0.5))
+    for (part, drag) in [(low, DRAG_FROM), (high, DRAG_TO)] {
+        let x = area.x + area.w * part
+        let held = a.dragged == .Some(drag)
+        c.plate(Area { x: x - 1.5, y: area.y - 6.0, w: 3.0, h: area.h + 6.0 }, 0.0, ROSE)
+        c.disc(P { x, y: area.y - 8.0 }, if held { 9.0 } else { 7.0 }, ROSE)
+    }
+    c.write("${clock(d.starts[d.from])} – ${clock(d.close())}, ${d.to + 1 - d.from} objects. Drag the ends to choose the part", P { x: c.room.w / 2.0, y: area.y + area.h + 20.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+}
