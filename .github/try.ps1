@@ -43,10 +43,10 @@ $game.Refresh(); $window = $game.MainWindowHandle
 "window $window, exited $($game.HasExited)"
 [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
 Picture "1-list"
-Press 0x0F; Click 740 503; Picture "2-mods"
+Press 0x0F; Click 747 606; Picture "2-mods"
 Press 0x0F; Press 0x1C; Start-Sleep 7; Picture "3-auto"
 Press 0x01; Picture "4-pause"; Press 0x01; Press 0x01; Start-Sleep -Milliseconds 500
-Press 0x0F; Click 740 503; Press 0x0F; Press 0x1C; Start-Sleep -Milliseconds 1800
+Press 0x0F; Click 747 606; Press 0x0F; Press 0x1C; Start-Sleep -Milliseconds 1800
 foreach ($n in 1..40) { [Hand]::Move((($n % 5) * 40 - 80), (($n % 3) * 40 - 40)); $k = if ($n % 2) { 0x2C } else { 0x2D }; [Hand]::Key($k, $false); Start-Sleep -Milliseconds 30; [Hand]::Key($k, $true); Start-Sleep -Milliseconds 60 }
 Picture "5-hand"
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57

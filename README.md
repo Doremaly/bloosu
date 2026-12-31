@@ -1,7 +1,7 @@
 # Bloosu
 
-A small osu! client for Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the standard maps you
-already have in osu!lazer, with your skins. It only reads the osu! folder and never writes to it.
+A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
+standard maps you already have in osu!lazer, with your skins. It only reads the osu! folder and never writes to it.
 
 ![Bloosu playing a map with Autoplay](docs/play.png)
 
@@ -11,32 +11,32 @@ already have in osu!lazer, with your skins. It only reads the osu! folder and ne
 
 ## Run
 
-You need a Mac with Apple silicon and macOS 15 or later, and osu!lazer with some maps.
+You need osu!lazer with some maps. [Download Bloosu](https://github.com/blazee5/bloosu/releases/latest) for your system
+and unpack it.
 
-[Download Bloosu](https://github.com/blazee5/bloosu/releases/latest), unzip it and open `Bloosu.app`. It is not notarized
-by Apple, so macOS blocks the first launch: open System Settings → Privacy & Security and click Open Anyway.
+**Windows** 10 or 11, 64-bit: open `bloosu.exe`. It is not signed, so Windows may say that it protected your PC: click
+More info → Run anyway.
 
-To build it yourself, install Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood) 0.0.28, then run:
+**Linux** on a 64-bit PC with glibc 2.34 or later: run `bloosu-linux-x64/bloosu`.
 
-```sh
-./bundle.sh
-open build/Bloosu.app
-```
+**Mac** with Apple silicon and macOS 15 or later: open `Bloosu.app`. It is not notarized by Apple, so macOS blocks the
+first launch: open System Settings → Privacy & Security and click Open Anyway.
 
-### Linux
-
-You need a 64-bit PC with a graphics card that has OpenGL 3.3, and osu!lazer with some maps. The Linux version is new
-and was only tried in a virtual machine.
-
-To build it, install Clang 19 or later, SDL 3.4 in `/usr/local` and [Blood](https://github.com/anomalyco/blood) 0.0.28,
-then run:
-
-```sh
-./bundle-linux.sh
-build/bloosu-linux-x64/bloosu
-```
+Windows and Linux need a graphics card with OpenGL 3.3. These two versions are new and were only tried on virtual
+machines, so please open an issue if something is wrong.
 
 If your osu! folder is not in the usual place, start Bloosu with `--library DIR`.
+
+### Build
+
+Every system needs [Blood](https://github.com/anomalyco/blood) 0.0.28.
+
+- Mac: install Xcode Command Line Tools and run `./bundle.sh`.
+- Linux: install Clang 19 or later and SDL 3.4 in `/usr/local`, then run `./bundle-linux.sh`.
+- Windows: install Clang and the MSVC build tools, unpack `SDL3-devel-3.4.12-VC.zip` into `build/sdl`, then run
+  `./bundle-windows.sh` in Git Bash.
+
+On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the downloads are.
 
 ## What works
 
@@ -59,7 +59,7 @@ If your osu! folder is not in the usual place, start Bloosu with `--library DIR`
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
 | click a score | watch the replay |
-| ⌃⌘F, on Linux F11 | full screen |
+| F11, on Mac ⌃⌘F | full screen |
 
 | In the game | |
 |---|---|
@@ -70,7 +70,8 @@ If your osu! folder is not in the usual place, start Bloosu with `--library DIR`
 | − and = | move the notes later or earlier by 5 ms |
 | , and . | volume |
 
-Settings, scores and replays are in `~/Library/Application Support/Bloosu`, on Linux in `~/.local/share/Bloosu`.
+Settings, scores and replays are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
+`~/Library/Application Support/Bloosu` on Mac.
 
 ## Check
 
@@ -81,6 +82,7 @@ build/Bloosu.app/Contents/MacOS/bloosu --verify
 
 `--verify` plays every replay in your library through Bloosu and compares hits, combo and score with what osu! recorded.
 Then it plays every map with Autoplay and expects a perfect score.
+On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, or the text is not shown.
 
 `--watch REPLAY` shows a replay, where REPLAY is the start of its file name in `osu/files`.
 `--measure` prints frame time and delays when the game closes.
@@ -97,9 +99,8 @@ Then it plays every map with Autoplay and expects a perfect score.
   to repeat every spinner turn and slider end. Hits always match.
 - **Double Time and Half Time** cut and join the song between the drum hits, so none is lost. A hit can still move by
   up to 8 ms, 1 ms on average. Nightcore and normal speed are exact.
-
-- **Linux** draws with OpenGL 3.3 and gets the window, input and sound from SDL. SDL gives raw mouse moves under X11 a
-  wrong time, so Bloosu takes the time when it reads them.
+- **Windows and Linux** draw with OpenGL 3.3 and get the window, input and sound from SDL. SDL gives raw mouse moves
+  under X11 a wrong time, so Bloosu takes the time when it reads them.
 
 ## Not here
 
