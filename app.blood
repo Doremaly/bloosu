@@ -50,6 +50,7 @@ pub struct App {
     mute: bool = false
     moved: Option<str> = .None
     pace: f64 = 0.0
+    onset: f64 = 0.0
     dragged: Option<u64> = .None
     grip: Option<Grip> = .None
     player: str = ""
@@ -140,7 +141,6 @@ const DOWN: u32 = 125
 const UP: u32 = 126
 const LEAD_IN: f64 = 1800.0
 const LONG_PATH: u64 = 4096
-const SKIP_TO: f64 = 1000.0
 const OUTRO: f64 = 1200.0
 const READING: f64 = 0.006
 const RESUME: f32 = 28.0
@@ -335,6 +335,7 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
     let song = a.library.songs[a.song]
     let pitch = mods.pitch(rate)
     Mac.song_start(song.audio, from, pitch, rate / pitch, if !mods.live() { 0 } else if mods.sings() { 2 } else { 1 })
+    a.onset = from
     a.heard = .Some(a.song)
     a.sung = Speed { pitch, rate }
 }
@@ -406,8 +407,7 @@ fn App.choose_halt(mut a: App) needs { Mac, std.sys.Fs } {
 
 fn App.skip(mut a: App, at: f64) needs { Mac } {
     let map = a.play.game.map
-    let to = map.objects[0].start - map.preempt - SKIP_TO
-    if at < to - 500.0 { a.play_song(to, map.mods, a.rate()) }
+    if at < map.opening() { a.play_song(map.opening() + SKIPPABLE, map.mods, a.rate()) }
     if a.play.game.finished() { a.play.board.end = 0.0 }
 }
 
@@ -456,7 +456,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if order && a.adjust(t.code) { return }
     let when = a.song_time(t.at)
-    if order && t.code == a.settings.skip {
+    if order && ((t.code == a.settings.skip && a.play.game.finished()) || ((t.code == a.settings.skip || (t.code == MOUSE && skip_area(r).holds(at))) && a.spare(when) is .Some(_))) {
         a.skip(when)
         return
     }
@@ -521,10 +521,9 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     a.play.draw(mut c, a.play.album.look, a.settings, at)
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
     let map = a.play.game.map
-    let first = map.objects[0].start - map.preempt - SKIP_TO
     let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()
     let ended = a.play.game.finished() && live > over
-    if !still && (at < first - 500.0 || (ended && live < a.play.board.end)) && a.settings.skip != NO_KEY { c.write("${std.text.ascii_lower_str(key_name(a.settings.skip))} to skip", P { x: c.room.w - (if a.settings.fps { 124.0 } else { 28.0 }), y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }
+    if !still { a.draw_skip(mut c, live, now) }
     if a.watches() && (now < a.awake || !map.mods.has(.Cinema)) {
         c.write(a.replay_name(), P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5)
         a.draw_seek(mut c, at)
@@ -608,10 +607,12 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     }
     if a.settings.fps {
         a.pace = if a.pace <= 0.0 { gone } else { a.pace + (gone - a.pace) * 0.05 }
-        let area = Area { x: c.room.w - 104.0, y: c.room.h - 40.0, w: 96.0, h: 32.0 }
+        let area = Area { x: c.room.w - 112.0, y: c.room.h - 56.0, w: 104.0, h: 48.0 }
+        let lag = Mac.lag()
         c.plate(area, 8.0, 0xC8141014)
-        c.write("${fixed(1.0 / a.pace.max(0.0001), 0)} fps", P { x: area.x + 48.0, y: area.y + 11.0 }, 13.0, .Bold, WHITE, 0.5)
-        c.write("${fixed(a.pace * 1000.0, 1)} ms", P { x: area.x + 48.0, y: area.y + 23.0 }, 10.0, .Plain, faded(WHITE, 0.65), 0.5)
+        c.write("${fixed(1.0 / a.pace.max(0.0001), 0)} fps", P { x: area.x + 52.0, y: area.y + 12.0 }, 13.0, .Bold, WHITE, 0.5)
+        c.write("frame ${fixed(a.pace * 1000.0, 1)} ms", P { x: area.x + 52.0, y: area.y + 26.0 }, 10.0, .Plain, faded(WHITE, 0.65), 0.5)
+        c.write("latency ${if lag > 0.0 { "${fixed(lag, 1)} ms" } else { "–" }}", P { x: area.x + 52.0, y: area.y + 38.0 }, 10.0, .Plain, faded(WHITE, 0.65), 0.5)
     }
     Mac.draw(c.items, INK)
 }

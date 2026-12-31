@@ -39,7 +39,7 @@
 #include "film.c"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6 };
 static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
@@ -1998,6 +1998,13 @@ void bc_cry(uint32_t id, float gain, double rate) { shoot((Shot){ id, gain, 0.0f
 static int rising(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;
     return (x > y) - (x < y);
+}
+
+double bc_lag(void) {
+    uint32_t n = MIN(g.report.photons, LATEST);
+    double sum = 0.0;
+    for (uint32_t i = 1; i <= n; i++) sum += g.photons[(g.report.photons - i) % TAPS];
+    return n ? sum / n : 0.0;
 }
 
 void bc_report(Report *out) {

@@ -86,6 +86,7 @@ extern service Mac {
     fn hit(id: u32, gain: f32, pan: f32, at: f64) = "bc_hit";
     fn cry(id: u32, gain: f32, rate: f64) = "bc_cry";
     fn report(mut out: Report) = "bc_report";
+    fn lag() -> f64 = "bc_lag";
 }
 
 const BOX: u32 = 0

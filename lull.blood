@@ -1,0 +1,55 @@
+namespace bloosu
+
+const SKIPPABLE: f64 = 500.0
+const SKIP_TO: f64 = 1000.0
+const SKIP_FADE: f64 = 0.5
+const REST_LEAST: f64 = 650.0
+const REST_FADE: f64 = 325.0
+
+@derive(Copy) pub struct Spare { left: f64, share: f32 }
+
+fn Beatmap.opening(m: Beatmap) -> f64 { m.objects[0].start - m.preempt - SKIP_TO - SKIPPABLE }
+
+fn seconds(ms: f64) -> str { "${(ms.max(0.0) / 1000.0).ceil().to_u64()}" }
+
+fn App.spare(a: App, at: f64) -> Option<Spare> {
+    let map = a.play.game.map
+    let until = map.opening()
+    if at < until { return .Some(Spare { left: map.objects[0].start - at, share: 1.0 - part_of(at, a.onset, (until - a.onset).max(1.0)) }) }
+    let over = map.last_end() + OUTRO * a.rate()
+    let end = a.play.board.end
+    if a.drill is .Some(_) || !a.play.game.finished() || at <= over || at >= end { return .None }
+    .Some(Spare { left: end - at, share: 1.0 - part_of(at, over, end - over) })
+}
+
+fn skip_area(r: Room) -> Area { Area { x: r.w / 2.0 - 140.0, y: r.h * 0.7 - 26.0, w: 280.0, h: 52.0 } }
+
+fn App.draw_skip(a: App, mut c: Paint, at: f64, now: f64) needs { Mac } {
+    let .Some(spare) = a.spare(at) else { return }
+    let area = skip_area(c.room)
+    let key = std.text.ascii_lower_str(key_name(a.settings.skip))
+    let tone = if area.holds(a.pointer) { ROSE } else { WHITE }
+    c.veil = 1.0 - 0.45 * ((now - a.awake) / SKIP_FADE).clamp(0.0, 1.0).to_f32()
+    c.plate(area, 12.0, 0xC8141014)
+    c.icon(ICON_NEXT, P { x: area.x + 28.0, y: area.y + 23.0 }, 18.0, tone)
+    c.write(if a.settings.skip == NO_KEY { "skip" } else { "$key to skip" }, P { x: area.x + 48.0, y: area.y + 23.0 }, 17.0, .Bold, tone, 0.0)
+    c.write("${seconds(spare.left / a.rate())} s", P { x: area.x + area.w - 18.0, y: area.y + 23.0 }, 17.0, .Bold, faded(WHITE, 0.7), 1.0)
+    c.plate(Area { x: area.x + 14.0, y: area.y + 41.0, w: area.w - 28.0, h: 4.0 }, 2.0, 0x30FFFFFF)
+    c.plate(Area { x: area.x + 14.0, y: area.y + 41.0, w: (area.w - 28.0) * spare.share, h: 4.0 }, 2.0, ROSE)
+    c.veil = 1.0
+}
+
+fn Beatmap.break_at(m: Beatmap, at: f64) -> Option<Rest> {
+    for r in m.rests { if r.from <= at && at < r.to && r.to - r.from >= REST_LEAST { return .Some(r) } }
+    .None
+}
+
+fn Play.draw_rest(p: Play, mut c: Paint, at: f64) needs { Mac } {
+    let .Some(rest) = p.game.map.break_at(at) else { return }
+    let middle = P { x: c.room.w / 2.0, y: c.room.h / 2.0 }
+    let wide = c.room.w * 0.3 * (1.0 - part_of(at, rest.from, rest.to - rest.from))
+    c.veil = part_of(at, rest.from, REST_FADE).min(1.0 - part_of(at, rest.to - REST_FADE, REST_FADE))
+    c.print(seconds((rest.to - at) / p.game.rate), P { x: middle.x, y: middle.y - 34.0 }, 46.0, .Round, WHITE, 0.5)
+    c.plate(Area { x: middle.x - wide / 2.0, y: middle.y - 3.5, w: wide, h: 7.0 }, 3.5, WHITE)
+    c.veil = 1.0
+}

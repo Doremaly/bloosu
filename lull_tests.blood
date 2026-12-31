@@ -1,0 +1,38 @@
+namespace bloosu
+
+fn waiting(extra: str, mods: Mods) -> App fails { BadMap } {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Play }
+    a.begin(Beatmap.modded("$HEAD\n100,100,20000,1,0\n100,100,40000,1,0\n".replace("[HitObjects]", "$extra\n[HitObjects]"), mods)?, .None)
+    a
+}
+
+test "a long start can be skipped until just before the first note, and tells how long it is" {
+    let a = waiting("", Mods {})?
+    a.onset = 0.0
+    let until = a.play.game.map.opening()
+    let .Some(first) = a.spare(0.0) else { return }
+    assert first.left == 20000.0 && first.share == 1.0
+    assert (a.spare(until / 2.0) ?? first).share == 0.5 && a.spare(until).is_none() && a.spare(20000.0).is_none()
+}
+
+test "the rest of a storyboard can be skipped after the last note" {
+    let a = waiting("", Mods {})?
+    a.play.board.end = 60000.0
+    assert a.spare(45000.0).is_none()
+    a.play.reach(45000.0)
+    assert a.play.game.finished() && a.spare(40100.0).is_none() && a.spare(60000.0).is_none()
+    assert (a.spare(50000.0) ?? Spare { left: 0.0, share: 0.0 }).left == 10000.0
+}
+
+test "a break is counted down to its end, and a very short one is not shown" {
+    let a = waiting("[Events]\n2,21000,36000\n2,37000,37500\n", Mods {})?
+    assert (a.play.game.map.break_at(30000.0) ?? Rest { from: 0.0, to: 0.0 }).to == 36000.0
+    assert a.play.game.map.break_at(20500.0).is_none() && a.play.game.map.break_at(36000.0).is_none() && a.play.game.map.break_at(37200.0).is_none()
+    assert seconds(6000.0) == "6" && seconds(5001.0) == "6" && seconds(0.0) == "0" && seconds(-5.0) == "0"
+}
+
+test "the unstable rate counts each hit at the speed it was made" {
+    let same = spread([Slip { at: 0.0, late: -10.0 }, Slip { at: 0.0, late: 20.0 }])
+    let fast = spread([Slip { at: 0.0, late: -15.0, rate: 1.5 }, Slip { at: 0.0, late: 40.0, rate: 2.0 }])
+    assert same == fast && same.0 == 5.0 && same.1 == 15.0
+}

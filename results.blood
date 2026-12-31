@@ -61,10 +61,10 @@ pub fn spread(slips: Vec<Slip>) -> (f64, f64) {
     if slips.is_empty() { return (0.0, 0.0) }
     let n = slips.len().to_f64()
     let sum: f64 = 0.0
-    for s in slips { sum += s.late }
+    for s in slips { sum += s.late / s.rate }
     let mean = sum / n
     let wide: f64 = 0.0
-    for s in slips { wide += (s.late - mean) * (s.late - mean) }
+    for s in slips { wide += (s.late / s.rate - mean) * (s.late / s.rate - mean) }
     (mean, (wide / n).sqrt())
 }
 
@@ -172,8 +172,7 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.count(Area { x: x - 36.0 + half, y: y + 352.0, w: half, h: 68.0 }, "SLIDER ENDS", "${t.tails} / ${t.tails + t.tails_lost}", t.tails.to_f32() / std.num.max(t.tails + t.tails_lost, 1).to_f32(), 0xFFB98CFF)
     let chart_area = Area { x: x - 70.0, y: y + 428.0, w: wide, h: 124.0 }
     c.slab(chart_area, 9.0, faded(BASE, 0.94))
-    let told = spread(p.slips)
-    let (mean, width) = (told.0 / rate, told.1 / rate)
+    let (mean, width) = spread(p.slips)
     c.write("Timing", P { x: chart_area.x + 32.0, y: chart_area.y + 18.0 }, 12.5, .Bold, WHITE, 0.0)
     c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
     draw_spread(mut c, p, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 })
