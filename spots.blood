@@ -46,6 +46,7 @@ pub struct Flow {
     sorts: f32 = 0.0
     tab: f32 = 0.0
     halt: f32 = 0.0
+    deal: f32 = 1.0
 }
 
 fn App.spots(a: App, r: Room) -> Vec<Button> {
@@ -69,7 +70,11 @@ fn App.spot_at(a: App, r: Room) -> Option<u64> {
 
 fn App.warm_up(mut a: App, r: Room) {
     let over = if a.halt is .Menu | .Failed { SPOT_HALT + a.row } else { a.spot_at(r) ?? WARMS }
-    for i in 0..WARMS { a.warm[i] = glide(a.warm[i], if i == over { 1.0 } else { 0.0 }, a.passed, 0.05) }
+    for i in 0..WARMS {
+        let goal: f32 = if i == over { 1.0 } else { 0.0 }
+        a.warm[i] = glide(a.warm[i], goal, a.passed, if i == over { QUICK } else { LAZY })
+        a.springs[i].pull(goal, a.passed)
+    }
 }
 
 fn on(yes: bool) -> f32 { if yes { 1.0 } else { 0.0 } }
@@ -91,6 +96,7 @@ fn App.move_on(mut a: App) {
     a.flow.piles = glide(a.flow.piles, on(a.panel is .Piles), t, 0.07)
     a.flow.quit = glide(a.flow.quit, on(a.panel is .Quit), t, 0.07)
     a.flow.tab = glide(a.flow.tab, on(a.detailed), t, 0.07)
+    a.flow.deal = glide(a.flow.deal, 1.0, t, 0.11)
     a.flow.halt = glide(a.flow.halt, on(a.halt is .Menu | .Failed), t, 0.07)
 }
 

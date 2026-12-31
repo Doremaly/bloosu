@@ -1,0 +1,123 @@
+namespace bloosu
+
+const SWING: f64 = 41.9
+const SETTLE: f64 = 13.9
+const QUICK: f64 = 0.035
+const LAZY: f64 = 0.14
+const DIALS: u64 = 128
+const ROWS_LATE: f64 = 0.03
+const ROWS_IN: f64 = 0.3
+
+@derive(Copy) pub struct Spring { at: f32 = 0.0, speed: f32 = 0.0 }
+
+@derive(Copy) pub struct Heat { id: u64, warm: f32 = 0.0, flash: f32 = 0.0 }
+
+@derive(Copy) pub struct Gauge { stars: f32 = 0.0, size: f32 = 0.0, approach: f32 = 0.0, hard: f32 = 0.0, drain: f32 = 0.0, bpm: f32 = 0.0, length: f32 = 0.0, circles: f32 = 0.0, sliders: f32 = 0.0, spinners: f32 = 0.0 }
+
+pub fn Spring.pull(mut s: Spring, to: f32, passed: f64) {
+    let (x, v) = ((s.at - to).to_f64(), s.speed.to_f64())
+    let left = (-SETTLE * passed).exp()
+    let (c, n) = ((SWING * passed).cos(), (SWING * passed).sin())
+    let b = (v + SETTLE * x) / SWING
+    s.at = to + (left * (x * c + b * n)).to_f32()
+    s.speed = (left * ((b * SWING - x * SETTLE) * c - (x * SWING + b * SETTLE) * n)).to_f32()
+}
+
+pub fn rushed(k: f32) -> f32 {
+    let left = 1.0 - k.clamp(0.0, 1.0)
+    1.0 - left * left * left * left * left
+}
+
+fn still(n: u64) -> Vec<f32> { Vec.filled(n, 0.0) }
+
+fn trailed(from: f32, to: f32, passed: f64, jump: bool) -> f32 { if jump { to } else { glide(from, to, passed, 0.045) } }
+
+pub fn late(k: f32, i: u64) -> f32 { if k >= 1.0 { 1.0 } else { 1.0 - ((1.0 - k.max(0.0)).to_f64().ln() / (1.0 + std.num.min(i, 10).to_f64() * 0.09)).exp().to_f32() } }
+
+fn App.heat(a: App, id: u64) -> Heat {
+    for h in a.heats { if h.id == id { return h } }
+    Heat { id }
+}
+
+fn App.heat_up(mut a: App, r: Room) {
+    let over = if a.screen is .Load || (a.screen is .Play && a.halt is .None | .Aim) { NOWHERE } else { a.touching(r) }
+    let known = over == NOWHERE
+    for i in 0..a.heats.len() {
+        let on = a.heats[i].id == over
+        known = known || on
+        a.heats[i].warm = glide(a.heats[i].warm, if on { 1.0 } else { 0.0 }, a.passed, if on { QUICK } else { LAZY })
+        a.heats[i].flash = glide(a.heats[i].flash, 0.0, a.passed, LAZY)
+    }
+    if !known { a.heats.push(Heat { id: over }) }
+    a.heats = [h for h in a.heats if h.id == over || h.warm > 0.0 || h.flash > 0.0]
+}
+
+fn App.strike(mut a: App, id: u64) {
+    if id == NOWHERE { return }
+    for i in 0..a.heats.len() {
+        if a.heats[i].id != id { continue }
+        a.heats[i].flash = 1.0
+        return
+    }
+    a.heats.push(Heat { id, flash: 1.0 })
+}
+
+fn App.card_in(a: App, mut c: Paint, y: f32, far: f32) {
+    let n = ((y - c.room.h / 2.0).abs() / 60.0).to_u64()
+    let deal = late(a.flow.deal, n)
+    c.slide = P { x: (1.0 - late(a.flow.select, n)) * far + (1.0 - deal) * 90.0 }
+    c.veil = c.veil * deal
+}
+
+fn App.knob_share(a: App, i: u64) -> Option<f32> {
+    let k = KNOBS[i]
+    match k.dial {
+        .Flag => .Some(if a.settings.value(k.id) > 0.5 { 1.0 } else { 0.0 }),
+        .Slide(low, high, _, _) => if k.id is .Sense && !a.settings.raw { .None } else { .Some(((a.settings.value(k.id) - low) / (high - low)).clamp(0.0, 1.0).to_f32()) },
+        _ => .None,
+    }
+}
+
+fn App.twist_share(a: App, i: u64) -> Option<f32> {
+    if TWISTS[i].dial is .Flag { return .Some(if a.mods.on(i) { 1.0 } else { 0.0 }) }
+    if a.mods.span(i) is .Some((low, high)) { .Some(((a.turned(i) - low) / (high - low)).clamp(0.0, 1.0).to_f32()) } else { .None }
+}
+
+fn App.turn_knobs(mut a: App) {
+    if a.panel is .Options { for i in 0..KNOBS.len() { a.knobs[i] = trailed(a.knobs[i], a.knob_share(i) ?? 0.0, a.passed, a.flow.options <= 0.01) } }
+    if !(a.panel is .Mods) { return }
+    for i in 0..MODS.len() { a.flips[i] = trailed(a.flips[i], on(a.mods.has(MODS[i].id)), a.passed, a.flow.mods <= 0.01) }
+    if a.tuning { for t in a.mods.turns() { a.twists[t.at] = trailed(a.twists[t.at], a.twist_share(t.at) ?? 0.0, a.passed, a.flow.tune <= 0.01) } }
+}
+
+fn App.beaten(a: App) -> f32 { (1.0 - a.pulse.part) * (1.0 - a.pulse.part) * a.pulse.loud.min(1.0) }
+
+fn App.push_mark(mut a: App) {
+    a.springs[WARM_MARK].speed = -60.0
+    a.strike(WARM_MARK)
+}
+
+fn App.row_in(a: App, place: u64) -> f32 { rushed(((a.now - a.dealt - place.to_f64() * ROWS_LATE) / ROWS_IN).clamp(0.0, 1.0).to_f32()) }
+
+fn App.read_dials(mut a: App) {
+    if a.library.songs.is_empty() { return }
+    let chart = a.library.songs[a.song].charts[a.chart]
+    let rate = a.mods.rate()
+    let stars = a.stars_of(chart).to_f32()
+    let g = a.gauge
+    let t = a.passed
+    g.stars = if stars <= 0.0 || g.stars <= 0.0 { stars } else { glide(g.stars, stars, t, 0.13) }
+    g.bpm = glide(g.bpm, (chart.bpm * rate).to_f32(), t, 0.07)
+    g.length = glide(g.length, (chart.length / rate).to_f32(), t, 0.07)
+    g.circles = glide(g.circles, a.facts.circles.to_f32(), t, 0.07)
+    g.sliders = glide(g.sliders, a.facts.sliders.to_f32(), t, 0.07)
+    g.spinners = glide(g.spinners, a.facts.spinners.to_f32(), t, 0.07)
+    if a.map is .Some(m) {
+        let (approach, hard) = quick_level(m)
+        g.size = glide(g.size, m.size, t, 0.07)
+        g.approach = glide(g.approach, approach.to_f32(), t, 0.07)
+        g.hard = glide(g.hard, hard.to_f32(), t, 0.07)
+        g.drain = glide(g.drain, m.drain, t, 0.07)
+    }
+    a.gauge = g
+}

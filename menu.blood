@@ -3,6 +3,8 @@ namespace bloosu
 const VERSION: str = "0.7.1"
 const STRIP: [(f32, f32, u32, u32, str); 5] = [(-258.0, 160.0, GREY, ICON_GEAR, "settings"), (92.0, 196.0, PURPLE, ICON_PLAY, "play"), (288.0, 136.0, AMBER, ICON_RANDOM, "random"), (424.0, 136.0, LIME, ICON_FOLDER, "add map"), (560.0, 136.0, PINK, ICON_CLOSE, "exit")]
 const HIGH: f32 = 100.0
+const WIDEN: f32 = 0.3
+const ROCK: f32 = 0.14
 const SHELF: f32 = 40.0
 const KEY_P: u32 = 35
 const KEY_O: u32 = 31
@@ -11,14 +13,19 @@ const KEY_W: u32 = 13
 
 fn menu_middle(r: Room) -> f32 { r.h / 2.0 + 18.0 }
 
-fn strip_area(r: Room, i: u64) -> Area { Area { x: r.w / 2.0 - 188.0 + STRIP[i].0, y: menu_middle(r) - HIGH / 2.0, w: STRIP[i].1, h: HIGH } }
+fn App.strip_area(a: App, r: Room, i: u64) -> Area {
+    let more = STRIP[i].1 * WIDEN * a.springs[SPOT_STRIP + i].at
+    let x = r.w / 2.0 - 188.0 + STRIP[i].0
+    if i == 0 { x -= more } else { for k in 1..i { x += STRIP[k].1 * WIDEN * a.springs[SPOT_STRIP + k].at } }
+    Area { x, y: menu_middle(r) - HIGH / 2.0, w: STRIP[i].1 + more, h: HIGH }
+}
 
 fn control_area(r: Room, i: u64) -> Area { Area { x: r.w - 18.0 - 15.0 - (2 - i).to_f32() * 32.0 - 8.0, y: 102.0, w: 31.0, h: 31.0 } }
 
 fn App.menu_spots(a: App, r: Room) -> Vec<Button> {
     let out = [Button { id: SPOT_GEAR, area: Area { x: r.pad, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_HOME, area: Area { x: r.pad + 46.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }, Button { id: SPOT_NOTE, area: Area { x: r.w - 148.0, y: 0.0, w: 46.0, h: SHELF }, lean: false }]
     if !a.library.songs.is_empty() { for i in 0..3u64 { out.push(Button { id: SPOT_LAST + i, area: control_area(r, i), lean: false }) } }
-    if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: strip_area(r, i) }) } }
+    if a.opened { for i in 0..STRIP.len() { out.push(Button { id: SPOT_STRIP + i, area: a.strip_area(r, i) }) } }
     out
 }
 
@@ -63,7 +70,7 @@ fn App.to_select(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.do_menu(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
     match id {
         WARM_MARK => {
-            a.pulse.pressed = 1.0
+            a.push_mark()
             if a.opened { a.to_select() } else { a.opened = true }
         }
         SPOT_GEAR => a.toggle_panel(.Options),
@@ -138,17 +145,23 @@ fn App.draw_strip(a: App, mut c: Paint) needs { Mac } {
     let whole = Area { x: -40.0, y: y - high / 2.0, w: r.w + 80.0, h: high }
     c.shadow(whole, 0.0, 28.0, faded(0x90000000, k), 0.0)
     c.plate(whole, 0.0, faded(0xE0261E21, k))
-    let hop = (1.0 - a.pulse.part) * (1.0 - a.pulse.part) * a.pulse.loud.min(1.0)
+    let live = a.pulse.loud.min(1.0)
+    let (rise, rock) = (4.0 * a.pulse.part * (1.0 - a.pulse.part) * live, -a.pulse.side * (a.pulse.part * std.f32.PI).cos() * live)
     for i in 0..STRIP.len() {
         let j = soften(stagger(k, if i == 0 { 0 } else { i - 1 }))
         let h = a.warm[SPOT_STRIP + i]
-        let end = strip_area(r, i)
+        let end = a.strip_area(r, i)
+        let jump = a.springs[SPOT_STRIP + i].at
         let from = r.w / 2.0 - 188.0
         let area = Area { x: from + (end.x - from) * j, y: end.y + (HIGH - high) / 2.0, w: end.w * j, h: high }
         c.shadow(area, 0.0, 14.0, faded(0x50000000, j), SLANT)
-        c.slab(area, 0.0, faded(lit(STRIP[i].2, h), j))
+        c.slab(area, 0.0, faded(mixed(lit(STRIP[i].2, h), WHITE, 0.5 * a.heat(SPOT_STRIP + i).flash), j))
         let x = area.x + area.w / 2.0 + (if i == 1 { 13.0 } else { 0.0 })
-        c.icon(STRIP[i].3, P { x, y: area.y + high * 0.42 - 3.0 * h - 7.0 * h * hop }, lerp(31.0, 36.0, h).round(), faded(WHITE, j * j))
+        let hub = P { x, y: area.y + high * 0.42 }
+        let grown = 0.84 + 0.2 * jump
+        c.warp = .Some(Stance { at: hub, x: grown, y: grown, turn: ROCK * rock * h })
+        c.icon(STRIP[i].3, P { x, y: hub.y - (4.0 + 9.0 * rise) * h }, 37.0, faded(WHITE, j * j))
+        c.warp = .None
         c.print(STRIP[i].4, P { x: x + HIGH * -0.05, y: area.y + high * 0.75 }, 15.0, .Plain, faded(WHITE, j * j), 0.5)
     }
 }
@@ -183,12 +196,17 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
         c.print("If you have osu!, drop its folder here or choose it in the settings", P { x: r.w / 2.0, y: y + 54.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
     } else {
         let song = a.library.songs[a.song]
-        c.print(fitted(song.title, 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0, y: 67.0 }, 21.0, .Bold, WHITE, 1.0)
-        c.print(fitted(song.artist, 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0, y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85), 1.0)
+        let fresh = rushed(((a.now - a.swapped) / 0.6).clamp(0.0, 1.0).to_f32())
+        c.print(fitted(song.title, 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
+        c.print(fitted(song.artist, 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
         for i in 0..3u64 {
             let spot = control_area(r, i)
             let icon = if i == 0 { ICON_BACK } else if i == 2 { ICON_NEXT } else if a.held { ICON_PLAY } else { ICON_PAUSE }
-            c.icon(icon, P { x: spot.x + 15.5, y: spot.y + 15.5 }, lerp(15.0, 18.0, a.warm[SPOT_LAST + i]).round(), faded(WHITE, 0.88))
+            let at = P { x: spot.x + 15.5, y: spot.y + 15.5 }
+            let grown = 0.75 + 0.2 * a.springs[SPOT_LAST + i].at - 0.2 * a.heat(SPOT_LAST + i).flash
+            c.warp = .Some(Stance { at, x: grown, y: grown })
+            c.icon(icon, at, 20.0, faded(WHITE, 0.8 + 0.2 * a.warm[SPOT_LAST + i]))
+            c.warp = .None
         }
     }
     c.veil = 1.0

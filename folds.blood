@@ -96,6 +96,7 @@ fn App.pick_line(mut a: App, fold: Fold, i: u64) needs { Mac, std.sys.Fs } {
     }
     a.keep()
     a.resift()
+    a.flow.deal = 0.0
 }
 
 fn App.fold_value(a: App, fold: Fold) -> str {
@@ -115,7 +116,7 @@ fn App.draw_folds(a: App, mut c: Paint) needs { Mac } {
     for i in 0..FOLDS.len() {
         let area = fold_area(r, i)
         let y = area.y + area.h / 2.0
-        c.slab(area, 8.0, lit(BRIGHT, a.warm[SPOT_SORT + i]))
+        c.slab(area, 8.0, mixed(lit(BRIGHT, a.warm[SPOT_SORT + i]), WHITE, 0.4 * a.heat(SPOT_SORT + i).flash))
         let x = area.x + 16.0
         if FOLDS[i] is .Pile {
             c.icon(ICON_FOLDER, P { x: x + 7.0, y }, 14.0, faded(WHITE, 0.65))

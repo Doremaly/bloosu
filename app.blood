@@ -92,6 +92,14 @@ pub struct App {
     typing: Option<u64> = .None
     facts: Facts = Facts {}
     warm: Vec<f32> = Vec.filled(WARMS, 0.0)
+    springs: Vec<Spring> = Vec.filled(WARMS, Spring {})
+    heats: Vec<Heat> = []
+    gauge: Gauge = Gauge {}
+    knobs: Vec<f32> = still(DIALS)
+    twists: Vec<f32> = still(DIALS)
+    flips: Vec<f32> = still(DIALS)
+    dealt: f64 = 0.0
+    swapped: f64 = 0.0
     flow: Flow = Flow {}
     pulse: Pulse = Pulse {}
     said: str = ""
@@ -177,6 +185,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.grip = .None
     a.fold = .None
     a.since = Mac.now()
+    a.dealt = a.since
     a.halt = .None
     a.awake = a.since + 2.5
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
@@ -483,7 +492,9 @@ fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let was = a.sense(t)
+    let under = if t.kind == PRESSED && t.code == MOUSE && !(a.screen is .Load || (a.screen is .Play && a.halt is .None | .Aim)) { a.touching(r) } else { NOWHERE }
     a.take_touch(t, r)
+    if a.grip is .None { a.strike(under) }
     a.answer(was, t, r)
 }
 
@@ -585,7 +596,10 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.listen()
     a.carry_mark(c.room)
     a.warm_up(c.room)
+    a.heat_up(c.room)
+    a.read_dials()
     a.brush(c.room)
+    a.turn_knobs()
     a.move_on()
     a.scroll.flow(a.passed)
     a.stack.flow(a.passed)

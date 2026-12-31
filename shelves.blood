@@ -178,7 +178,9 @@ fn App.seat(mut a: App) {
 }
 
 fn App.resift(mut a: App) needs { Mac, std.sys.Fs } {
+    let was = a.found
     a.sift()
+    if a.found != was { a.flow.deal = 0.0 }
     if a.shelves.is_empty() { return }
     let place = a.find(a.song, a.chart) ?? (0, 0)
     let e = a.shelves[place.0].entries[place.1]
@@ -283,6 +285,8 @@ fn App.land(mut a: App, song: u64, chart: u64, place: Option<(u64, u64)>) needs 
     }
     if !same { a.flow.spread = 0.0 }
     a.flow.step = 0.0
+    if moved { a.swapped = Mac.now() }
+    if moved || chart != a.chart { a.dealt = Mac.now() }
     a.song = song
     a.shelf = shelf
     a.entry = entry
@@ -359,7 +363,8 @@ fn App.surprise(mut a: App) needs { Mac, std.sys.Fs } {
     a.land(song, chart, .Some((i, n)))
 }
 
-fn App.draw_head(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { Mac } {
+fn App.draw_head(a: App, mut c: Paint, area: Area, i: u64) needs { Mac } {
+    let h = a.heat(1000000 + i)
     let s = a.shelves[i]
     let open = i == a.shelf
     let k = if open { a.flow.spread } else { 0.0 }
@@ -367,7 +372,7 @@ fn App.draw_head(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { M
     c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 12.0, 0x66000000, 0.0)
     c.plate(area, 10.0, s.label.tone)
     let body = Area { x: area.x + 5.0 + 17.0 * k, y: area.y, w: area.w, h: area.h }
-    c.plate(body, 10.0, if over { RAISED } else { DEEP })
+    c.plate(body, 10.0, mixed(DEEP, RAISED, h.warm))
     c.ramp(Area { x: body.x, y: body.y, w: body.w * 0.6, h: body.h }, 10.0, faded(s.label.tone, 0.12 + 0.3 * k), faded(s.label.tone, 0.0), true, 0.0)
     if k > 0.0 { c.icon(ICON_DOWN, P { x: area.x + 11.0, y }, 12.0, faded(0xE0000000, k)) }
     c.print(fitted(s.label.name, 17.0, .Bold, area.w - 150.0), P { x: body.x + 15.0, y }, 17.0, .Bold, WHITE, 0.0)
@@ -375,4 +380,5 @@ fn App.draw_head(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { M
     let pill = Area { x: c.room.w - 84.0, y: y - 9.0, w: 52.0, h: 18.0 }
     c.plate(pill, 9.0, 0xB0000000)
     c.write(count, P { x: pill.x + 26.0, y }, 12.0, .Bold, WHITE, 0.5)
+    if h.flash > 0.0 { c.plate(area, 10.0, faded(WHITE, 0.3 * h.flash)) }
 }

@@ -178,9 +178,9 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     c.write("${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, ±${fixed(width, 1)}", P { x: chart_area.x + wide - 18.0, y: chart_area.y + 18.0 }, 12.5, .Plain, faded(WHITE, 0.75), 1.0)
     draw_spread(mut c, p, Area { x: chart_area.x + 26.0, y: chart_area.y + 32.0, w: wide - 56.0, h: 58.0 })
     c.foot()
-    c.back_button(a.warm[SPOT_BACK])
-    c.foot_button(0, if a.watches() { ICON_PLAY } else { ICON_RETRY }, if a.watches() { "watch" } else { "retry" }, 0xFFFFCC22, a.warm[SPOT_RETRY], false)
-    if !a.watches() { c.foot_button(1, ICON_EYE, "watch", 0xFF66CCFF, a.warm[SPOT_WATCH], false) }
+    c.back_button(a.warm[SPOT_BACK], a.springs[SPOT_BACK].at, a.heat(SPOT_BACK).flash)
+    c.foot_button(0, if a.watches() { ICON_PLAY } else { ICON_RETRY }, if a.watches() { "watch" } else { "retry" }, 0xFFFFCC22, a.warm[SPOT_RETRY], a.heat(SPOT_RETRY).flash, false)
+    if !a.watches() { c.foot_button(1, ICON_EYE, "watch", 0xFF66CCFF, a.warm[SPOT_WATCH], a.heat(SPOT_WATCH).flash, false) }
 }
 
 fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {

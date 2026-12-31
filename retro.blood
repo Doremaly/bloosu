@@ -152,6 +152,7 @@ fn App.pick_tab(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     a.settings.group = TABS[i].1
     a.keep()
     a.resift()
+    a.flow.deal = 0.0
 }
 
 fn App.old_names(a: App, fold: Fold) -> Vec<str> {

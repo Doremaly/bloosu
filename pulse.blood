@@ -13,9 +13,9 @@ pub struct Pulse {
     at: P = P {}
     d: f32 = 0.0
     seen: f32 = 0.0
-    pressed: f32 = 0.0
     beat: f64 = 0.0
     part: f32 = 1.0
+    side: f32 = 1.0
 }
 
 pub fn spectrum(wave: [f32]) -> Vec<f32> {
@@ -76,7 +76,9 @@ fn App.listen(mut a: App) needs { Mac } {
     }
     a.pulse.calm(a.passed)
     let (part, length): (f64, f64) = if a.map is .Some(m) { m.beat_part(Mac.song_at(a.now)) } else { (0.0, 1000.0) }
+    let was = a.pulse.part
     a.pulse.part = if a.pulse.loud > 0.0 { part.to_f32() } else { 1.0 }
+    if a.pulse.part < was { a.pulse.side = -a.pulse.side }
     a.pulse.beat = length
 }
 
@@ -91,13 +93,11 @@ fn App.carry_mark(mut a: App, r: Room) {
     a.pulse.at = P { x: glide(a.pulse.at.x, x, a.passed, slow), y: glide(a.pulse.at.y, y, a.passed, slow) }
     a.pulse.d = glide(a.pulse.d, d, a.passed, slow)
     a.pulse.seen = glide(a.pulse.seen, if a.screen is .Menu | .Select | .Load { 1.0 } else { 0.0 }, a.passed, 0.09)
-    a.pulse.pressed = glide(a.pulse.pressed, 0.0, a.passed, 0.12)
 }
 
 fn App.mark_radius(a: App) -> f32 {
-    let over = a.warm[WARM_MARK]
     let bounce = (1.0 - soften(a.pulse.part)) * 0.035 * a.pulse.loud.min(1.0)
-    a.pulse.d / 2.0 * (1.0 - bounce) * (1.0 + 0.04 * over - 0.06 * a.pulse.pressed)
+    a.pulse.d / 2.0 * (1.0 - bounce) * (1.0 + 0.08 * a.springs[WARM_MARK].at).max(0.1)
 }
 
 fn App.over_mark(a: App) -> bool { a.pointer.far(a.pulse.at) < a.pulse.d / 2.0 }
@@ -130,5 +130,6 @@ fn App.draw_mark(a: App, mut c: Paint) {
     let left = 1.0 - a.pulse.part
     c.disc(a.pulse.at, r * (1.0 + 0.09 * soften(a.pulse.part)), faded(WHITE, 0.3 * left * a.pulse.loud.min(1.0) * a.pulse.seen))
     c.mark(a.pulse.at, r, a.pulse.seen, a.retro())
-    if a.warm[WARM_MARK] > 0.0 { c.disc(a.pulse.at, r, faded(WHITE, 0.08 * a.warm[WARM_MARK] * a.pulse.seen)) }
+    let light = 0.08 * a.warm[WARM_MARK] + 0.35 * a.heat(WARM_MARK).flash
+    if light > 0.0 { c.disc(a.pulse.at, r, faded(WHITE, light * a.pulse.seen)) }
 }

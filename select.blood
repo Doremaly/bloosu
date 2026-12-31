@@ -140,6 +140,7 @@ fn App.turn_sort(mut a: App) needs { Mac, std.sys.Fs } {
     a.settings.sort = (a.settings.sort + 1) % SORTS.len()
     a.keep()
     a.resift()
+    a.flow.deal = 0.0
 }
 
 fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
@@ -174,7 +175,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
     a.fold = .None
     match id {
         WARM_MARK => {
-            a.pulse.pressed = 1.0
+            a.push_mark()
             a.enter()
         }
         SPOT_BACK => if a.panel is .Mods { a.panel = .None } else { a.go(.Menu) },
@@ -227,7 +228,7 @@ fn App.head_area(a: App, r: Room, k: Rack, i: u64) -> Area {
 fn App.song_area(a: App, r: Room, k: Rack, i: u64) -> Area {
     if a.retro() { return a.old_song(r, k, i).tight(k.pitch) }
     let y = k.song(i, a.flow.unfold) - a.scroll.at + list_middle(r)
-    let x = panel_left(r, y + SONG_H / 2.0) + 14.0 - (if i == k.row { 16.0 } else { 0.0 })
+    let x = panel_left(r, y + SONG_H / 2.0) + 14.0 - (if i == k.row { 16.0 * a.flow.unfold } else if i == k.gone { 16.0 * a.flow.shut } else { 0.0 })
     r.crisp(Area { x, y, w: r.w - x + 20.0, h: SONG_H })
 }
 
@@ -339,7 +340,11 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.grip is .Some(g) && a.panel is .None {
         if t.kind == MOVED { a.haul(r, t.at) }
-        if g.freed(t) && a.let_go(r, t.at) { a.click(r) }
+        if g.freed(t) && a.let_go(r, t.at) {
+            let under = a.touching(r)
+            a.strike(under)
+            a.click(r)
+        }
         if t.kind == MOVED || t.kind == RELEASED || t.code >= MOUSE { return }
     }
     if t.kind == SCROLLED && !(a.fold is .None) {
@@ -402,15 +407,17 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let chart = song.charts[a.chart]
     let wide = wing(r)
     let rate = a.mods.rate()
-    let stars = a.stars_of(chart)
+    let g = a.gauge
+    let stars = g.stars.to_f64()
     let tone = star_tone(stars)
     let top = Area { x: -60.0, y: -14.0, w: wide + 60.0, h: 252.0 }
     c.shadow(Area { x: top.x, y: top.y + 4.0, w: top.w, h: top.h }, 12.0, 18.0, 0x66000000, SLANT)
     c.ramp(top, 12.0, BASE, faded(BASE, 0.84), true, SLANT)
     let low: f32 = if r.pad > 0.0 { 6.0 } else { 0.0 }
     let room = wide - 72.0
-    c.print(fitted(song.title, 27.0, .Bold, room), P { x: 26.0, y: 38.0 + low }, 27.0, .Bold, WHITE, 0.0)
-    c.print(fitted(song.artist, 16.0, .Plain, room), P { x: 26.0, y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85), 0.0)
+    let fresh = rushed(((a.now - a.swapped) / 0.4).clamp(0.0, 1.0).to_f32())
+    c.print(fitted(song.title, 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
+    c.print(fitted(song.artist, 16.0, .Plain, room), P { x: 26.0 - 38.0 * (1.0 - fresh), y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85 * fresh), 0.0)
     let count = a.plays()
     let plays = "${grouped(count)} ${if count == 1 { "play" } else { "plays" }}"
     let pill = measure(plays, 14.0, .Bold) + 48.0
@@ -419,11 +426,11 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     c.icon(ICON_PLAY, P { x: 48.0, y }, 12.0, WHITE)
     c.write(plays, P { x: 61.0, y }, 14.0, .Bold, WHITE, 0.0)
     c.icon(ICON_CLOCK, P { x: pill + 56.0, y }, 15.0, faded(WHITE, 0.7))
-    let length = clock(chart.length / rate)
+    let length = clock(g.length.to_f64())
     c.write(length, P { x: pill + 70.0, y }, 14.0, .Bold, if rate == 1.0 { WHITE } else { GOOD }, 0.0)
     let x = pill + 70.0 + measure(length, 14.0, .Bold) + 28.0
     c.icon(ICON_TEMPO, P { x, y }, 15.0, faded(WHITE, 0.7))
-    c.write("${fixed(chart.bpm * rate, 0)} BPM", P { x: x + 14.0, y }, 14.0, .Bold, if rate == 1.0 { WHITE } else { GOOD }, 0.0)
+    c.write("${fixed(g.bpm.to_f64(), 0)} BPM", P { x: x + 14.0, y }, 14.0, .Bold, if rate == 1.0 { WHITE } else { GOOD }, 0.0)
     let box = Area { x: -60.0, y: 142.0, w: wide + 28.0, h: 82.0 }
     c.rim(box, 10.0, DEEP, tone, 2.0)
     c.slab(Area { x: box.x + 2.0, y: 144.0, w: box.w + 2.0, h: 32.0 }, 8.0, mixed(DEEP, tone, 0.26))
@@ -434,15 +441,14 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let after = 46.0 + tag + measure(name, 15.0, .Bold)
     c.write(fitted("mapped by ${song.mapper}", 13.0, .Plain, (wide - 60.0 - after).max(0.0)), P { x: after, y: 160.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.0)
     let at: f32 = 22.0
-    for (icon, n) in [(ICON_CIRCLE, a.facts.circles), (ICON_SLIDER, a.facts.sliders), (ICON_SPINNER, a.facts.spinners)] {
+    for (icon, n) in [(ICON_CIRCLE, g.circles.round().to_u64()), (ICON_SLIDER, g.sliders.round().to_u64()), (ICON_SPINNER, g.spinners.round().to_u64())] {
         if at + 28.0 + measure("$n", 12.5, .Bold) > wide - 366.0 { break }
         c.icon(icon, P { x: at + 6.5, y: 199.0 }, 13.0, faded(WHITE, 0.65))
         c.write("$n", P { x: at + 19.0, y: 199.0 }, 12.5, .Bold, WHITE, 0.0)
         at += 34.0 + measure("$n", 12.5, .Bold)
     }
-    if a.map is .Some(m) {
-        let (approach, hard) = quick_level(m)
-        let values = [("CS", m.size), ("AR", approach.to_f32()), ("OD", hard.to_f32()), ("HP", m.drain)]
+    if a.map is .Some(_) {
+        let values = [("CS", g.size), ("AR", g.approach), ("OD", g.hard), ("HP", g.drain)]
         for i in 0..values.len() { c.fact(P { x: wide - 366.0 + i.to_f32() * 77.0, y: 194.0 }, values[i].0, values[i].1, tone) }
     }
 }
@@ -477,19 +483,22 @@ fn Past.player(p: Past) -> str { if p.own { "You" } else if p.by.is_empty() { "G
 fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     let veil = c.veil
-    let near: Option<u64> = if a.panel is .None && a.screen is .Select { a.past_at(r) } else { .None }
+    let slide = c.slide
+    let first = (a.stack.at / LINE).max(0.0).to_u64()
     for place in 0..a.board.len() {
         let area = a.past_area(r, place)
         let out = (BOARD - area.y).max(area.y + area.h - BOARD - board_tall(r))
         if out > SLIPPING { continue }
-        c.veil = veil * (1.0 - out.max(0.0) / SLIPPING)
+        let in = a.row_in(if place > first { place - first } else { 0 })
+        c.veil = veil * (1.0 - out.max(0.0) / SLIPPING) * in
+        c.slide = P { x: slide.x - 60.0 * (1.0 - in), y: slide.y }
         let past = a.library.pasts[a.board[place]]
-        let over = near == .Some(place)
+        let h = a.heat(4000 + place)
         let tone = rank_tone(past.grade)
         let end = area.x + area.w
         let y = area.y + area.h / 2.0
         c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 8.0, 0x4D000000, SLANT)
-        c.slab(area, 10.0, if over { BRIGHT } else if place == 0 { RAISED } else { BASE })
+        c.slab(area, 10.0, mixed(if place == 0 { RAISED } else { BASE }, BRIGHT, h.warm))
         c.ramp(Area { x: end - 196.0, y: area.y, w: 196.0, h: area.h }, 10.0, BRIGHT, mixed(BRIGHT, tone, 0.38), true, SLANT)
         c.slab(Area { x: end - 44.0, y: area.y, w: 44.0, h: area.h }, 10.0, tone)
         c.slab(Area { x: end - 44.0, y: area.y, w: 20.0, h: area.h }, 0.0, tone)
@@ -509,12 +518,15 @@ fn App.draw_board(a: App, mut c: Paint) needs { Mac } {
         c.write("${fixed(past.accuracy * 100.0, 2)}%", P { x: end - 220.0, y: y + 7.0 }, 13.0, .Bold, WHITE, 1.0)
         c.write(grouped(past.total), P { x: end - 64.0, y }, 19.0, .Bold, WHITE, 1.0)
         c.print(past.grade, P { x: end - 23.0, y }, 21.0, .Round, WHITE, 0.5)
+        if h.flash > 0.0 { c.slab(area, 10.0, faded(WHITE, 0.3 * h.flash)) }
     }
     c.veil = veil
+    c.slide = slide
     if a.board.is_empty() {
         let area = board_line(r, BOARD)
-        c.slab(area, 10.0, faded(BASE, 0.85))
-        c.write("No scores yet", P { x: 26.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.0)
+        let in = a.row_in(0)
+        c.slab(area, 10.0, faded(BASE, 0.85 * in))
+        c.write("No scores yet", P { x: 26.0, y: area.y + area.h / 2.0 }, 14.0, .Plain, faded(WHITE, 0.6 * in), 0.0)
     }
 }
 
@@ -556,7 +568,7 @@ fn Paint.badge(mut c: Paint, at: P, grade: str, k: f32) -> f32 needs { Mac } {
     wide
 }
 
-fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, over: bool) needs { Mac } {
+fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, h: Heat) needs { Mac } {
     let song = a.library.songs[a.song]
     let chart = song.charts[at]
     let on = at == a.chart
@@ -568,7 +580,7 @@ fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, over: bool) needs {
     if on { c.shadow(area, 10.0, 18.0, faded(tone, 0.55 * a.flow.step * k), 0.0) }
     c.plate(area, 10.0, faded(tone, k))
     c.icon(ICON_RING, P { x: area.x + 17.0, y }, 17.0, faded(if stars < 6.5 { 0xA6000000 } else { 0xA6FFFFFF }, k))
-    let base = if over && !on { BRIGHT } else { RAISED }
+    let base = if on { RAISED } else { mixed(RAISED, BRIGHT, h.warm) }
     c.ramp(Area { x: area.x + 34.0, y: area.y, w: area.w - 34.0, h: area.h }, 10.0, faded(base, k), faded(mixed(base, tone, if on { 0.34 } else { 0.12 }), k), true, 0.0)
     let x = area.x + 46.0
     if a.top_of(chart) is .Some(i) {
@@ -580,9 +592,12 @@ fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, over: bool) needs {
     c.write(fitted("mapped by ${song.mapper}", 12.0, .Plain, (area.x + area.w - 40.0 - after).max(0.0)), P { x: after, y: y - 9.0 }, 12.0, .Plain, faded(WHITE, 0.65 * k), 0.0)
     let tag = c.stars_tag(P { x, y: y + 10.5 }, stars, 11.0)
     for n in 0..10u64 { c.icon(ICON_STAR, P { x: x + tag + 14.0 + n.to_f32() * 13.0, y: y + 10.5 }, 11.0, faded(if stars >= n.to_f64() + 0.5 { tone } else { 0x2AFFFFFF }, k)) }
+    let light = 0.3 * h.flash + (if on { 0.08 * a.beaten() } else { 0.0 })
+    if light > 0.0 { c.plate(area, 10.0, faded(WHITE, light * k)) }
 }
 
-fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { Mac } {
+fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64) needs { Mac } {
+    let h = a.heat(2000000 + i)
     let e = a.shelves[a.shelf].entries[i]
     let song = a.library.songs[e.song]
     let open = i == a.entry
@@ -594,17 +609,17 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { M
         if open { c.shadow(area, 10.0, 18.0, faded(star_tone(stars), 0.55 * a.flow.step), 0.0) }
         c.plate(area, 10.0, star_tone(stars))
         if open { c.icon(ICON_RING, P { x: area.x + 11.0, y: area.y + 36.0 }, 13.0, if stars < 6.5 { 0xB0000000 } else { 0xD0FFFFFF }) }
-        left += if open { 22.0 } else { 6.0 }
+        left += if open { 6.0 + 16.0 * a.flow.unfold } else { 6.0 }
     } else if open {
         c.plate(area, 10.0, WHITE)
         c.icon(ICON_DOWN, P { x: area.x + 11.0, y: area.y + 36.0 }, 12.0, BASE)
-        left += 20.0
+        left += 20.0 * a.flow.unfold
     }
     let whole = Area { x: left, y: area.y, w: area.x + area.w - left, h: area.h }
-    let base = if over || (open && e.solo) { RAISED } else { BASE }
+    let base = if open && e.solo { RAISED } else { mixed(BASE, RAISED, h.warm) }
     c.plate(whole, 10.0, base)
     let art = Area { x: left + 150.0, y: area.y, w: whole.w - 150.0, h: area.h }
-    c.thumb(art, 0.0, song.back, if over { 1.0 } else { 0.92 }, 0.0)
+    c.thumb(art, 0.0, song.back, 0.88 + 0.12 * h.warm, 0.0)
     let split = c.room.snap(art.x + c.slide.x + art.w * 0.35) - art.x - c.slide.x
     c.ramp(Area { x: art.x - 1.0, y: art.y, w: split + 1.0, h: art.h }, 0.0, base, faded(base, 0.72), true, 0.0)
     c.ramp(Area { x: art.x + split, y: art.y, w: art.w - split, h: art.h }, 0.0, faded(base, 0.72), faded(base, 0.2), true, 0.0)
@@ -616,37 +631,43 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64, over: bool) needs { M
         if a.top_of(chart) is .Some(n) { at += c.badge(P { x, y: area.y + 57.0 }, a.library.pasts[n].grade, 1.0) + 7.0 }
         at += c.stars_tag(P { x: at, y: area.y + 57.0 }, stars, 11.0) + 9.0
         c.print(fitted(chart.name, 13.0, .Bold, x + room - at), P { x: at, y: area.y + 57.0 }, 13.0, .Bold, WHITE, 0.0)
-        return
+    } else {
+        for k in 0..std.num.min(e.charts.len(), 24) {
+            let dot = Area { x: x + k.to_f32() * 10.0, y: area.y + 50.0, w: 7.0, h: 14.0 }
+            c.plate(Area { x: dot.x - 1.0, y: dot.y - 1.0, w: 9.0, h: 16.0 }, 4.5, 0x40000000)
+            c.plate(dot, 3.5, star_tone(if open { a.stars_of(song.charts[e.charts[k]]) } else { song.charts[e.charts[k]].stars }))
+        }
     }
-    for k in 0..std.num.min(e.charts.len(), 24) {
-        let dot = Area { x: x + k.to_f32() * 10.0, y: area.y + 50.0, w: 7.0, h: 14.0 }
-        c.plate(Area { x: dot.x - 1.0, y: dot.y - 1.0, w: 9.0, h: 16.0 }, 4.5, 0x40000000)
-        c.plate(dot, 3.5, star_tone(if open { a.stars_of(song.charts[e.charts[k]]) } else { song.charts[e.charts[k]].stars }))
-    }
+    let light = 0.3 * h.flash + (if open && e.solo { 0.08 * a.beaten() } else { 0.0 })
+    if light > 0.0 { c.plate(area, 10.0, faded(WHITE, light)) }
 }
 
 fn App.draw_list(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
     let k = a.rack()
-    let over = if a.screen is .Select { a.item_at(r) } else { Item.None }
     let veil = c.veil
-    c.veil = veil * k.spread
     for i in 0..a.shown.len() {
         let area = a.chart_area(r, k, i)
         if area.y < CREST - CHART_H - 14.0 || area.y > r.h { continue }
-        a.draw_chart(mut c, area, a.shown[i], if over is .Chart(n) { n == i } else { false })
+        c.veil = veil * k.spread
+        a.card_in(mut c, area.y, 620.0)
+        a.draw_chart(mut c, area, a.shown[i], a.heat(3000000 + i))
     }
     for i in 0..k.count {
         let area = a.song_area(r, k, i)
         if area.y < CREST - SONG_H - 14.0 || area.y > r.h { continue }
-        a.draw_song(mut c, area, i, if over is .Song(n) { n == i } else { false })
+        c.veil = veil * k.spread
+        a.card_in(mut c, area.y, 620.0)
+        a.draw_song(mut c, area, i)
     }
-    c.veil = veil
     for i in 0..k.heads {
         let area = a.head_area(r, k, i)
         if area.y < CREST - HEAD_TALL - 14.0 || area.y > r.h { continue }
-        a.draw_head(mut c, area, i, if over is .Head(n) { n == i } else { false })
+        c.veil = veil
+        a.card_in(mut c, area.y, 620.0)
+        a.draw_head(mut c, area, i)
     }
+    c.veil = veil
     if a.shelves.is_empty() { c.print("Nothing found", P { x: shelf(r) + 240.0, y: list_middle(r) - 40.0 }, 20.0, .Bold, faded(WHITE, 0.8), 0.5) }
 }
 
@@ -687,19 +708,19 @@ fn Paint.foot(mut c: Paint) {
     c.plate(Area { x: 0.0, y: r.h - FOOT, w: r.w, h: FOOT + 1.0 }, 0.0, BASE)
 }
 
-fn Paint.back_button(mut c: Paint, k: f32) needs { Mac } {
+fn Paint.back_button(mut c: Paint, k: f32, jump: f32, flash: f32) needs { Mac } {
     let area = back_area(c.room)
     c.shadow(area, 10.0, 8.0, 0x59000000, SLANT)
-    c.slab(Area { x: area.x, y: area.y, w: area.w + 10.0 * k, h: area.h }, 10.0, lit(PINK, k))
-    c.icon(ICON_LEFT, P { x: 28.0 - 3.0 * k, y: c.room.h - 26.0 }, 16.0, WHITE)
-    c.write("back", P { x: 46.0 + 3.0 * k, y: c.room.h - 26.0 }, 15.0, .Bold, WHITE, 0.0)
+    c.slab(Area { x: area.x, y: area.y, w: area.w + 16.0 * jump, h: area.h }, 10.0, mixed(lit(PINK, k), WHITE, 0.5 * flash))
+    c.icon(ICON_LEFT, P { x: 28.0 - 3.0 * jump, y: c.room.h - 26.0 }, 16.0, WHITE)
+    c.write("back", P { x: 46.0 + 5.0 * jump, y: c.room.h - 26.0 }, 15.0, .Bold, WHITE, 0.0)
 }
 
-fn Paint.foot_button(mut c: Paint, i: u64, icon: u32, name: str, tone: u32, k: f32, lively: bool) needs { Mac } {
+fn Paint.foot_button(mut c: Paint, i: u64, icon: u32, name: str, tone: u32, k: f32, flash: f32, lively: bool) needs { Mac } {
     let place = foot_area(c.room, i)
     let area = Area { x: place.x, y: place.y - 5.0 * k, w: place.w, h: place.h + 10.0 }
     c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 6.0, 0x66000000, SLANT)
-    c.slab(area, 10.0, if lively { mixed(BRIGHT, tone, 0.35) } else { lit(BRIGHT, k) })
+    c.slab(area, 10.0, mixed(if lively { mixed(BRIGHT, tone, 0.35) } else { lit(BRIGHT, k) }, WHITE, 0.5 * flash))
     let x = area.x + area.w / 2.0
     c.icon(icon, P { x: x + 3.0, y: area.y + 18.0 }, 18.0, tone)
     c.write(name, P { x, y: area.y + 42.0 }, 14.0, .Plain, WHITE, 0.5)
@@ -708,8 +729,10 @@ fn Paint.foot_button(mut c: Paint, i: u64, icon: u32, name: str, tone: u32, k: f
 
 fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
     let r = c.room
+    let k = a.flow.select
+    c.slide = P { y: (1.0 - k) * 110.0 }
     c.foot()
-    c.back_button(a.warm[SPOT_BACK])
+    c.back_button(a.warm[SPOT_BACK], a.springs[SPOT_BACK].at, a.heat(SPOT_BACK).flash)
     if a.mods.bits != 0 {
         let place = foot_area(r, 0)
         let label = "${a.mods.names()}  ×${fixed(a.worth(), 2)}"
@@ -718,7 +741,10 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
         c.slab(area, 7.0, FEET[0].2)
         c.write(label, P { x: area.x + 16.0, y: area.y + 14.0 }, 13.0, .Bold, INK, 0.0)
     }
-    for i in 0..FEET.len() { c.foot_button(i, FEET[i].0, FEET[i].1, FEET[i].2, a.warm[SPOT_MODS + i], (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options)) }
+    for i in 0..FEET.len() {
+        c.slide = P { y: (1.0 - late(k, i * 4 + 2)) * 110.0 }
+        c.foot_button(i, FEET[i].0, FEET[i].1, FEET[i].2, a.warm[SPOT_MODS + i], a.heat(SPOT_MODS + i).flash, (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options))
+    }
 }
 
 fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
@@ -729,21 +755,25 @@ fn App.draw_select(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.select
     let away = 1.0 - k
     c.veil = k
-    c.slide = P { x: away * 620.0 }
     a.draw_list(mut c)
+    c.slide = P { x: away * 620.0 }
     a.draw_rail(mut c, .Songs)
-    c.slide = P { x: away * -660.0 }
+    let tab = if a.detailed { a.flow.tab } else { 1.0 - a.flow.tab }
+    c.slide = P { x: (1.0 - late(k, 4)) * -660.0 - (1.0 - tab) * 60.0 }
+    c.veil = k * tab
     if a.detailed { a.draw_facts(mut c) } else {
         a.draw_board(mut c)
         a.draw_rail(mut c, .Board)
     }
+    c.veil = k
+    c.slide = P { x: away * -660.0 }
     a.draw_heading(mut c)
+    c.slide = P { x: (1.0 - late(k, 2)) * -660.0 }
     a.draw_tabs(mut c)
     c.slide = P { y: away * -130.0 }
     a.draw_filter(mut c)
     c.slide = P {}
     a.draw_mods(mut c)
-    c.slide = P { y: away * 110.0 }
     a.draw_feet(mut c)
     c.slide = P {}
     c.veil = 1.0

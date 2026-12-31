@@ -197,10 +197,8 @@ fn App.draw_tuner(a: App, mut c: Paint) needs { Mac } {
         c.veil = veil * k * (1.0 - over.max(0.0) / FRINGE)
         if a.mods.dials[t.at] != PLAIN[t.at] { c.draw_revert(area, a.pointer) }
         let span = a.mods.span(t.at)
-        let share: Option<f32> = .None
-        if span is .Some((low, high)) { share = .Some(((a.turned(t.at) - low) / (high - low)).clamp(0.0, 1.0).to_f32()) }
-        let yes: Option<bool> = if twist.dial is .Flag { .Some(a.mods.on(t.at)) } else { .None }
-        c.draw_dial(area, Face { name: twist.name.clone(), text: a.turn_text(t.at), sliding: span is .Some(_), share, yes, over: area.holds(a.pointer), lit: a.typing == .Some(t.at), held: a.dragged == .Some(DRAG_TWIST + t.at) })
+        let share: Option<f32> = if a.twist_share(t.at) is .Some(_) { .Some(a.twists[t.at]) } else { .None }
+        c.draw_dial(area, Face { name: twist.name.clone(), text: a.turn_text(t.at), sliding: span is .Some(_), share, yes: if twist.dial is .Flag { share } else { .None }, warm: a.heat(1300 + t.at).warm, lit: a.typing == .Some(t.at), held: a.dragged == .Some(DRAG_TWIST + t.at) })
     }
     c.slide = P {}
     c.veil = veil
