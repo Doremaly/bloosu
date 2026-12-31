@@ -57,7 +57,6 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
-- a pool of blood under the mania lanes: hits make waves in it, and its level is your health
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
 - health and failing
@@ -65,6 +64,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files
 - skins from your osu! library: pictures, fonts, colours and sounds
+- a built-in skin, Blood, with a pool of blood under the mania lanes: hits make waves in it, and its level is your health
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
 - search, sorting, a star range and a random song
