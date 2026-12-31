@@ -10,6 +10,8 @@
 #include <time.h>
 #ifdef _WIN32
 #include <io.h>
+#undef near
+#undef far
 #define isatty _isatty
 #else
 #include <unistd.h>
