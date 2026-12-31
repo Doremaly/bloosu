@@ -66,6 +66,7 @@ extern service Mac {
     fn picture_ready(id: u32, mut out: Room) -> u32 = "bc_picture_ready";
     fn pictures_cut(from: u32) = "bc_pictures_cut";
     fn pictures_clear() = "bc_pictures_clear";
+    fn pictures_count() -> u32 = "bc_pictures_count";
     fn png(path: [u8]) -> u32 = "bc_png";
     fn audio_open() -> u32 = "bc_audio_open";
     fn audio_rate() -> f64 = "bc_audio_rate";

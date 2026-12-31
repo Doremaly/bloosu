@@ -255,6 +255,7 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     if (files.lookup(plain(map.film)) ?? "").is_empty() || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
     let reel = a.watching.take()
     a.begin(move map, reel)
+    if a.play.album.song != .Some(a.song) { a.play.album.dress(a.look, a.settings, files, a.play.game.map) }
     a.play.album.open(mut board, a.song, files, a.skin_files())
     a.play.board = move board
     a.watching = move reel
@@ -446,8 +447,8 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         if a.play.lost() { a.lose() }
     }
     let at = if still { a.play.game.now } else { seen.max(a.play.game.now) }
-    a.play.draw(mut c, a.look, a.settings, at)
-    if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.look, a.settings, at) }
+    a.play.draw(mut c, a.play.album.look, a.settings, at)
+    if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
     let map = a.play.game.map
     let first = map.objects[0].start - map.preempt - SKIP_TO
     let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()

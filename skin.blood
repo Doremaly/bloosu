@@ -41,10 +41,11 @@ pub struct Look {
     track: Option<u32> = .None
     colours: Vec<u32> = []
     tint_ball: bool = false
-    over_number: bool = false
+    over_number: bool = true
     grows: bool = true
     turns: bool = true
     rate: f64 = 0.0
+    fonts: [str; 3] = ["default", "score", "score"]
 }
 
 const SMALL: u32 = 160
@@ -52,11 +53,12 @@ const MIDDLE: u32 = 512
 const LARGE: u32 = 1024
 const FRAMES: u64 = 120
 
-struct Shelf { files: Map<str, str> }
+struct Shelf { files: Map<str, str>, sharp: bool = true }
 
 fn Shelf.load(s: Shelf, name: str, most: u32) -> Option<Pic> needs { Mac } {
     let size = Room {}
     for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
+        if shrink < 1.0 && !s.sharp { continue }
         let .Some(path) = s.files.lookup("$name$tail") else { continue }
         let id = Mac.picture(path, most, mut size)
         if id < PICTURES { return .Some(Pic { id, w: size.w * shrink, h: size.h * shrink }) }
@@ -103,17 +105,16 @@ fn colour_of(text: str) -> Option<u32> {
     .Some(out)
 }
 
-fn Look.read(mut k: Look, text: str) -> (str, str, str) {
-    let (digits, score, combo) = ("default", "score", "score")
+fn Look.read(mut k: Look, text: str) {
     let combos: Vec<(str, u32)> = []
     for line in text.lines() {
         if line.trim().starts_with("//") { continue }
         let (key, value) = pair(line)
         let on = value.starts_with("1")
         match std.text.ascii_lower_str(key) {
-            "hitcircleprefix" => { digits = value.clone() }
-            "scoreprefix" => { score = value.clone() }
-            "comboprefix" => { combo = value.clone() }
+            "hitcircleprefix" => { k.fonts[0] = value.clone() }
+            "scoreprefix" => { k.fonts[1] = value.clone() }
+            "comboprefix" => { k.fonts[2] = value.clone() }
             "hitcircleoverlap" => { k.digits_lap = (real(value) ?? -2.0).to_f32() }
             "scoreoverlap" => { k.score_lap = (real(value) ?? 0.0).to_f32() }
             "combooverlap" => { k.combo_lap = (real(value) ?? 0.0).to_f32() }
@@ -129,18 +130,9 @@ fn Look.read(mut k: Look, text: str) -> (str, str, str) {
     }
     combos.sort_by { a, b => a.0.cmp(b.0) }
     for (_, c) in combos { k.colours.push(c) }
-    (digits, score, combo)
 }
 
-pub fn Look.load(skin: Skin) -> Look needs { Mac, std.sys.Fs } {
-    Mac.pictures_clear()
-    let s = Shelf { files: skin.files.clone() }
-    let k = Look { over_number: true }
-    let told = ("default", "score", "score")
-    if s.files.lookup("skin.ini") is .Some(path) {
-        let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] }
-        told = k.read(bytes.to_str() catch { std.Malformed { .. } => latin(bytes) })
-    }
+fn Look.gather(mut k: Look, s: Shelf) needs { Mac } {
     k.circle = s.one("hitcircle", MIDDLE)
     k.over = s.reel("hitcircleoverlay", "-", MIDDLE)
     k.head = s.one("sliderstartcircle", MIDDLE)
@@ -169,10 +161,76 @@ pub fn Look.load(skin: Skin) -> Look needs { Mac, std.sys.Fs } {
     k.spin_glow = s.one("spinner-glow", LARGE)
     k.spin_ring = s.one("spinner-approachcircle", LARGE)
     k.spin_clear = s.one("spinner-clear", LARGE)
-    k.digits = s.font(told.0, [])
-    k.score = s.font(told.1, ["dot", "percent"])
-    k.combo = s.font(told.2, ["x"])
+    k.digits = s.font(k.fonts[0], [])
+    k.score = s.font(k.fonts[1], ["dot", "percent"])
+    k.combo = s.font(k.fonts[2], ["x"])
+}
+
+pub fn Look.load(skin: Skin) -> Look needs { Mac, std.sys.Fs } {
+    Mac.pictures_clear()
+    let k = Look {}
+    if skin.files.lookup("skin.ini") is .Some(path) {
+        let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] }
+        k.read(bytes.to_str() catch { std.Malformed { .. } => latin(bytes) })
+    }
+    k.gather(Shelf { files: skin.files.clone() })
     k
+}
+
+fn either(a: Vec<Pic>, b: Vec<Pic>) -> Vec<Pic> { if a.is_empty() { b.clone() } else { a.clone() } }
+
+fn led(shown: bool, a: Vec<Pic>, b: Vec<Pic>) -> Vec<Pic> { if shown { either(a, b) } else { [] } }
+
+pub fn Look.under(k: Look, top: Look) -> Look {
+    let out = k.clone()
+    let own = !top.circle.is_empty()
+    out.circle = either(top.circle, k.circle)
+    out.over = either(top.over, k.over)
+    out.head = led(!(if own { top.head.is_empty() } else { k.head.is_empty() }), top.head, k.head)
+    out.head_over = either(top.head_over, k.head_over)
+    out.tail = led(!(if own { top.tail.is_empty() } else { k.tail.is_empty() }), top.tail, k.tail)
+    out.tail_over = either(top.tail_over, k.tail_over)
+    out.arrow = led(!out.circle.is_empty(), top.arrow, k.arrow)
+    out.approach = either(top.approach, k.approach)
+    out.ball = either(top.ball, k.ball)
+    out.follow = either(top.follow, k.follow)
+    out.tick = either(top.tick, k.tick)
+    out.path = either(top.path, k.path)
+    out.trail = either(top.trail, k.trail)
+    out.miss = either(top.miss, k.miss)
+    out.meh = either(top.meh, k.meh)
+    out.ok = either(top.ok, k.ok)
+    out.great = either(top.great, k.great)
+    out.digits = either(top.digits, k.digits)
+    out.score = either(top.score, k.score)
+    out.combo = either(top.combo, k.combo)
+    if !top.cursor.is_empty() {
+        out.cursor = top.cursor.clone()
+        out.middle = top.middle.clone()
+        out.turns = true
+    }
+    let old = !top.spin_back.is_empty() || (top.spin_top.is_empty() && !k.spin_back.is_empty())
+    out.spin_back = if old { either(top.spin_back, k.spin_back) } else { [] }
+    out.spin_disc = either(top.spin_disc, k.spin_disc)
+    out.spin_bottom = either(top.spin_bottom, k.spin_bottom)
+    out.spin_top = either(top.spin_top, k.spin_top)
+    out.spin_middle = either(top.spin_middle, k.spin_middle)
+    out.spin_nut = either(top.spin_nut, k.spin_nut)
+    out.spin_glow = either(top.spin_glow, k.spin_glow)
+    out.spin_ring = either(top.spin_ring, k.spin_ring)
+    out.spin_clear = either(top.spin_clear, k.spin_clear)
+    out
+}
+
+pub fn Look.dressed(k: Look, files: Map<str, str>, map: Beatmap, skin: bool, colours: bool) -> Look needs { Mac } {
+    let top = Look { fonts: k.fonts.clone() }
+    if skin { top.gather(Shelf { files: files.clone(), sharp: false }) }
+    let out = k.under(top)
+    if colours {
+        if map.border is .Some(_) { out.border = map.border }
+        if map.track is .Some(_) { out.track = map.track }
+    }
+    out
 }
 
 pub fn Look.frame(k: Look, frames: Vec<Pic>, at: f64) -> Pic {

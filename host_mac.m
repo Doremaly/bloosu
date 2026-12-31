@@ -984,6 +984,8 @@ void bc_pictures_cut(uint32_t from) {
 
 void bc_pictures_clear(void) { bc_pictures_cut(0); }
 
+uint32_t bc_pictures_count(void) { return g.pictures_len; }
+
 static CTFontRef font_of(uint32_t weight, double px) {
     static CFMutableDictionaryRef fonts;
     if (!fonts) fonts = CFDictionaryCreateMutable(NULL, 0, NULL, &kCFTypeDictionaryValueCallBacks);

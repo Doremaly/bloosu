@@ -52,6 +52,8 @@ pub struct Beatmap {
     paces: Vec<Pace> = []
     rests: Vec<Rest> = []
     colours: Vec<u32> = []
+    border: Option<u32> = .None
+    track: Option<u32> = .None
     objects: Vec<Object> = []
     scale: f32 = 1.0
     preempt: f64 = 1200.0
@@ -220,6 +222,8 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
         "[Colours]" => {
             let (key, value) = pair(line)
             let cells = value.split(",")
+            if key == "SliderBorder" { m.border = colour_of(value) }
+            if key == "SliderTrackOverride" { m.track = colour_of(value) }
             if key.starts_with("Combo") && cells.len() >= 3 {
                 m.colours.push((whole(cells[0])?.to_u32() << 16) | (whole(cells[1])?.to_u32() << 8) | whole(cells[2])?.to_u32())
             }

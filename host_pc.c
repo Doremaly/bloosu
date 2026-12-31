@@ -1259,6 +1259,8 @@ void bc_pictures_cut(uint32_t from) {
 
 void bc_pictures_clear(void) { bc_pictures_cut(0); }
 
+uint32_t bc_pictures_count(void) { return g.pictures_len; }
+
 static Face *face(const char *path, int index) {
     for (uint32_t i = 0; i < g.faces_len; i++) if (g.faces[i].index == index && !strcmp(g.faces[i].path, path)) return &g.faces[i];
     if (g.faces_len == FACES) return NULL;

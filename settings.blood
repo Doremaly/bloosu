@@ -31,6 +31,7 @@ namespace bloosu
     skin: str = ""
     map_sounds: bool = true
     map_colours: bool = true
+    map_skin: bool = true
     errors: bool = true
     error_size: f64 = 1.0
     video: bool = true
@@ -59,7 +60,7 @@ namespace bloosu
     order: u64 = 0
 }
 
-@derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -69,8 +70,9 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
 const PARTS: [(str, u32); 9] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 54] = [
+const KNOBS: [Knob; 55] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
+    Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
     Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
     Knob { part: 0, id: .FitCursor, name: "Cursor size follows the circle size", dial: .Flag },
@@ -131,6 +133,7 @@ fn bit(yes: bool) -> f64 { if yes { 1.0 } else { 0.0 } }
 pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
     match id {
         .Skin | .Folder => 0.0,
+        .MapSkin => bit(s.map_skin),
         .MapColours => bit(s.map_colours),
         .Cursor => s.cursor,
         .FitCursor => bit(s.fit_cursor),
@@ -190,6 +193,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
     let on = v > 0.5
     match id {
         .Skin | .Folder => {}
+        .MapSkin => { s.map_skin = on }
         .MapColours => { s.map_colours = on }
         .Cursor => { s.cursor = v }
         .FitCursor => { s.fit_cursor = on }

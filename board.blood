@@ -515,7 +515,7 @@ pub fn Board.speak(mut b: Board, at: f64, level: f32, rate: f64) needs { Mac } {
     }
 }
 
-pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES }
+pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {} }
 
 fn found(files: Map<str, str>, name: str) -> Option<str> {
     if files.lookup(name) is .Some(path) { return .Some(path) }
@@ -538,7 +538,6 @@ fn Album.page(mut a: Album, path: str) -> u64 needs { Mac } {
 }
 
 pub fn Album.open(mut a: Album, mut b: Board, song: u64, files: Map<str, str>, skin: Map<str, str>) needs { Mac } {
-    if a.song != .Some(song) { a.close() }
     a.song = .Some(song)
     for i in 0..b.sprites.len() {
         let (path, frames) = (b.sprites[i].path.clone(), std.num.min(b.sprites[i].frames, PICTURES.to_u64()))
@@ -549,6 +548,12 @@ pub fn Album.open(mut a: Album, mut b: Board, song: u64, files: Map<str, str>, s
             b.sprites[i].shots.push(if file.is_empty() { LOST_PAGE } else { a.page(file) })
         }
     }
+}
+
+pub fn Album.dress(mut a: Album, k: Look, s: Settings, files: Map<str, str>, map: Beatmap) needs { Mac } {
+    a.close()
+    a.first = Mac.pictures_count()
+    a.look = k.dressed(files, map, s.map_skin, s.map_colours)
 }
 
 pub fn Album.close(mut a: Album) needs { Mac } {

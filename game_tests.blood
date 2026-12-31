@@ -365,8 +365,8 @@ test "hit sounds take the bank of the note first, then of the timing point" {
 
 test "a skin's settings are read" {
     let k = Look {}
-    let told = k.read("[General]\nCursorExpand: 0\n[Colours]\nCombo2: 1,2,3\nCombo1: 255,0,0\nSliderBorder: 9,9,9\n[Fonts]\nHitCirclePrefix: numbers\nHitCircleOverlap: 6\n")
-    assert told.0 == "numbers" && told.1 == "score" && !k.grows && k.digits_lap == 6.0
+    k.read("[General]\nCursorExpand: 0\n[Colours]\nCombo2: 1,2,3\nCombo1: 255,0,0\nSliderBorder: 9,9,9\n[Fonts]\nHitCirclePrefix: numbers\nHitCircleOverlap: 6\n")
+    assert k.fonts[0] == "numbers" && k.fonts[1] == "score" && !k.grows && k.digits_lap == 6.0
     assert k.colours == [0xFFFF0000u32, 0xFF010203] && k.border == .Some(0xFF090909)
 }
 
@@ -454,4 +454,16 @@ test "every mod setting starts inside its own limits" {
         if PLAIN[i] < low || PLAIN[i] > high { outside += 1 }
     }
     assert sliding > 20 && outside == 0
+}
+
+fn pic(id: u32) -> Vec<Pic> { [Pic { id, w: 1.0, h: 1.0 }] }
+
+test "a map's skin covers the player's skin piece by piece" {
+    let mine = Look { circle: pic(1), over: pic(2), head: pic(3), arrow: pic(4), cursor: pic(5), middle: pic(6), spin_back: pic(7), trail: pic(8) }
+    let ring = mine.under(Look { over: pic(20) })
+    assert ring.circle[0].id == 1 && ring.over[0].id == 20 && ring.head[0].id == 3
+    let whole = mine.under(Look { circle: pic(21), cursor: pic(22), spin_top: pic(23) })
+    assert whole.circle[0].id == 21 && whole.over[0].id == 2 && whole.head.is_empty() && whole.arrow[0].id == 4
+    assert whole.cursor[0].id == 22 && whole.middle.is_empty() && whole.trail[0].id == 8 && whole.spin_back.is_empty() && whole.spin_top[0].id == 23
+    assert (Look {}).under(Look { arrow: pic(24) }).arrow.is_empty()
 }
