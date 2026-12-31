@@ -191,7 +191,10 @@ fn Game.feel(mut g: Game, i: u64, verdict: Verdict, stop: Option<Stop>, whole: b
     if !(verdict is .SmallBonus | .LargeBonus) { g.health.end(g.map.mods, g.forbids(verdict)) }
 }
 
-fn Game.closes(g: Game, i: u64) -> bool { i + 1 == g.map.objects.len() || g.map.objects[i + 1].fresh }
+fn Game.closes(g: Game, i: u64) -> bool {
+    if i + 1 == g.map.objects.len() { return g.map.mods.has(.TargetPractice) }
+    g.map.objects[i + 1].fresh && !(g.map.objects[i + 1].kind is .Spinner)
+}
 
 fn Game.feel_slider(mut g: Game, i: u64) {
     if g.health.failed { return }

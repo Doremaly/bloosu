@@ -82,6 +82,8 @@ pub fn Score.add(mut s: Score, v: Verdict) {
     if v.landed() || v is .SmallMiss { s.chain += peak.to_f64() * s.combo.to_f64().sqrt() }
 }
 
+fn Score.lose_tail(mut s: Score) { s.peak += Verdict.TailHit.peak() - Verdict.TickMiss.peak() }
+
 pub fn Score.flawless(m: Beatmap) -> Score {
     let s = Score {}
     let old = m.mods.asks(.Classic, CL_HEADS)

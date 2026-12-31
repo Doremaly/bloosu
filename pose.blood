@@ -5,6 +5,8 @@ const SWAYED: f64 = 7.0
 const EYE: f32 = 200.0
 const CLOSEST: f32 = 1.5
 const LONGER: f64 = 500.0
+const LINGERING: u64 = 24
+const LINGERS: f64 = 240.0
 
 @derive(Copy) pub struct Stance { at: P, x: f32 = 1.0, y: f32 = 1.0, turn: f32 = 0.0 }
 
@@ -82,7 +84,7 @@ pub fn Game.pose(g: Game, i: u64, at: f64) -> Stance {
     let out = Stance { at: g.map.spot(i) }
     if !g.bends { return out }
     if m.has(.Transform) {
-        let angle = i.to_f64() * o.fade / 1000.0
+        let angle = g.fates[i].lean
         let far = (o.preempt - o.fade) / 2.0 * (1.0 - eased(SETTLED, ((at - o.start + o.preempt + 1.0) / (o.preempt + 1.0)).clamp(0.0, 1.0)))
         out.at = out.at.plus(P { x: (far * angle.cos()).to_f32(), y: (far * angle.sin()).to_f32() })
     }
@@ -94,6 +96,7 @@ pub fn Game.pose(g: Game, i: u64, at: f64) -> Stance {
         let scale = EYE / (o.depth(at, m.dials[DP_DEPTH]) + EYE).max(1.0)
         return Stance { at: CENTRE.plus(out.at.minus(CENTRE).times(scale)), x: scale, y: scale }
     }
+    if i == 0 && g.gentle { return out }
     if m.has(.Grow) || m.has(.Deflate) {
         let from = m.dials[if m.has(.Grow) { GR_FROM } else { DF_FROM }]
         out.x = (from + (1.0 - from) * eased(SLOWED, k)).to_f32()
@@ -113,7 +116,7 @@ pub fn Game.head(g: Game, i: u64, at: f64) -> Stance {
     let o = g.map.objects[i]
     if !g.bends || !(o.kind is .Slider) { return out }
     if g.map.mods.has(.Wiggle) { out.at = out.put(g.sways[i].head(o, at)) }
-    if g.map.mods.has(.SpinIn) {
+    if g.map.mods.has(.SpinIn) && !(i == 0 && g.gentle) {
         let e = eased(SETTLED, o.arrived(at)).to_f32()
         out.x *= 2.0 - e
         out.y *= e
@@ -122,15 +125,31 @@ pub fn Game.head(g: Game, i: u64, at: f64) -> Stance {
     out
 }
 
+fn Object.pieces(o: Object) -> u64 { if o.kind is .Spinner { 1 + o.minor() + o.extra } else { 1 } }
+
+fn Game.lean_on(mut g: Game, i: u64, times: u64) { g.lean += times.to_f64() * g.map.objects[i].fade / 1000.0 }
+
+fn Game.bear(mut g: Game) {
+    while g.shown(g.born) {
+        let i = g.born
+        g.lean_on(i, g.map.objects[i].pieces() - 1)
+        g.fates[i].lean = g.lean
+        g.lean_on(i, 1)
+        g.born += 1
+    }
+}
+
 fn drawn_to(from: P, to: P, half: f64, passed: f64) -> P { from.plus(to.minus(from).times((1.0 - 0.5f64.pow(passed / half)).to_f32())) }
 
-fn Game.pull(mut g: Game, passed: f64) {
+fn Game.pull(mut g: Game, before: f64) {
     let m = g.map.mods
+    let passed = g.now - before
     let away = m.has(.Repel)
     if passed <= 0.0 || !(away || m.has(.Magnetised)) { return }
     let half = 3000.0 + (40.0 - 3000.0) * m.dials[MG_POWER]
     let i = g.next
-    while g.shown(i) {
+    while i > 0 && g.next - i < LINGERING && g.now - g.fates[i - 1].done_at < LINGERS { i -= 1 }
+    while i < g.born {
         let o = g.map.objects[i]
         let from = g.fates[i].place
         let goal = g.cursor
@@ -143,7 +162,7 @@ fn Game.pull(mut g: Game, passed: f64) {
                 goal = P { x: goal.x.max(low.x).min(high.x), y: goal.y.max(low.y).min(high.y) }
             }
         }
-        if o.kind is .Slider && !(g.fates[i].head is .None) { goal = goal.minus(o.along(g.progress(i))) }
+        if o.kind is .Slider && !(g.fates[i].head is .None) { goal = goal.minus(o.along(o.gone(before))) }
         if !(o.kind is .Spinner) && half > 0.0 { g.fates[i].place = drawn_to(from, goal, half, passed) }
         i += 1
     }
