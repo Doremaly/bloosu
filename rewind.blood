@@ -26,7 +26,7 @@ fn App.seek(mut a: App, to: f64) needs { Mac, std.sys.Fs } {
     }
     a.play.run(a.kit, goal)
     a.play.board.speak(goal, 0.0, 1.0)
-    a.play_song(goal, a.play.game.map.mods)
+    a.play_song(goal, a.play.game.map.mods, a.rate())
 }
 
 fn App.seek_part(a: App, r: Room) -> f64 { (a.pointer.x / r.w).clamp(0.0, 1.0).to_f64() }

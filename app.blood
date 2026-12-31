@@ -153,6 +153,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {
         hush()
+        Mac.song_volume(a.settings.loud())
         Mac.film_open("")
     }
 }
@@ -179,7 +180,7 @@ fn App.adjust(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
 
 fn App.worth(a: App) -> f64 { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) }
 
-fn App.rate(a: App) -> f64 { a.play.game.map.mods.rate() }
+fn App.rate(a: App) -> f64 { a.play.game.rate }
 
 fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + (if a.watches() { 0.0 } else { a.settings.offset * a.rate() }) }
 
@@ -259,7 +260,7 @@ fn App.launch(mut a: App) needs { Mac } {
     if a.settings.map_sounds { a.kit.open(a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
     a.kit.learn(mut a.play.board, a.library.songs[a.song].files)
     let first = a.play.game.map.objects[0].start
-    a.play_song((first - LEAD_IN * a.rate()).min(a.play.board.start), a.play.game.map.mods)
+    a.play_song((first - LEAD_IN * a.rate()).min(a.play.board.start), a.play.game.map.mods, a.rate())
     a.go(.Play)
 }
 
@@ -267,14 +268,15 @@ pub fn App.start(mut a: App) needs { Mac, std.sys.Fs } { if a.prepare() { a.laun
 
 pub fn App.enter(mut a: App) needs { Mac, std.sys.Fs } { if a.prepare() { a.go(.Load) } }
 
-fn App.play_song(mut a: App, from: f64, mods: Mods) needs { Mac } {
+fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
     let song = a.library.songs[a.song]
-    Mac.song_start(song.audio, from, mods.rate(), if mods.has(.Nightcore) { 1 } else { 0 })
+    let pitch = mods.pitch(rate)
+    Mac.song_start(song.audio, from, pitch, rate / pitch, if !mods.live() { 0 } else if mods.sings() { 2 } else { 1 })
     a.heard = .Some(a.song)
 }
 
 fn App.leave(mut a: App) needs { Mac } {
-    if a.halt is .Failed || a.rate() != 1.0 { a.heard = .None }
+    if a.halt is .Failed || a.play.game.map.mods.rate() != 1.0 || a.play.game.map.mods.live() { a.heard = .None }
     if a.halt is .Menu | .Aim { Mac.song_roll(1) }
     a.go(.Select)
 }
@@ -289,7 +291,11 @@ fn App.stop(mut a: App, halt: Halt) needs { Mac } {
     a.since = Mac.now() - 1.0
 }
 
-fn App.lose(mut a: App) needs { Mac } {
+fn App.lose(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.play.game.map.mods.again() && !a.watches() {
+        a.start()
+        return
+    }
     Mac.hit(a.kit.named("failsound", BREAK), a.settings.level(), 0.0, 0.0)
     a.stop(.Failed)
 }
@@ -333,7 +339,7 @@ fn App.choose_halt(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.skip(mut a: App, at: f64) needs { Mac } {
     let map = a.play.game.map
     let to = map.objects[0].start - map.preempt - SKIP_TO
-    if at < to - 500.0 { a.play_song(to, map.mods) }
+    if at < to - 500.0 { a.play_song(to, map.mods, a.rate()) }
     if a.play.game.finished() { a.play.board.end = 0.0 }
 }
 
@@ -384,7 +390,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.skip(when)
         return
     }
-    let level = a.settings.level()
+    let level = a.settings.level() * a.play.hit_level()
     if a.watches() {
         a.touch_replay(t, r)
         return
@@ -419,14 +425,17 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 
 fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
     let (live, seen) = (a.song_time(now), a.song_time(due))
-    let level = a.settings.level()
+    let level = a.settings.level() * a.play.hit_level()
     let still = !(a.halt is .None)
     if !still {
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
         a.play.drain(a.kit, level, 0.0)
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
-        a.play.board.speak(live, level, a.rate())
+        a.play.tock(a.kit, a.settings.level())
+        if a.play.game.map.mods.live() { Mac.song_tempo(a.rate()) }
+        if a.play.game.map.mods.has(.Muted) { Mac.song_volume(a.settings.loud() * a.play.song_level()) }
+        a.play.board.speak(live, a.settings.level(), a.rate())
         if a.play.lost() { a.lose() }
     }
     let at = if still { a.play.game.now } else { seen.max(a.play.game.now) }
@@ -572,7 +581,7 @@ fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
         return
     }
     let song = a.library.songs[a.song]
-    a.play_song(if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }, Mods {})
+    a.play_song(if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }, Mods {}, 1.0)
 }
 
 fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {

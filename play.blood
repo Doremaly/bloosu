@@ -32,6 +32,8 @@ pub struct Play {
     bloat: f32 = 1.0
     shut: f32 = 0.0
     bubbles: Vec<Bubble> = []
+    quiet: Swell = Swell {}
+    beaten: f64 = -1000000.0
     board: Board = Board {}
     album: Album = Album {}
 }
@@ -163,7 +165,7 @@ fn Play.leave(mut p: Play, at: f64, place: P) {
 pub fn Play.heard(mut p: Play) -> Vec<Event> {
     let (due, later): (Vec<Event>, Vec<Event>) = ([], [])
     for e in p.game.events { p.held_back.push(e) }
-    for e in p.held_back { if e.verdict is .TailHit && p.game.now < p.game.map.objects[e.object].end { later.push(e) } else { due.push(e) } }
+    for e in p.held_back { if e.verdict.ends() && p.game.now < p.game.map.objects[e.object].end { later.push(e) } else { due.push(e) } }
     p.held_back = move later
     due
 }
@@ -176,14 +178,14 @@ pub fn Play.lost(p: Play) -> bool {
 pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
     for e in p.heard() {
         if level > 0.0 { p.game.ring(k, e, level, tapped) }
-        if e.verdict.landed() { p.board.happen(.Sound, p.game.now, p.game.ear(e)) }
+        if e.verdict.landed() && !e.whole { p.board.happen(.Sound, p.game.now, p.game.ear(e)) }
     }
     for e in p.game.events {
         if p.game.lateness(e) is .Some(late) { p.slips.push(Slip { at: e.at, late }) }
         if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
         if e.verdict.landed() {
             p.popped = e.at
-            p.streak += 1
+            if !(e.verdict is .SmallHit) { p.streak += 1 }
             p.board.happen(.Hit, p.game.now, Ear {})
         }
         if e.verdict is .Miss | .TickMiss {
@@ -213,6 +215,7 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     let part = (ms / m.dials[FL_DELAY]).min(1.0).to_f32()
     p.torch = p.torch.plus(p.game.cursor.minus(p.torch).times(1.0 - (1.0 - part) * (1.0 - part)))
     p.disguise(ms)
+    p.swell()
 }
 
 fn soften(k: f32) -> f32 {

@@ -38,11 +38,11 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6 };
 static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
-enum { NOTHING = 7, FILED = 8 };
+enum { NOTHING = 7, FILED = 12 };
 static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
@@ -333,7 +333,8 @@ static struct {
 typedef struct { uint32_t id; float gain, pan; double at; uint32_t scene; double rate; } Shot;
 typedef struct { const float *data; uint32_t len; double at; float left, right; uint32_t scene; double rate; } Voice;
 typedef struct { _Atomic uint32_t id; _Atomic float gain, pan; uint32_t now, at; float level; } Loop;
-typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, made, hop, lap, seek; double from, slow, fast; bool warm; } Stretch;
+typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, hop, lap, seek, spare; double song, slow, fast; bool warm; } Stretch;
+typedef struct { float in[(CHUNK + 8) * 2]; size_t have; double at; } Glide;
 typedef struct { SDL_AudioStream *bend; void *file; stb_vorbis *ogg; drmp3 *mp3; float *wav; size_t wav_len, wav_at; int channels; bool dry; } Song;
 
 static struct {
@@ -343,16 +344,18 @@ static struct {
     bool alive;
     atomic_bool stop, ended;
     char *path;
-    double from, speed;
-    bool pitch;
+    double from, pitch, tempo, now, last, song;
+    _Atomic double want;
+    bool live, bends;
     float *tape;
+    double *pace;
     _Atomic uint64_t wrote, read;
     int64_t pos;
     bool rolling;
     atomic_bool ready;
     SDL_SpinLock lock;
     _Atomic uint32_t seq;
-    double mark_host, mark_ms;
+    double mark_host, mark_ms, mark_speed;
     bool mark_rolling;
     _Atomic float music;
     float music_now;
@@ -364,7 +367,7 @@ static struct {
     Voice voices[VOICES];
     _Atomic uint32_t stalls, heard;
     _Atomic uint64_t heard_us;
-} a = { .music = 1.0f, .speed = 1.0, .samples_len = FILED, .scene = 1 };
+} a = { .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 double bc_now(void) { return SDL_GetTicksNS() * 1e-9; }
 
@@ -1409,12 +1412,11 @@ uint32_t bc_png(const uint8_t *path, size_t len) {
     return ok;
 }
 
-static double song_ms(int64_t pos) { return pos / a.rate * a.speed * 1e3; }
-
 static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
     a.mark_host = host;
-    a.mark_ms = song_ms(a.pos);
+    a.mark_ms = a.song;
+    a.mark_speed = a.now;
     a.mark_rolling = rolling;
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
 }
@@ -1423,15 +1425,21 @@ static void render(float *out, uint32_t n, double host) {
     memset(out, 0, n * 8);
     if (SDL_TryLockSpinlock(&a.lock)) {
         bool ready = atomic_load_explicit(&a.ready, memory_order_acquire), rolling = a.rolling && ready;
-        if (ready) mark(host, rolling);
+        if (ready) {
+            uint64_t next = atomic_load_explicit(&a.read, memory_order_relaxed);
+            if (a.pos >= 0) a.now = atomic_load_explicit(&a.wrote, memory_order_acquire) > next ? a.pace[next % TAPE] : a.last;
+            mark(host, rolling);
+        }
         if (rolling) {
             uint32_t k = a.pos < 0 ? (uint32_t)MIN((int64_t)n, -a.pos) : 0;
             uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed);
             uint64_t have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
             uint32_t m = (uint32_t)MIN((uint64_t)(n - k), have);
             float want = atomic_load_explicit(&a.music, memory_order_relaxed), step = (want - a.music_now) / n;
+            double ran = k * a.now;
             for (uint32_t i = 0; i < m; i++) {
                 const float *s = a.tape + ((read + i) % TAPE) * 2;
+                ran += a.pace[(read + i) % TAPE];
                 float v = a.music_now + step * (k + i);
                 out[(k + i) * 2] = s[0] * v;
                 out[(k + i) * 2 + 1] = s[1] * v;
@@ -1440,7 +1448,10 @@ static void render(float *out, uint32_t n, double host) {
             atomic_store_explicit(&a.read, read + m, memory_order_release);
             bool ended = atomic_load_explicit(&a.ended, memory_order_acquire);
             if (k + m < n && !ended) atomic_fetch_add_explicit(&a.stalls, 1, memory_order_relaxed);
+            if (m) a.last = a.pace[(read + m - 1) % TAPE];
+            if (ended) ran += (n - k - m) * a.last;
             a.pos += ended ? n : k + m;
+            a.song += ran / a.rate * 1e3;
         }
         SDL_UnlockSpinlock(&a.lock);
     }
@@ -1527,6 +1538,7 @@ uint32_t bc_audio_open(void) {
     if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL)) a.rate = spec.freq;
     spec = (SDL_AudioSpec){ SDL_AUDIO_F32, 2, (int)a.rate };
     a.tape = calloc(TAPE, 8);
+    a.pace = calloc(TAPE, 8);
     a.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed, NULL);
     if (!a.stream) return 0;
     measure_device();
@@ -1628,16 +1640,19 @@ static uint32_t read_song(Song *s, float *out, uint32_t n) {
     return got > 0 ? (uint32_t)got / 8 : 0;
 }
 
-static bool spill(const float *from, size_t n, uint64_t *wrote) {
+static bool spill(const float *from, size_t n, uint64_t *wrote, double speed) {
     while (n > 0) {
-        size_t room = TAPE - (*wrote - atomic_load_explicit(&a.read, memory_order_acquire));
+        size_t held = *wrote - atomic_load_explicit(&a.read, memory_order_acquire), room = TAPE - held;
         if (atomic_load(&a.stop)) return false;
-        if (room < CHUNK) {
+        if (a.live ? held > (size_t)(a.rate * 0.06) : room < CHUNK) {
             SDL_Delay(5);
             continue;
         }
         size_t m = MIN(n, room);
-        for (size_t i = 0; i < m; i++) memcpy(a.tape + ((*wrote + i) % TAPE) * 2, from + i * 2, 8);
+        for (size_t i = 0; i < m; i++) {
+            memcpy(a.tape + ((*wrote + i) % TAPE) * 2, from + i * 2, 8);
+            a.pace[(*wrote + i) % TAPE] = speed;
+        }
         from += m * 2;
         n -= m;
         *wrote += m;
@@ -1651,8 +1666,9 @@ static void stretch_open(Stretch *t, int64_t start) {
     t->lap = (int64_t)(a.rate * 0.008);
     t->hop = (int64_t)(a.rate * 0.034);
     t->seek = (int64_t)(a.rate * 0.007);
-    t->from = (start + t->hop * 0.7) * a.speed - t->hop * 0.7;
-    t->base = (int64_t)floor(t->from) - t->seek - 1;
+    t->spare = a.live ? t->hop * 2 : 0;
+    t->song = start * a.tempo;
+    t->base = (int64_t)floor(t->song + t->hop * 0.7 * (a.tempo - 1.0)) - t->seek - 1 - t->spare;
     t->room = (size_t)(a.rate * 0.5) + CHUNK;
     t->in = calloc(t->room, 8);
     t->jolt = calloc(t->room, 4);
@@ -1669,11 +1685,11 @@ static void feel_jolts(Stretch *t) {
     }
 }
 
-static int64_t calm_hop(const Stretch *t, int64_t at) {
+static int64_t calm_hop(const Stretch *t, int64_t at, double speed) {
     double best = INFINITY;
     int64_t found = t->hop, step = (int64_t)(a.rate * 0.002);
     for (int64_t hop = t->hop - step * 8; hop <= t->hop + step * 8; hop += step) {
-        int64_t here = at + hop, there = (int64_t)llround(t->from + (t->made + hop) * a.speed) - t->base;
+        int64_t here = at + hop, there = (int64_t)llround(t->song + hop * speed + t->hop * 0.7 * (speed - 1.0)) - t->base;
         int64_t lo = MIN(here, there) - t->seek / 2, hi = MAX(here, there) + t->lap + t->seek / 2;
         float worst = 0.0f;
         for (int64_t i = MAX(0, lo); i < hi; i += 8) worst = MAX(worst, t->jolt[i]);
@@ -1711,11 +1727,12 @@ static bool stretch(Stretch *t, const float *more, size_t n, uint64_t *wrote) {
     t->have += n;
     feel_jolts(t);
     float out[8192 * 2];
-    int64_t ahead = (int64_t)((t->hop * 2) * MAX(1.0, a.speed)) + t->lap + t->seek * 2;
     for (;;) {
-        int64_t near = (int64_t)llround(t->from + t->made * a.speed) - t->base;
+        double speed = a.live ? atomic_load(&a.want) : a.tempo;
+        int64_t near = (int64_t)llround(t->song + t->hop * 0.7 * (speed - 1.0)) - t->base;
+        int64_t ahead = (int64_t)((t->hop * 2) * MAX(1.0, speed)) + t->lap + t->seek * 2;
         if (near + ahead > (int64_t)t->have) {
-            int64_t spent = MIN((int64_t)t->have, near - t->seek - 1);
+            int64_t spent = MIN((int64_t)t->have, near - t->seek - 1 - t->spare);
             if (spent > 0) {
                 memmove(t->in, t->in + spent * 2, (t->have - (size_t)spent) * 8);
                 memmove(t->jolt, t->jolt + spent, (t->have - (size_t)spent) * 4);
@@ -1725,7 +1742,7 @@ static bool stretch(Stretch *t, const float *more, size_t n, uint64_t *wrote) {
             }
             return true;
         }
-        int64_t at = t->warm ? best_fit(t, near) : near, hop = calm_hop(t, at);
+        int64_t at = t->warm ? best_fit(t, near) : near, hop = calm_hop(t, at, speed);
         const float *x = t->in + at * 2;
         memcpy(out, x, (size_t)hop * 8);
         for (int64_t i = 0; t->warm && i < t->lap * 2; i++) {
@@ -1734,19 +1751,50 @@ static bool stretch(Stretch *t, const float *more, size_t n, uint64_t *wrote) {
         }
         memcpy(t->tail, x + hop * 2, (size_t)t->lap * 8);
         t->warm = true;
-        t->made += hop;
-        if (!spill(out, (size_t)hop, wrote)) return false;
+        t->song += hop * speed;
+        if (!spill(out, (size_t)hop, wrote, speed * a.pitch)) return false;
     }
+}
+
+static float between(const float *x, float t) {
+    float a = x[-2], b = x[0], c = x[2], d = x[4];
+    return b + 0.5f * t * (c - a + t * (2.0f * a - 5.0f * b + 4.0f * c - d + t * (3.0f * (b - c) + d - a)));
+}
+
+static bool glide(Glide *v, const float *more, size_t n, uint64_t *wrote) {
+    memcpy(v->in + v->have * 2, more, n * 8);
+    v->have += n;
+    for (;;) {
+        float out[SLICE * 2];
+        double speed = atomic_load(&a.want);
+        size_t m = 0;
+        for (; m < SLICE && (size_t)v->at + 2 < v->have; m++, v->at += speed) {
+            const float *x = v->in + (size_t)v->at * 2;
+            float part = (float)(v->at - floor(v->at));
+            out[m * 2] = between(x, part);
+            out[m * 2 + 1] = between(x + 1, part);
+        }
+        if (m == 0) break;
+        if (!spill(out, m, wrote, speed)) return false;
+    }
+    size_t spent = MIN(v->have, (size_t)v->at - 1);
+    memmove(v->in, v->in + spent * 2, (v->have - spent) * 8);
+    v->have -= spent;
+    v->at -= spent;
+    return true;
 }
 
 static int SDLCALL decode(void *ctx) {
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
-    bool bend = a.speed != 1.0 && !a.pitch;
+    bool slides = a.live && a.bends, bend = a.live ? !a.bends : a.tempo != 1.0;
+    double read = slides ? 1.0 : a.pitch, speed = a.pitch * a.tempo;
     Song song;
-    bool more = open_song(&song, a.path, a.pitch ? a.rate / a.speed : a.rate);
-    int64_t start = (int64_t)llround(a.from * 1e-3 * a.rate / a.speed);
+    bool more = open_song(&song, a.path, a.rate / read);
+    int64_t start = (int64_t)llround(a.from * 1e-3 * a.rate / speed);
     Stretch t = { 0 };
+    Glide v = { .have = 1, .at = 1.0 };
     int64_t drop = MAX(0, start);
+    if (slides) drop = (int64_t)llround(drop * speed);
     if (bend) {
         stretch_open(&t, drop);
         drop = t.base;
@@ -1759,7 +1807,7 @@ static int SDLCALL decode(void *ctx) {
         if (n == 0) break;
         uint32_t skip = (uint32_t)MIN((int64_t)n, MAX(0, drop));
         drop -= skip;
-        more = bend ? stretch(&t, chunk + skip * 2, n - skip, &wrote) : spill(chunk + skip * 2, n - skip, &wrote);
+        more = slides ? glide(&v, chunk + skip * 2, n - skip, &wrote) : bend ? stretch(&t, chunk + skip * 2, n - skip, &wrote) : spill(chunk + skip * 2, n - skip, &wrote, speed);
     }
     memset(chunk, 0, sizeof chunk);
     for (int i = 0; bend && more && i < 2; i++) more = stretch(&t, chunk, CHUNK, &wrote);
@@ -1774,10 +1822,10 @@ static int SDLCALL decode(void *ctx) {
     return 0;
 }
 
-void bc_song_start(const uint8_t *path, size_t len, double from, double speed, uint32_t pitch) {
+void bc_song_start(const uint8_t *path, size_t len, double from, double pitch, double tempo, uint32_t live) {
     atomic_fetch_add(&a.scene, 1);
     if (!a.alive) {
-        a.speed = speed;
+        a.mark_speed = pitch * tempo;
         a.mark_host = bc_now();
         a.mark_ms = from;
         a.mark_rolling = true;
@@ -1792,10 +1840,15 @@ void bc_song_start(const uint8_t *path, size_t len, double from, double speed, u
     a.read = 0;
     a.ended = false;
     a.from = from;
-    a.speed = speed;
-    a.pitch = pitch != 0 && speed != 1.0;
+    a.pitch = pitch;
+    a.tempo = tempo;
+    a.live = live != 0;
+    a.bends = live == 2;
+    a.now = a.last = pitch * tempo;
+    a.want = pitch * tempo;
+    a.song = from;
     a.music_now = 0.0f;
-    a.pos = (int64_t)llround(from * 1e-3 * a.rate / speed);
+    a.pos = (int64_t)llround(from * 1e-3 * a.rate / a.now);
     mark(bc_now(), false);
     SDL_UnlockSpinlock(&a.lock);
     free(a.path);
@@ -1805,17 +1858,27 @@ void bc_song_start(const uint8_t *path, size_t len, double from, double speed, u
 }
 
 double bc_song_at(double host) {
-    double from, ms;
+    double from, ms, speed;
     bool rolling;
     uint32_t seq;
     do {
         seq = atomic_load_explicit(&a.seq, memory_order_acquire);
         from = a.mark_host;
         ms = a.mark_ms;
+        speed = a.mark_speed;
         rolling = a.mark_rolling;
         atomic_thread_fence(memory_order_acquire);
     } while ((seq & 1) || seq != atomic_load_explicit(&a.seq, memory_order_acquire));
-    return rolling ? ms + (host - from - a.latency) * 1e3 * a.speed : ms;
+    return rolling ? ms + (host - from - a.latency) * 1e3 * speed : ms;
+}
+
+void bc_song_tempo(double speed) {
+    atomic_store(&a.want, speed);
+    if (a.alive) return;
+    double now = bc_now();
+    a.mark_ms = bc_song_at(now);
+    a.mark_host = now;
+    a.mark_speed = speed;
 }
 
 void bc_song_roll(uint32_t on) {

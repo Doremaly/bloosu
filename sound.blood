@@ -8,6 +8,9 @@ pub const TICK: u32 = 4
 pub const BREAK: u32 = 5
 pub const BELL: u32 = 6
 pub const SILENT: u32 = 7
+pub const KICK: u32 = 8
+pub const HAT: u32 = 9
+pub const CLICK: u32 = 10
 
 @derive(Copy) struct Noise { seed: u32 = 0x9E3779B9, last: f32 = 0.0 }
 
@@ -37,6 +40,9 @@ fn voice(id: u32, t: f64, mut n: Noise) -> f32 {
         3 => (n.next() * 0.5 + n.sharp() * 0.6) * (decay(t, 0.03) * 0.7 + (if t < 0.02 { decay((t % 0.0095), 0.002) } else { 0.0 })) * 0.55,
         4 => wave(1240.0 * t) * decay(t, 0.012) * 0.45,
         5 => wave(150.0 * t + 14.0 * (1.0 - (-t / 0.08).exp())) * decay(t, 0.11) * 0.6,
+        8 => wave(48.0 * t + 3.4 * (1.0 - (-t / 0.03).exp())) * decay(t, 0.11) * 0.95 + n.sharp() * decay(t, 0.003) * 0.3,
+        9 => n.sharp() * decay(t, 0.022) * 0.7,
+        10 => (wave(1760.0 * t) * 0.6 + wave(3520.0 * t) * 0.25) * decay(t, 0.03) * 0.6,
         _ => (wave(1318.5 * t) * 0.5 + wave(3955.5 * t) * 0.2) * decay(t, 0.09) * 0.5,
     }
 }
@@ -44,7 +50,7 @@ fn voice(id: u32, t: f64, mut n: Noise) -> f32 {
 pub fn synth(id: u32, rate: f64) -> Vec<f32> {
     let life = match id {
         0 | 4 => 0.18,
-        1 | 3 => 0.4,
+        1 | 3 | 8 | 9 | 10 => 0.4,
         _ => 0.8,
     }
     let total = (life * rate).to_u64()
@@ -59,7 +65,7 @@ pub fn synth(id: u32, rate: f64) -> Vec<f32> {
     out
 }
 
-pub fn load_sounds() needs { Mac } { for id in 0..7u32 { Mac.sample(id, synth(id, Mac.audio_rate())) } }
+pub fn load_sounds() needs { Mac } { for id in [TAP, WHISTLE, FINISH, CLAP, TICK, BREAK, BELL, KICK, HAT, CLICK] { Mac.sample(id, synth(id, Mac.audio_rate())) } }
 
 const BANKS: [str; 4] = ["normal", "normal", "soft", "drum"]
 const NAMES: [str; 4] = ["hitnormal", "hitwhistle", "hitfinish", "hitclap"]
@@ -76,7 +82,7 @@ fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> need
         for tail in [".wav", ".ogg", ".mp3"] { if name.ends_with(tail) { dot = name.len() - tail.len() } }
         let bare = name[..dot]
         let banked = bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
-        let extra = bare == "combobreak" || bare == "failsound" || bare == "spinnerbonus" || bare == "spinnerspin"
+        let extra = bare == "combobreak" || bare == "failsound" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "catch-banana" || bare.starts_with("nightcore-")
         if dot == name.len() || !(banked || (all && extra)) { continue }
         let path = files.lookup(name) ?? ""
         let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
@@ -127,6 +133,15 @@ fn Game.struck(g: Game, e: Event) -> (Tone, u8) {
     (t, if node < o.sounds.len() { o.sounds[node] } else { 0 })
 }
 
+fn Verdict.ends(v: Verdict) -> bool { v is .TailHit | .TailMiss | .SmallHit | .SmallMiss }
+
+fn Game.sounds_anyway(g: Game, e: Event) -> bool {
+    if !e.verdict.ends() || !g.map.mods.asks(.Classic, CL_TAILS) { return false }
+    if g.fates[e.object].head.landed() { return true }
+    for v in g.fates[e.object].parts { if v.landed() { return true } }
+    false
+}
+
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
     let o = g.map.objects[e.object]
     let pan = k.pan(e.place)
@@ -135,7 +150,7 @@ pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac
         Mac.hit(k.named("spinnerbonus", BELL), level * 0.7, 0.0, 0.0)
         return
     }
-    if !e.verdict.landed() { return }
+    if e.whole || !(e.verdict.landed() || g.sounds_anyway(e)) { return }
     if e.verdict is .TickHit && e.node == 0 {
         let t = g.map.tone(e.object, o.banks[0], e.at)
         Mac.hit(k.find(t.hit, "slidertick", t.custom, TICK), level * t.volume, pan, 0.0)

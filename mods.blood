@@ -334,10 +334,12 @@ pub fn Mods.rate(m: Mods) -> f64 {
     1.0
 }
 
+pub fn Mods.sings(m: Mods) -> bool { m.asks(.HalfTime, HT_PITCH) || m.asks(.DoubleTime, DT_PITCH) || m.asks(.WindUp, WU_PITCH) || m.asks(.WindDown, WD_PITCH) || m.asks(.AdaptiveSpeed, AS_PITCH) }
+
 pub fn Mods.pitch(m: Mods, rate: f64) -> f64 {
     if m.has(.Nightcore) { return PLAIN[NC_SPEED] }
     if m.has(.Daycore) { return PLAIN[DC_SPEED] }
-    if m.asks(.HalfTime, HT_PITCH) || m.asks(.DoubleTime, DT_PITCH) || m.asks(.WindUp, WU_PITCH) || m.asks(.WindDown, WD_PITCH) || m.asks(.AdaptiveSpeed, AS_PITCH) { rate } else { 1.0 }
+    if m.sings() { rate } else { 1.0 }
 }
 
 pub fn Mods.again(m: Mods) -> bool { m.asks(.SuddenDeath, SD_AGAIN) || m.asks(.Perfect, PF_AGAIN) || m.asks(.AccuracyChallenge, AC_AGAIN) }
