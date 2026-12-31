@@ -1,0 +1,110 @@
+namespace bloosu
+
+const WITHOUT_SIZES: u32 = 20_191_106
+const WITH_STARS: u32 = 20_140_609
+const TICKS_BEFORE_1970: i64 = 621_355_968_000_000_000
+
+fn Tape.real(mut t: Tape) -> f64 fails { BadReplay } { std.f64.from_bits(t.take(8)?.load_u64_le(0)) }
+
+fn Tape.small(mut t: Tape) -> f64 fails { BadReplay } { std.f32.from_bits(t.int()?).to_f64() }
+
+fn Tape.stars(mut t: Tape) -> f64 fails { BadReplay } {
+    let plain_stars = 0.0
+    for _ in 0..t.int()? {
+        let _ = t.take(1)?
+        let mods = t.int()?
+        let stars = if t.take(1)?[0] == 12 { t.small()? } else { t.real()? }
+        if mods == 0 { plain_stars = stars }
+    }
+    plain_stars
+}
+
+struct Entry { title: str, artist: str, mapper: str, audio: str, preview: f64, added: i64, folder: str, file: str, mode: u8, chart: Chart }
+
+fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
+    if version < WITHOUT_SIZES { let _ = t.int()? }
+    let artist = t.text()?
+    let _ = t.text()?
+    let title = t.text()?
+    let _ = t.text()?
+    let mapper = t.text()?
+    let name = t.text()?
+    let audio = t.text()?
+    let md5 = t.text()?
+    let file = t.text()?
+    let _ = t.take(7)?
+    let added = (t.take(8)?.load_u64_le(0).to_i64() - TICKS_BEFORE_1970) / 10_000_000
+    let _ = t.take(if version < WITH_STARS { 12 } else { 24 })?
+    let stars = 0.0
+    if version >= WITH_STARS {
+        stars = t.stars()?
+        for _ in 0..3u32 { let _ = t.stars()? }
+    }
+    let _ = t.take(4)?
+    let length = t.int()?.to_i32().to_f64()
+    let preview = t.int()?.to_i32().to_f64()
+    let beats: Vec<Beat> = []
+    for _ in 0..t.int()? {
+        let (beat, at) = (t.real()?, t.real()?)
+        if t.take(1)?[0] != 0 && beat > 0.0 { beats.push(Beat { at, length: beat.clamp(6.0, 60000.0) }) }
+    }
+    let _ = t.take(22)?
+    let mode = t.take(1)?[0]
+    let _ = t.text()?
+    let _ = t.text()?
+    let _ = t.take(2)?
+    let _ = t.text()?
+    let _ = t.take(10)?
+    let folder = t.text()?.replace("\\", "/").trim()
+    let _ = t.take(if version < WITH_STARS { 20 } else { 18 })?
+    Entry { title, artist, mapper, audio, preview, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5 } }
+}
+
+pub fn read_list(bytes: [u8], songs: str) -> Vec<Song> fails { BadReplay } {
+    let t = Tape { bytes }
+    let version = t.int()?
+    let _ = t.take(13)?
+    let _ = t.text()?
+    let out: Vec<Song> = []
+    let places: Map<str, u64> = Map.new()
+    for _ in 0..t.int()? {
+        let e = t.entry(version)?
+        if e.mode != 0 || e.folder.is_empty() { continue }
+        e.chart.file = "$songs/${e.folder}/${e.file}"
+        if places.lookup(e.folder) is .Some(i) {
+            out[i].charts.push(e.chart.clone())
+            continue
+        }
+        places.insert(e.folder.clone(), out.len())
+        out.push(Song { title: e.title.clone(), artist: e.artist.clone(), mapper: e.mapper.clone(), preview: e.preview, audio: e.audio.clone(), back: "", added: e.added, folder: "$songs/${e.folder}", charts: [e.chart.clone()] })
+    }
+    for s in mut out { s.charts.sort_by { a, b => order(a.stars, b.stars) } }
+    out
+}
+
+fn songs_dir(root: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let user = std.sys.Env.var("USERNAME") ?? std.sys.Env.var("USER") ?? ""
+    let settings: Option<str> = try std.sys.Fs.read_text("$root/osu!.$user.cfg")
+    let told = if settings is .Some(text) { set_in(text, "BeatmapDirectory") ?? "Songs" } else { "Songs" }
+    let dir = if std.path.is_abs(told) { told } else { "$root/$told" }
+    if std.sys.Fs.exists(dir) catch { std.sys.IoError { .. } => false } { dir } else { "$root/Songs" }
+}
+
+pub fn read_stable(root: str) -> Library needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, BadReplay } {
+    let dir = songs_dir(root)
+    let songs: Vec<Song> = []
+    if std.sys.Fs.exists("$root/osu!.db")? { songs = read_list(std.sys.Fs.read("$root/osu!.db")?, dir)? } else { songs = read_folders(dir) }
+    let skins: Vec<Skin> = []
+    for path in folders_in("$root/Skins") {
+        let files = listed(path)
+        let parts = path.split("/")
+        if files.contains("skin.ini") || files.contains("hitcircle.png") || files.contains("hitcircle@2x.png") { skins.push(Skin { name: parts[parts.len() - 1].clone(), maker: "", files }) }
+    }
+    Library { root: root.clone(), songs, skins, pasts: [] }
+}
+
+pub fn read_folders(dir: str) -> Vec<Song> needs { std.sys.Fs } {
+    let out: Vec<Song> = []
+    for path in folders_in(dir) { if read_folder(path) is .Some(s) { out.push(s.clone()) } }
+    out
+}

@@ -20,6 +20,7 @@ namespace bloosu
     skin: str = ""
     map_sounds: bool = true
     errors: bool = true
+    video: bool = true
     sort: u64 = 0
 }
 
@@ -93,6 +94,7 @@ const RIGHT_ARROW: u32 = 124
 const DOWN: u32 = 125
 const UP: u32 = 126
 const LEAD_IN: f64 = 1800.0
+const LONG_PATH: u64 = 4096
 const SKIP_TO: f64 = 1000.0
 const OUTRO: f64 = 1200.0
 const HALTS: [str; 3] = ["Continue", "Restart", "Leave"]
@@ -135,8 +137,8 @@ pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     Mac.pictures_clear()
     for i in 0..a.library.skins.len() {
         if a.library.skins[i].name != a.settings.skin { continue }
-        a.look = Look.load(a.library.root, a.library.skins[i])
-        a.kit.wear(a.library.root, a.library.skins[i].files)
+        a.look = Look.load(a.library.skins[i])
+        a.kit.wear(a.library.skins[i].files)
     }
 }
 
@@ -157,7 +159,10 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
         a.watched = Mods {}
     }
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
-    if !(screen is .Play) { hush() }
+    if !(screen is .Play) {
+        hush()
+        Mac.film_open("")
+    }
 }
 
 fn App.watches(a: App) -> bool { a.play.reel is .Some(_) }
@@ -185,8 +190,7 @@ fn App.rate(a: App) -> f64 { a.play.game.map.mods.rate() }
 fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + (if a.watches() { 0.0 } else { a.settings.offset * a.rate() }) }
 
 fn App.read_map(a: App, mods: Mods) -> Beatmap needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadMap } {
-    let hash = a.library.songs[a.song].charts[a.chart].hash
-    let map = Beatmap.modded(std.sys.Fs.read_text(a.library.path(hash))?, mods)?
+    let map = Beatmap.modded(std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)?, mods)?
     if map.objects.is_empty() { fail BadMap.NotMap }
     map
 }
@@ -218,18 +222,23 @@ pub fn App.start(mut a: App) needs { Mac, std.sys.Fs } {
         }
     }
     let first = map.objects[0].start
+    let files = a.library.songs[a.song].files
+    for name in files.keys_view() { if map.film.is_empty() && name.ends_with(".osb") { map.add_film(std.sys.Fs.read_text(files.lookup(name) ?? "") catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }) } }
+    let film = files.lookup(plain(map.film)) ?? ""
+    if film.is_empty() || !a.settings.video { map.film = "" }
+    Mac.film_open(if a.settings.video { film } else { "" })
     let reel = a.watching.take()
     a.begin(move map, reel)
     a.watching = move reel
     a.panel = .None
-    if a.settings.map_sounds { a.kit.open(a.library.root, a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
+    if a.settings.map_sounds { a.kit.open(a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
     a.play_song((first - LEAD_IN * a.rate()).min(0.0), a.play.game.map.mods)
     a.go(.Play)
 }
 
 fn App.play_song(mut a: App, from: f64, mods: Mods) needs { Mac } {
     let song = a.library.songs[a.song]
-    Mac.song_start(if song.audio.is_empty() { "" } else { a.library.path(song.audio) }, from, mods.rate(), if mods.has(.Nightcore) { 1 } else { 0 })
+    Mac.song_start(song.audio, from, mods.rate(), if mods.has(.Nightcore) { 1 } else { 0 })
     a.heard = .Some(a.song)
 }
 
@@ -351,6 +360,7 @@ fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if t.points() { a.pointer = P { x: t.x, y: t.y } }
+    if a.library.songs.is_empty() { return }
     match a.screen {
         .Select => a.touch_select(t, r),
         .Play => a.touch_play(t, r),
@@ -423,7 +433,7 @@ fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
         replay: "${a.today}-${chart.hash[..8]}-${g.total()}",
         own: true,
     }
-    a.record = if a.tops.lookup(chart.hash) is .Some(i) { a.library.pasts[i].total < past.total } else { true }
+    a.record = if a.top_of(chart) is .Some(i) { a.library.pasts[i].total < past.total } else { true }
     keep_own(a.home, a.library.pasts, past, a.play.tape) catch { std.sys.IoError { .. } => a.say("cannot save the score in ${folder(a.home)}") }
     a.library.pasts.push(move past)
     a.rank()
@@ -495,9 +505,10 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
 pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.sys.Fs } {
     c.start()
     a.height = c.room.h
+    if a.screen is .Select { a.take_dropped() }
     let quiet = !(a.screen is .Play) && now > a.awake
     match a.screen {
-        .Select => a.tick_select(mut c, now),
+        .Select => if a.library.songs.is_empty() { a.draw_empty(mut c) } else { a.tick_select(mut c, now) },
         .Play => a.tick_play(mut c, now, due),
         .Results => a.draw_results(mut c, now),
     }
@@ -512,6 +523,56 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         c.write(a.said, P { x: c.room.w / 2.0, y: 84.0 }, 15.0, .Bold, faded(WHITE, alpha), 0.5)
     }
     Mac.draw(c.items, INK)
+}
+
+fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
+    let name: Vec<u8> = Vec.filled(LONG_PATH, 0)
+    loop {
+        let n = Mac.dropped(mut name)
+        if n == 0 { return }
+        a.bring(name[..n].to_str() catch { std.Malformed { .. } => continue })
+    }
+}
+
+fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    if !plain(path).ends_with(".osz") {
+        a.say("only .osz files can be added")
+        return
+    }
+    let dir = unpack(path, "${folder(a.home)}/Songs") catch {
+        std.sys.IoError { path: at, .. } => {
+            a.say("cannot unpack the map: $at")
+            return
+        }
+        e => {
+            a.say("this .osz file cannot be read: $e")
+            return
+        }
+    }
+    let .Some(song) = read_folder(dir) else {
+        a.say("there are no osu! standard maps in this file")
+        a.discard(dir)
+        return
+    }
+    let known = a.library.chart_of(song.charts[0].hash)
+    let (title, at) = (song.title.clone(), if known is .Some(k) { k.0 } else { a.library.add(song.clone()) })
+    if known is .Some(k) && a.library.songs[k.0].folder != dir { a.discard(dir) }
+    a.heard = .None
+    a.query = ""
+    a.sift()
+    a.choose(at, 0)
+    a.say(if known is .Some(_) { "you already have $title" } else { "added $title" })
+}
+
+fn App.discard(mut a: App, dir: str) needs { Mac, std.sys.Fs } { std.sys.Fs.remove_tree(dir) catch { std.sys.IoError { path, .. } => a.say("cannot remove $path") } }
+
+fn App.draw_empty(a: App, mut c: Paint) needs { Mac } {
+    let (x, y) = (c.room.w / 2.0, c.room.h / 2.0)
+    c.frame(Area { x: x - 260.0, y: y - 110.0, w: 520.0, h: 220.0 }, 24.0, 0x10FFFFFF, 0x40FFFFFF, 2.0)
+    c.write("No maps yet", P { x, y: y - 44.0 }, 30.0, .Bold, WHITE, 0.5)
+    c.write("Drop an .osz file here", P { x, y: y + 4.0 }, 17.0, .Bold, faded(WHITE, 0.85), 0.5)
+    c.write("Maps are at osu.ppy.sh/beatmapsets", P { x, y: y + 34.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
+    c.write("If you have osu!, start Bloosu with --library and its folder", P { x, y: y + 62.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
 }
 
 fn App.watch(mut a: App, name: str) needs { Mac, std.sys.Fs } fails { Broken } {
@@ -552,7 +613,7 @@ fn App.fetch(a: App, past: Past) -> (Reel, Mods) needs { std.sys.Fs } fails { st
     let known = Mods.named(names)
     let .Some(mods) = known else { fail Broken.NoReplay }
     if past.own { return (read_play(a.home, past.replay)?, mods) }
-    let replay = Replay.parse(std.sys.Fs.read(a.library.path(past.replay))?)?
+    let replay = Replay.parse(std.sys.Fs.read(a.library.replay(past.replay))?)?
     (Reel { frames: replay.frames.clone(), pauses: replay.pauses.clone() }, mods)
 }
 
@@ -564,12 +625,11 @@ fn report() -> str needs { Mac } {
 
 @derive(Copy, Eq, Show) pub enum Broken { NoMaps, NoScreen, NoReplay, NoPicture }
 
-pub fn run(root: str, home: str, watched: str, measured: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } fails { Broken, std.sys.IoError, realm.Error } {
-    let library = Library.read(root)?
-    if library.songs.is_empty() { fail .NoMaps }
+pub fn run(move library: Library, home: str, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Fs, std.sys.Stdio } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
     load_sounds()
+    let root = library.root.clone()
     let a = App { library: move library, home: home.clone(), settings: Settings.read(home, root), play: Play.new(Beatmap {}), today: Mac.wall(), seed: (Mac.now() * 1000000.0).to_u64() | 1 }
     let own = read_own(home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
@@ -578,11 +638,13 @@ pub fn run(root: str, home: str, watched: str, measured: bool) needs { Mac, std.
         }
     }
     for p in own { a.library.pasts.push(p.clone()) }
+    if !a.library.trouble.is_empty() { a.say(a.library.trouble.clone()) }
     a.wear()
     a.sift()
     a.rank()
+    for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.music.to_f32())
-    if watched.is_empty() { a.choose(a.rows[0], 0) } else { a.watch(watched)? }
+    if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() && !a.rows.is_empty() { a.choose(a.rows[0], 0) }
     let c = Paint {}
     let t = Touch {}
     loop {

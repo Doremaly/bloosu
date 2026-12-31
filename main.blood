@@ -1,6 +1,6 @@
 namespace bloosu
 
-const USAGE: str = "bloosu [--library DIR] [--measure] [--watch REPLAY | --verify | --shots DIR REPLAY SECOND...]"
+const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --verify | --shots DIR REPLAY SECOND...]"
 
 fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
     std.sys.Stdio.eprintln(text)
@@ -12,7 +12,13 @@ pub fn main() -> u8 {
     provide { std.sys.Host, Mac } {
         let homes = data_homes()
         let home = homes[0].clone()
-        let root = find_osu(homes)
+        let roots: Vec<str> = []
+        if find_osu(homes) is .Some(root) { roots.push(root) }
+        let name: Vec<u8> = Vec.filled(LONG_PATH, 0)
+        let n = Mac.stable(mut name)
+        if find_stable(stable_homes(name[..n].to_str() ?? "")) is .Some(root) { roots.push(root) }
+        let brought: Vec<str> = []
+        let asked = ""
         let watched = ""
         let check = false
         let measured = false
@@ -26,30 +32,35 @@ pub fn main() -> u8 {
                 measured = true
             } else if args[i] == "--library" && i + 1 < args.len() {
                 i += 1
-                root = args[i].clone()
+                asked = args[i].clone()
+                roots = [asked.clone()]
             } else if args[i] == "--watch" && i + 1 < args.len() {
                 i += 1
                 watched = args[i].clone()
             } else if args[i] == "--shots" && i + 2 < args.len() {
                 shots = args[i + 1..].to_vec()
                 break
+            } else if !args[i].starts_with("--") {
+                brought.push(args[i].clone())
             } else {
                 std.sys.Stdio.eprintln(USAGE)
                 return 2
             }
             i += 1
         }
-        let game = args.is_empty()
+        let game = brought.len() == args.len()
         try {
-            if check { verify(root)? } else if !shots.is_empty() { take_shots(root, shots[0], shots[1], shots[2..])? } else { run(root, home, watched, measured)? }
+            let library = Library.gather(roots, home)?
+            if library.songs.is_empty() && !(asked.is_empty() && !check && shots.is_empty()) { fail Broken.NoMaps }
+            if check { verify(library)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..])? } else { run(move library, home, brought, watched, measured)? }
             0
         } catch {
             std.sys.IoError { path, .. } => give_up("cannot read $path", game),
-            Broken.NoMaps => give_up("no maps in $root", game),
+            Broken.NoMaps => give_up("no maps in $asked", game),
             Broken.NoScreen => give_up("cannot open the screen: ${screen_needs()} is not available", game),
             Broken.NoReplay => give_up("no replay $watched, or its map is missing", game),
             Broken.NoPicture => give_up("cannot write the pictures to ${shots[0]}", game),
-            e => give_up("cannot read the library in $root: $e", game),
+            e => give_up("cannot read the osu! library: $e", game),
         }
     }
 }

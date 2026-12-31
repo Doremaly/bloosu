@@ -1,7 +1,7 @@
 namespace bloosu
 
 const KEYS: [str; 51] = ["A", "S", "D", "F", "H", "G", "Z", "X", "C", "V", "§", "B", "Q", "W", "E", "R", "Y", "T", "1", "2", "3", "4", "6", "5", "=", "9", "7", "-", "8", "0", "]", "O", "U", "[", "I", "P", "Return", "L", "J", "'", "K", ";", "\\", ",", "/", "N", "M", ".", "Tab", "Space", "`"]
-const OPTIONS: u64 = 13
+const OPTIONS: u64 = 14
 const LEFT_KEY: u64 = 7
 const RIGHT_KEY: u64 = 8
 
@@ -30,6 +30,7 @@ fn App.rows_of(a: App) -> Vec<Row> {
         Row { name: "Skin", value: if s.skin.is_empty() { "built in" } else { s.skin.clone() } },
         Row { name: "Sounds from the map", value: on_off(s.map_sounds) },
         Row { name: "Hit error bar", value: on_off(s.errors) },
+        Row { name: "Video", value: on_off(s.video) },
     ]
 }
 
@@ -76,6 +77,7 @@ fn App.nudge(mut a: App, i: u64, up: bool) needs { Mac, std.sys.Fs } {
         10 => a.next_skin(up),
         11 => { a.settings.map_sounds = !a.settings.map_sounds }
         12 => { a.settings.errors = !a.settings.errors }
+        13 => { a.settings.video = !a.settings.video }
         _ => {
             a.waiting = i
             return

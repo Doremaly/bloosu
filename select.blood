@@ -33,11 +33,13 @@ pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
     a.scroll += a.song_y(a.row_of()) - before
     a.goal = a.centred()
     a.awake = a.awake.max(Mac.now() + 0.7)
+    a.library.open(song)
     a.peek()
     if !moved && a.heard is .Some(_) { return }
     a.chosen = Mac.now()
+    if a.library.songs[song].back.is_empty() && a.map is .Some(m) { a.library.songs[song].back = a.library.songs[song].files.lookup(plain(m.back)) ?? "" }
     let back = a.library.songs[song].back
-    if !back.is_empty() { Mac.cover(a.library.path(back)) }
+    if !back.is_empty() { Mac.cover(back) }
 }
 
 fn App.place_of(a: App, song: u64) -> u64 {
@@ -46,10 +48,11 @@ fn App.place_of(a: App, song: u64) -> u64 {
 }
 
 fn App.peek(mut a: App) needs { std.sys.Fs } {
+    if a.library.songs.is_empty() { return }
     a.map = (try a.read_map(a.mods)).ok()
-    let hash = a.library.songs[a.song].charts[a.chart].hash
+    let chart = a.library.songs[a.song].charts[a.chart]
     let found: Vec<(u64, u64)> = []
-    for i in 0..a.library.pasts.len() { if a.library.pasts[i].chart == hash { found.push((a.library.pasts[i].total, i)) } }
+    for i in 0..a.library.pasts.len() { if chart.is(a.library.pasts[i].chart) { found.push((a.library.pasts[i].total, i)) } }
     found.sort_by { x, y => y.0.cmp(x.0) }
     a.board = [f.1 for f in found]
 }
@@ -63,6 +66,10 @@ pub fn App.rank(mut a: App) needs { std.sys.Fs } {
     }
     a.peek()
 }
+
+fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup(c.hash) is .Some(i) { .Some(i) } else { a.tops.lookup(c.md5) } }
+
+fn Chart.level(c: Chart) -> str { if c.stars > 0.0 { fixed(c.stars, 2) } else { "–" } }
 
 fn Song.suits(s: Song, words: Vec<str>) -> bool {
     let all = std.text.ascii_lower_str("${s.title} ${s.artist} ${s.mapper}")
@@ -340,9 +347,9 @@ fn App.draw_list(a: App, mut c: Paint) needs { Mac } {
             if on { c.plate(area, 9.0, WHITE) } else if area.holds(a.pointer) { c.plate(area, 9.0, 0x18FFFFFF) }
             let tone = heat(chart.stars)
             c.disc(P { x: 38.0, y: y + CHART / 2.0 }, 5.0, tone)
-            c.write(fixed(chart.stars, 2), P { x: 52.0, y: y + CHART / 2.0 }, 13.0, .Bold, if on { INK } else { tone }, 0.0)
+            c.write(chart.level(), P { x: 52.0, y: y + CHART / 2.0 }, 13.0, .Bold, if on { INK } else { tone }, 0.0)
             c.write(fitted(chart.name, 13.5, .Bold, room - 112.0), P { x: 92.0, y: y + CHART / 2.0 }, 13.5, .Bold, if on { INK } else { faded(WHITE, 0.85) }, 0.0)
-            if a.tops.lookup(chart.hash) is .Some(i) {
+            if a.top_of(chart) is .Some(i) {
                 let grade = a.library.pasts[i].grade
                 c.write(grade, P { x: wide - 34.0, y: y + CHART / 2.0 }, 15.0, .Round, if on { mixed(medal(grade), INK, 0.45) } else { medal(grade) }, 1.0)
             }
@@ -371,7 +378,7 @@ fn App.draw_facts(a: App, mut c: Paint, x: f32, y: f32, wide: f32) needs { Mac }
     let chart = a.library.songs[a.song].charts[a.chart]
     let rate = a.mods.rate()
     let changed = rate != 1.0 || a.mods.has(.HardRock) || a.mods.has(.Easy)
-    let facts: Vec<(str, str)> = [(if changed { "stars, no mods" } else { "stars" }, fixed(chart.stars, 2)), ("length", clock(chart.length / rate)), ("bpm", fixed(chart.bpm * rate, 0))]
+    let facts: Vec<(str, str)> = [(if changed { "stars, no mods" } else { "stars" }, chart.level()), ("length", clock(chart.length / rate)), ("bpm", fixed(chart.bpm * rate, 0))]
     if a.map is .Some(m) {
         let (approach, hard) = quick_level(m)
         facts.push(("circle size", fixed(m.size.to_f64(), 1)))

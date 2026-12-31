@@ -56,6 +56,9 @@ pub struct Beatmap {
     fade: f64 = 400.0
     mods: Mods = Mods {}
     bank: u8 = 1
+    back: str = ""
+    film: str = ""
+    film_at: f64 = 0.0
 }
 
 pub const CENTRE: P = P { x: 256.0, y: 192.0 }
@@ -65,6 +68,7 @@ const EARLY: f64 = 24.0
 const STACKED: f32 = 3.0
 const TAIL_GRACE: f64 = 36.0
 const BONUS_GAP: u64 = 2
+const FILMS: [str; 9] = [".mp4", ".mov", ".avi", ".flv", ".mpg", ".wmv", ".m4v", ".mkv", ".webm"]
 
 fn order(a: f64, b: f64) -> Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
 
@@ -82,6 +86,43 @@ fn pair(line: str) -> (str, str) {
     let at = line.find(":") ?? line.len()
     if at == line.len() { return (line.trim(), "") }
     (line[..at].trim(), line[at + 1..].trim())
+}
+
+fn named_in(line: str, cell: str) -> str {
+    let from = line.find("\"") ?? line.len()
+    if from == line.len() { return cell.trim() }
+    let rest = line[from + 1..]
+    rest[..rest.find("\"") ?? rest.len()].clone()
+}
+
+fn is_film(name: str) -> bool {
+    let low = std.text.ascii_lower_str(name)
+    for tail in FILMS { if low.ends_with(tail) { return true } }
+    false
+}
+
+pub fn Beatmap.add_film(mut m: Beatmap, board: str) {
+    for line in board.lines() {
+        if !m.film.is_empty() { return }
+        if line.starts_with("Video,") || line.starts_with("1,") { m.read("[Events]", line, 0.0, mut false, mut []) catch { std.Malformed { .. } => continue } }
+    }
+}
+
+pub fn tempo(beats: Vec<Beat>, end: f64) -> f64 {
+    let spent: Map<u64, f64> = Map.new()
+    let (best, most): (u64, f64) = (0, -1.0)
+    for i in 0..beats.len() {
+        let from = if i == 0 { 0.0 } else { beats[i].at }
+        let to = if i + 1 < beats.len() { beats[i + 1].at } else { end }
+        let key = (beats[i].length * 1000.0).round().to_u64()
+        let sum = (spent.lookup(key) ?? 0.0) + (if beats[i].at > end { 0.0 } else { to - from })
+        spent.insert(key, sum)
+        if sum > most {
+            best = key
+            most = sum
+        }
+    }
+    if best == 0 { 0.0 } else { 60000000.0 / best.to_f64() }
 }
 
 fn Beatmap.place(m: Beatmap, x: str, y: str) -> P fails { std.Malformed } {
@@ -145,6 +186,14 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
                 let from = real(cells[1])? + shift
                 m.rests.push(Rest { from, to: from.max(real(cells[2])? + shift) })
             }
+            if cells.len() < 3 { return }
+            let name = named_in(line, cells[2])
+            let film = is_film(name)
+            if (cells[0] == "1" || cells[0] == "Video") && film && m.film.is_empty() {
+                m.film = name.clone()
+                m.film_at = (real(cells[1]) ?? 0.0) + shift
+            }
+            if (cells[0] == "0" || cells[0] == "1" || cells[0] == "Background" || cells[0] == "Video") && !film && m.back.is_empty() { m.back = name }
         }
         "[TimingPoints]" => m.read_timing(line.split(","), shift, mut marks)?,
         "[Colours]" => {

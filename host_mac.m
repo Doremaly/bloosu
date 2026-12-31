@@ -17,6 +17,7 @@
 #undef L
 #undef C
 #undef R
+#include "film.c"
 
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048 };
 enum { NOTHING = 7, FILED = 8 };
@@ -31,12 +32,12 @@ typedef struct { double at; float x, y; uint32_t kind, code; } Touch;
 typedef struct { float u, v, w, h, dx, dy, step, pad; } Slot;
 typedef struct { float w, h, scale, pad; } Room;
 typedef struct { double photon_ms, sound_ms, gpu_ms, lead_ms; uint32_t photons, sounds, frames, stalls; } Report;
-typedef struct { float size[2]; float scale, fade; float now[2]; float was[2]; } View;
+typedef struct { float size[2]; float scale, fade; float now[2]; float was[2]; float film[2]; } View;
 
 static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "using namespace metal;\n"
 "struct Inst { packed_float4 rect; packed_float4 p; uint fill; uint edge; uint kind; float q; };\n"
-"struct View { float2 size; float scale; float fade; float2 now; float2 was; };\n"
+"struct View { float2 size; float scale; float fade; float2 now; float2 was; float2 film; };\n"
 "struct V { float4 at [[position]]; float2 local; float2 half_size [[flat]]; float4 p [[flat]]; float4 fill [[flat]]; float4 edge [[flat]]; float2 uv; uint kind [[flat]]; float q [[flat]]; };\n"
 "struct Out { float4 colour [[color(0)]]; float mask [[color(1)]]; };\n"
 "static float4 tint(uint c) { return float4((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) / 255.0; }\n"
@@ -68,7 +69,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "static float leg(float2 p, float2 a, float2 b) { float2 d = b - a; float t = saturate(dot(p - a, d) / max(dot(d, d), 1e-6)); return length(p - a - d * t); }\n"
 "static float2 filling(float2 uv, float2 room, float2 image) { float2 k = room / image; float2 part = k / max(k.x, k.y); return (uv - 0.5) * part + 0.5; }\n"
 "static float4 over(float4 c, float a) { a *= c.a; return float4(c.rgb * a, a); }\n"
-"fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]]) {\n"
+"fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]], texture2d<float> film [[texture(6)]]) {\n"
 "  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
 "  float px = 1.0 / view.scale;\n"
 "  if (v.kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
@@ -80,6 +81,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    float d = length(v.local + v.half_size - v.p.xy);\n"
 "    return float4(0.0, 0.0, 0.0, mix(smoothstep(v.p.z, v.p.z * 1.4, d), 1.0, v.p.w));\n"
 "  }\n"
+"  if (v.kind == 9) return over(float4(film.sample(s, filling(v.uv, v.half_size * 2.0, view.film)).rgb * v.fill.rgb, v.fill.a), 1.0);\n"
 "  if (v.kind == 3) {\n"
 "    float2 room = v.half_size * 2.0;\n"
 "    float2 a = filling(v.uv, room, view.now), b = filling(v.uv, room, view.was);\n"
@@ -145,7 +147,8 @@ static struct {
     dispatch_source_t term;
     id<MTLBuffer> buffers[FLIGHT];
     uint32_t turn;
-    id<MTLTexture> atlas, mask, target, now, now_soft, was, was_soft;
+    id<MTLTexture> atlas, mask, target, now, now_soft, was, was_soft, films[FLIGHT];
+    uint32_t film;
     double cover_at;
     uint32_t cover_want;
     uint32_t pen_x, pen_y, shelf;
@@ -163,6 +166,7 @@ static struct {
     id<MTLTexture> pictures[PICTURES];
     uint32_t pictures_len, pictures_ready;
     Boss *boss;
+    NSMutableArray<NSURL *> *brought;
     Touch touches[RING];
     uint32_t head, tail, flags, buttons;
     float scale;
@@ -279,6 +283,13 @@ static void let_go(void) {
     g.kept_len = 0;
     memset(g.kept, 0, sizeof g.kept);
 }
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)drag { return NSDragOperationCopy; }
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)drag {
+    [g.brought addObjectsFromArray:[drag.draggingPasteboard readObjectsForClasses:@[ NSURL.class ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey : @YES }]];
+    g.flags |= TOUCHED;
+    poke();
+    return YES;
+}
 - (void)tick:(CADisplayLink *)link {
     g.due = link.targetTimestamp + link.duration;
     g.flags |= TICKED;
@@ -291,6 +302,11 @@ static void let_go(void) {
     g.flags |= CLOSED;
     poke();
     return NSTerminateCancel;
+}
+- (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)urls {
+    [g.brought addObjectsFromArray:urls];
+    g.flags |= TOUCHED;
+    poke();
 }
 - (BOOL)windowShouldClose:(NSWindow *)w {
     g.flags |= CLOSED;
@@ -384,6 +400,7 @@ uint32_t bc_open(float w, float h) {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         g.boss = [Boss new];
+        g.brought = [NSMutableArray new];
         NSApp.delegate = g.boss;
         make_menu();
         NSEvent.mouseCoalescingEnabled = NO;
@@ -407,6 +424,7 @@ uint32_t bc_open(float w, float h) {
         g.layer.maximumDrawableCount = 3;
         g.view.layer = g.layer;
         g.view.wantsLayer = YES;
+        [g.view registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
         g.window.contentView = g.view;
         [g.view fit];
         [g.window center];
@@ -570,7 +588,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         }
         id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
         double age = bc_now() - g.cover_at;
-        View view = { { out.width / g.scale, out.height / g.scale }, g.scale, (float)MIN(1.0, age / 0.4), { g.now.width, g.now.height }, { g.was.width, g.was.height } };
+        View view = { { out.width / g.scale, out.height / g.scale }, g.scale, (float)MIN(1.0, age / 0.4), { g.now.width, g.now.height }, { g.was.width, g.was.height }, { g.films[g.film].width, g.films[g.film].height } };
         [enc setVertexBuffer:g.buffers[g.turn] offset:0 atIndex:0];
         [enc setVertexBytes:&view length:sizeof view atIndex:1];
         [enc setFragmentBytes:&view length:sizeof view atIndex:1];
@@ -580,6 +598,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         [enc setFragmentTexture:g.was atIndex:3];
         [enc setFragmentTexture:g.was_soft atIndex:4];
         [enc setFragmentTexture:g.now atIndex:5];
+        [enc setFragmentTexture:g.films[g.film] atIndex:6];
         for (size_t i = 0; i < n;) {
             id<MTLRenderPipelineState> pipe = items[i].kind == CAPSULE ? g.carve : items[i].kind == BODY ? g.settle : g.paint;
             uint32_t shown = items[i].kind == PICTURE ? (uint32_t)items[i].q : PICTURES;
@@ -690,6 +709,38 @@ void bc_cover(const uint8_t *path, size_t len) {
             dispatch_async(dispatch_get_main_queue(), ^{ if (ok && want == g.cover_want) hang_cover(sharp, soft); });
         }
     });
+}
+
+static char *text_of(const uint8_t *bytes, size_t len) {
+    char *text = calloc(len + 1, 1);
+    memcpy(text, bytes, len);
+    return text;
+}
+
+static void hang_film(const uint8_t *bits, int w, int h) {
+    g.film = (g.film + 1) % FLIGHT;
+    id<MTLTexture> t = g.films[g.film];
+    if (t.width != (NSUInteger)w || t.height != (NSUInteger)h) t = g.films[g.film] = flat_texture(MTLPixelFormatBGRA8Unorm, w, h, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
+    [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:bits bytesPerRow:w * 4];
+}
+
+void bc_film_open(const uint8_t *path, size_t len) { film_open(text_of(path, len)); }
+
+float bc_film(double at) { return film_at(at, g.target != nil, hang_film); }
+
+uint64_t bc_stable(uint8_t *out, size_t len) {
+    (void)out;
+    (void)len;
+    return 0;
+}
+
+uint64_t bc_dropped(uint8_t *out, size_t len) {
+    if (!g.brought.count) return 0;
+    const char *path = g.brought[0].fileSystemRepresentation;
+    size_t n = strlen(path);
+    if (n <= len) memcpy(out, path, n);
+    [g.brought removeObjectAtIndex:0];
+    return n <= len ? n : 0;
 }
 
 uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {

@@ -12,22 +12,21 @@ fn Tally.line(t: Tally) -> str { "${t.great}/${t.ok}/${t.meh}/${t.miss} ticks ${
 
 fn say(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$s\n")? }
 
-fn verify(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, realm.Error } {
-    let library = Library.read(root)?
+fn verify(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let charts: Map<str, str> = Map.new()
     let quiet: u64 = 0
     let blank: u64 = 0
     for s in library.songs {
         if s.audio.is_empty() { quiet += 1 }
         if s.back.is_empty() { blank += 1 }
-        for c in s.charts { charts.insert(c.md5.clone(), c.hash.clone()) }
+        for c in s.charts { charts.insert(c.md5.clone(), c.file.clone()) }
     }
     say("songs ${library.songs.len()}, charts ${charts.len()}, without audio $quiet, without background $blank, skins ${library.skins.len()}, scores ${library.pasts.len()}")?
     let sum = Sum {}
     for past in library.pasts {
         if past.replay.is_empty() { continue }
         let hash = past.replay
-        let bytes = std.sys.Fs.read(library.path(hash))?
+        let bytes = std.sys.Fs.read(library.replay(hash))?
         let replay = Replay.parse(bytes) catch { e => {
             say("${hash[..8]} cannot be read: $e")?
             continue
@@ -41,13 +40,13 @@ fn verify(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError
             sum.modded += 1
             continue
         }
-        let raw = std.sys.Fs.read(library.path(chart))?
+        let raw = std.sys.Fs.read(chart)?
         let text = raw.to_str() catch { std.Malformed { at } => {
-            say("${chart[..8]} is not text at $at")?
+            say("$chart is not text at $at")?
             continue
         } }
         let map = Beatmap.modded(text, mods) catch { e => {
-            say("${chart[..8]} cannot be read: $e")?
+            say("$chart cannot be read: $e")?
             continue
         } }
         let g = Game.new(move map)
@@ -83,7 +82,7 @@ fn verify_auto(library: Library) needs { std.sys.Fs, std.sys.Stdio } fails { std
     let (played, perfect): (u64, u64) = (0, 0)
     for song in library.songs {
         for chart in song.charts {
-            let text = std.sys.Fs.read_text(library.path(chart.hash)) catch { std.Malformed { .. } | std.sys.IoError { .. } => continue }
+            let text = std.sys.Fs.read_text(chart.file) catch { std.Malformed { .. } | std.sys.IoError { .. } => continue }
             for mods in [Mods {}, Mods {}.toggled(.HardRock).toggled(.DoubleTime), Mods {}.toggled(.Easy).toggled(.HalfTime)] {
                 let map = Beatmap.modded(text, mods) catch { BadMap.NotMap | BadMap.Line { .. } => {
                     say("${song.title} [${chart.name}] cannot be read")?

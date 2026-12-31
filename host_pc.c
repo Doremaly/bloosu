@@ -36,8 +36,9 @@
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32 };
 enum { NOTHING = 7, FILED = 8 };
 static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
@@ -55,7 +56,7 @@ typedef struct { uint8_t *bits; int w, h; } Image;
 typedef struct { GLuint id; int w, h; } Texture;
 typedef struct { uint64_t key; Slot slot; } Kept;
 typedef struct { stbtt_fontinfo info; char *path; int index; bool ok; } Face;
-typedef struct { GLuint id; GLint size, scale, fade, now, was; } Program;
+typedef struct { GLuint id; GLint size, scale, fade, now, was, film; } Program;
 
 #define CALLS(X) \
     X(void, ActiveTexture, (GLenum)) \
@@ -179,6 +180,8 @@ static const char *const PAINT =
 "uniform sampler2D was;\n"
 "uniform sampler2D was_soft;\n"
 "uniform sampler2D picture;\n"
+"uniform sampler2D film;\n"
+"uniform vec2 film_size;\n"
 "float box(vec2 at, vec2 b, float r) { vec2 k = abs(at) - b + r; return min(max(k.x, k.y), 0.0) + length(max(k, 0.0)) - r; }\n"
 "vec2 filling(vec2 at, vec2 room, vec2 image) { vec2 k = room / image; vec2 part = k / max(k.x, k.y); return (at - 0.5) * part + 0.5; }\n"
 "vec4 shade() {\n"
@@ -192,6 +195,7 @@ static const char *const PAINT =
 "    float d = length(spot + half_size - p.xy);\n"
 "    return vec4(0.0, 0.0, 0.0, mix(smoothstep(p.z, p.z * 1.4, d), 1.0, p.w));\n"
 "  }\n"
+"  if (kind == 9u) return over(vec4(texture(film, filling(uv, half_size * 2.0, film_size)).rgb * fill.rgb, fill.a), 1.0);\n"
 "  if (kind == 3u) {\n"
 "    vec2 room = half_size * 2.0;\n"
 "    vec2 a = filling(uv, room, now_size), b = filling(uv, room, was_size);\n"
@@ -256,7 +260,9 @@ static struct {
     GLuint array, buffer, mask_frame, target_frame, clocks[CLOCKS];
     uint32_t clock_head, clock_tail;
     GLsync fence;
-    Texture atlas, mask, target, now, now_soft, was, was_soft;
+    Texture atlas, mask, target, now, now_soft, was, was_soft, film;
+    char *brought[BROUGHT];
+    uint32_t brought_len;
     double cover_at;
     _Atomic uint32_t cover_want;
     SDL_Mutex *cover_lock;
@@ -412,13 +418,14 @@ static Program program(const char *body) {
         return (Program){ 0 };
     }
     gl.UseProgram(p.id);
-    static const char *const names[] = { "atlas", "now", "now_soft", "was", "was_soft", "picture", "mask" };
-    for (int i = 0; i < 7; i++) gl.Uniform1i(gl.GetUniformLocation(p.id, names[i]), i);
+    static const char *const names[] = { "atlas", "now", "now_soft", "was", "was_soft", "picture", "mask", "film" };
+    for (int i = 0; i < 8; i++) gl.Uniform1i(gl.GetUniformLocation(p.id, names[i]), i);
     p.size = gl.GetUniformLocation(p.id, "size");
     p.scale = gl.GetUniformLocation(p.id, "scale");
     p.fade = gl.GetUniformLocation(p.id, "fade");
     p.now = gl.GetUniformLocation(p.id, "now_size");
     p.was = gl.GetUniformLocation(p.id, "was_size");
+    p.film = gl.GetUniformLocation(p.id, "film_size");
     return p;
 }
 
@@ -437,7 +444,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.2.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.3.0", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -568,6 +575,10 @@ static void take(const SDL_Event *e) {
             let_go();
             t.kind = LOST;
             push(t);
+            break;
+        case SDL_EVENT_DROP_FILE:
+            if (g.brought_len < BROUGHT) g.brought[g.brought_len++] = SDL_strdup(e->drop.data);
+            g.flags |= TOUCHED;
             break;
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
@@ -748,6 +759,8 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     gl.Uniform1f(g.paint.fade, (float)MIN(1.0, (bc_now() - g.cover_at) / 0.4));
     gl.Uniform2f(g.paint.now, (float)g.now.w, (float)g.now.h);
     gl.Uniform2f(g.paint.was, (float)g.was.w, (float)g.was.h);
+    gl.Uniform2f(g.paint.film, (float)g.film.w, (float)g.film.h);
+    bind(7, g.film.id);
     GLuint bound[] = { g.atlas.id, g.now.id, g.now_soft.id, g.was.id, g.was_soft.id, g.now.id };
     for (uint32_t i = 0; i < 6; i++) bind(i, bound[i]);
     for (size_t i = 0; i < n;) {
@@ -874,6 +887,50 @@ void bc_cover(const uint8_t *path, size_t len) {
     SDL_Thread *worker = g.target.id ? NULL : SDL_CreateThread(load_cover, "cover", job);
     if (worker) SDL_DetachThread(worker);
     else load_cover(job);
+}
+
+static void hang_film(const uint8_t *bits, int w, int h) {
+    gl.ActiveTexture(GL_TEXTURE0 + 5);
+    if (g.film.w != w || g.film.h != h) {
+        forget(g.film);
+        g.film = texture(w, h, GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, bits, false);
+        return;
+    }
+    gl.BindTexture(GL_TEXTURE_2D, g.film.id);
+    gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, bits);
+}
+
+void bc_film_open(const uint8_t *path, size_t len) { film_open(text_of(path, len)); }
+
+float bc_film(double at) { return film_at(at, g.target.id != 0, hang_film); }
+
+uint64_t bc_dropped(uint8_t *out, size_t len) {
+    if (!g.brought_len) return 0;
+    char *path = g.brought[0];
+    memmove(g.brought, g.brought + 1, --g.brought_len * sizeof *g.brought);
+    size_t n = strlen(path);
+    if (n <= len) memcpy(out, path, n);
+    SDL_free(path);
+    return n <= len ? n : 0;
+}
+
+uint64_t bc_stable(uint8_t *out, size_t len) {
+#ifdef _WIN32
+    static const wchar_t *const KINDS[] = { L"osustable.File.osz\\shell\\open\\command", L"osu!\\shell\\open\\command" };
+    for (int i = 0; i < 2; i++) {
+        wchar_t told[1024];
+        DWORD size = sizeof told;
+        if (RegGetValueW(HKEY_CLASSES_ROOT, KINDS[i], NULL, RRF_RT_REG_SZ, NULL, told, &size) != ERROR_SUCCESS || told[0] != L'"') continue;
+        wchar_t *end = wcschr(told + 1, L'"');
+        while (end && end > told + 1 && end[-1] != L'\\') end--;
+        if (!end || end <= told + 2) continue;
+        int n = WideCharToMultiByte(CP_UTF8, 0, told + 1, (int)(end - told - 2), (char *)out, (int)len, NULL, NULL);
+        if (n > 0) return (uint64_t)n;
+    }
+#endif
+    (void)out;
+    (void)len;
+    return 0;
 }
 
 uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {

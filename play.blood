@@ -532,7 +532,10 @@ fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, f: Field, at: f64, size: f32
 pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
     let f = Field.of(c.room)
     let g = p.game
-    c.cover(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, 0.12, p.light(at, s.light.to_f32()))
+    let light = p.light(at, s.light.to_f32())
+    let shown = if s.video && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
+    if shown < 1.0 { c.cover(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, 0.12, light) }
+    if shown > 0.0 { c.film(light, shown) }
     let until = g.next
     while until < g.map.objects.len() && g.map.objects[until].start - g.map.preempt - 800.0 <= at { until += 1 }
     let from = g.next

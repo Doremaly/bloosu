@@ -18,9 +18,8 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
     }
 }
 
-pub fn take_shots(root: str, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { std.sys.IoError, realm.Error, Broken } {
+pub fn take_shots(move library: Library, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
     if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
-    let library = Library.read(root)?
     let c = Paint {}
     let a = App { library: move library, home: "", play: Play.new(Beatmap {}), today: Mac.wall() }
     c.start()

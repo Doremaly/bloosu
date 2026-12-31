@@ -52,13 +52,13 @@ const MIDDLE: u32 = 512
 const LARGE: u32 = 1024
 const FRAMES: u64 = 120
 
-struct Shelf { root: str, files: Map<str, str> }
+struct Shelf { files: Map<str, str> }
 
 fn Shelf.load(s: Shelf, name: str, most: u32) -> Option<Pic> needs { Mac } {
     let size = Room {}
     for (tail, shrink) in [("@2x.png", 0.5f32), (".png", 1.0)] {
-        let .Some(hash) = s.files.lookup("$name$tail") else { continue }
-        let id = Mac.picture(stored(s.root, hash), most, mut size)
+        let .Some(path) = s.files.lookup("$name$tail") else { continue }
+        let id = Mac.picture(path, most, mut size)
         if id < PICTURES { return .Some(Pic { id, w: size.w * shrink, h: size.h * shrink }) }
     }
     .None
@@ -132,13 +132,13 @@ fn Look.read(mut k: Look, text: str) -> (str, str, str) {
     (digits, score, combo)
 }
 
-pub fn Look.load(root: str, skin: Skin) -> Look needs { Mac, std.sys.Fs } {
+pub fn Look.load(skin: Skin) -> Look needs { Mac, std.sys.Fs } {
     Mac.pictures_clear()
-    let s = Shelf { root: root.clone(), files: skin.files.clone() }
+    let s = Shelf { files: skin.files.clone() }
     let k = Look { over_number: true }
     let told = ("default", "score", "score")
-    if s.files.lookup("skin.ini") is .Some(hash) {
-        let bytes = std.sys.Fs.read(stored(root, hash)) catch { std.sys.IoError { .. } => [] }
+    if s.files.lookup("skin.ini") is .Some(path) {
+        let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] }
         told = k.read(bytes.to_str() catch { std.Malformed { .. } => latin(bytes) })
     }
     k.circle = s.one("hitcircle", MIDDLE)

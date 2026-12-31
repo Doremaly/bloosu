@@ -1,26 +1,32 @@
 Package {
     name: "bloosu"
-    version: "0.2.0"
+    version: "0.3.0"
     entry: "bloosu.main"
+    deps: [Dep { name: "zip", source: .Blood }]
     ffi: Ffi {
         symbols: ["bc_*"]
         macos: Link {
             c_sources: ["host_mac.m"]
             c_flags: ["-fobjc-arc"]
+            include_dirs: ["build/ffmpeg/include"]
+            lib_dirs: ["build/ffmpeg/lib"]
+            libs: ["avformat", "avcodec", "swscale", "avutil"]
             frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreText", "GameController", "ImageIO", "Metal", "MetalPerformanceShaders", "QuartzCore"]
         }
         linux: Link {
             c_sources: ["host_pc.c"]
+            include_dirs: ["build/ffmpeg/include"]
             c_flags: ["-std=gnu23"]
-            libs: ["SDL3", "m"]
+            lib_dirs: ["build/ffmpeg/lib"]
+            libs: ["avformat", "avcodec", "swscale", "avutil", "SDL3", "m"]
             ld_flags: ["-L/usr/local/lib"]
         }
         windows: Link {
             c_sources: ["host_pc.c"]
-            include_dirs: ["build/sdl/include"]
+            include_dirs: ["build/sdl/include", "build/ffmpeg/include"]
             c_flags: ["-std=gnu23"]
-            lib_dirs: ["build/sdl/lib/x64"]
-            libs: ["SDL3"]
+            lib_dirs: ["build/sdl/lib/x64", "build/ffmpeg/lib"]
+            libs: ["avformat", "avcodec", "swscale", "avutil", "SDL3", "advapi32"]
             ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
     }

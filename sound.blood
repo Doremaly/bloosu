@@ -69,7 +69,7 @@ const WHIRL: u32 = 2
 
 pub struct Kit { loaded: Map<str, u32> = Map.new(), skin: Map<str, u32> = Map.new(), map: Map<str, u32> = Map.new() }
 
-fn Kit.gather(mut k: Kit, root: str, files: Map<str, str>, all: bool) -> Map<str, u32> needs { Mac } {
+fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> needs { Mac } {
     let out: Map<str, u32> = Map.new()
     for name in files.keys_view() {
         let dot = name.len()
@@ -78,17 +78,17 @@ fn Kit.gather(mut k: Kit, root: str, files: Map<str, str>, all: bool) -> Map<str
         let banked = bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
         let extra = bare == "combobreak" || bare == "failsound" || bare == "spinnerbonus" || bare == "spinnerspin"
         if dot == name.len() || !(banked || (all && extra)) { continue }
-        let hash = files.lookup(name) ?? ""
-        let id = k.loaded.lookup(hash) ?? Mac.sample_file(stored(root, hash))
-        k.loaded.insert(hash, id)
+        let path = files.lookup(name) ?? ""
+        let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
+        k.loaded.insert(path, id)
         if id != 0 { out.insert(bare.clone(), id) }
     }
     out
 }
 
-pub fn Kit.wear(mut k: Kit, root: str, files: Map<str, str>) needs { Mac } { k.skin = k.gather(root, files, true) }
+pub fn Kit.wear(mut k: Kit, files: Map<str, str>) needs { Mac } { k.skin = k.gather(files, true) }
 
-pub fn Kit.open(mut k: Kit, root: str, files: Map<str, str>) needs { Mac } { k.map = k.gather(root, files, false) }
+pub fn Kit.open(mut k: Kit, files: Map<str, str>) needs { Mac } { k.map = k.gather(files, false) }
 
 fn Kit.find(k: Kit, bank: u8, name: str, custom: u64, spare: u32) -> u32 {
     let whole = "${BANKS[bank.to_u64()]}-$name"

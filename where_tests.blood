@@ -1,22 +1,22 @@
 namespace bloosu
 
 test "the osu! folder is found where osu! moved it" {
-    assert moved_to("FullPath = D:\\Games\\osu\r\n") == .Some("D:\\Games\\osu")
-    assert moved_to("Other = 1\nFullPath =\n") is .None
-    assert moved_to("") is .None
+    assert set_in("FullPath = D:\\Games\\osu\r\n", "FullPath") == .Some("D:\\Games\\osu")
+    assert set_in("Other = 1\nFullPath =\n", "FullPath") is .None
+    assert set_in("", "FullPath") is .None
 }
 
 test "the first folder with a library wins, and a moved one is followed" {
     provide { std.sys.MemFs } {
         let homes: Vec<str> = ["/a", "/b"]
-        assert find_osu(homes) == "/a/osu"
+        assert find_osu(homes) is .None
         std.sys.Fs.make_dir_all("/b/osu")?
         std.sys.Fs.write("/b/osu/client.realm", [])?
-        assert find_osu(homes) == "/b/osu"
+        assert find_osu(homes) == .Some("/b/osu")
         std.sys.Fs.make_dir_all("/a/osu")?
         std.sys.Fs.make_dir_all("/far away")?
         std.sys.Fs.write("/far away/client.realm", [])?
         std.sys.Fs.write("/a/osu/storage.ini", std.bytes.of_str("FullPath = /far away"))?
-        assert find_osu(homes) == "/far away"
+        assert find_osu(homes) == .Some("/far away")
     }
 }

@@ -45,6 +45,10 @@ extern service Mac {
     fn due() -> f64 = "bc_due";
     fn draw(items: [Inst], clear: u32) = "bc_draw";
     fn cover(path: [u8]) = "bc_cover";
+    fn film_open(path: [u8]) = "bc_film_open";
+    fn film(at: f64) -> f32 = "bc_film";
+    fn dropped(mut out: [u8]) -> u64 = "bc_dropped";
+    fn stable(mut out: [u8]) -> u64 = "bc_stable";
     fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";
     fn picture(path: [u8], most: u32, mut out: Room) -> u32 = "bc_picture";
     fn pictures_clear() = "bc_pictures_clear";
@@ -72,6 +76,7 @@ const CHEVRON: u32 = 5
 const RAMP: u32 = 6
 const PICTURE: u32 = 7
 const TORCH: u32 = 8
+const FILM: u32 = 9
 const CAPSULE: u32 = 20
 const BODY: u32 = 21
 
@@ -126,6 +131,11 @@ pub fn Paint.ramp(mut p: Paint, a: Area, from: u32, to: u32, across: bool) { p.p
 pub fn Paint.cover(mut p: Paint, a: Area, radius: f32, soft: f32, light: f32) {
     let tone = (light.clamp(0.0, 1.0) * 255.0).round().to_u32()
     p.put(Inst { x: a.x, y: a.y, w: a.w, h: a.h, a: radius, b: soft, fill: 0xFF000000 | (tone << 16) | (tone << 8) | tone, kind: COVER })
+}
+
+pub fn Paint.film(mut p: Paint, light: f32, alpha: f32) {
+    let tone = (light.clamp(0.0, 1.0) * 255.0).round().to_u32()
+    p.put(Inst { w: p.room.w, h: p.room.h, fill: faded(0xFF000000, alpha) | (tone << 16) | (tone << 8) | tone, kind: FILM })
 }
 
 pub fn Paint.disc(mut p: Paint, at: P, r: f32, fill: u32) { p.plate(Area { x: at.x - r, y: at.y - r, w: r * 2.0, h: r * 2.0 }, r, fill) }
