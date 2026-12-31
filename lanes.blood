@@ -2,6 +2,7 @@ namespace bloosu
 
 pub const MANIA: u64 = 3
 pub const MOST_LANES: u64 = 18
+pub const MOST_KEYS: u64 = 10
 const HOLDS: u64 = 128
 const LENIENT: f64 = 1.5
 const HARDER: f64 = 1.4
@@ -56,8 +57,10 @@ fn Beatmap.shuffled(m: Beatmap) -> Vec<u64> {
     out
 }
 
+pub fn lanes_in(size: f32) -> u64 { size.to_f64().round_ties_even().clamp(1.0, MOST_LANES.to_f64()).to_u64() }
+
 fn Beatmap.fall(mut m: Beatmap) {
-    m.lanes = m.size.to_f64().round_ties_even().clamp(1.0, MOST_LANES.to_f64()).to_u64()
+    m.lanes = lanes_in(m.size)
     let seed = (m.own.drain + m.own.size).to_f64().round_ties_even() * 20.0 + (m.own.hard.to_f64() * 41.2).trunc() + m.own.approach.to_f64().round_ties_even()
     let dice = Lottery { x: seed.to_u32() }
     let ways = m.shuffled()

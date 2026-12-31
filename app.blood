@@ -618,13 +618,15 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
             return
         }
     }
-    let .Some(song) = read_folder(dir) else {
-        a.say("there are no osu! standard maps in this file")
+    let songs = read_folder(dir)
+    if songs.is_empty() {
+        a.say("there are no osu! standard or mania maps in this file")
         a.discard(dir)
         return
     }
+    let song = songs[0].clone()
     let known = a.library.chart_of(song.charts[0].hash)
-    let (title, at) = (song.title.clone(), if known is .Some(k) { k.0 } else { a.library.add(song.clone()) })
+    let (title, at) = (song.title.clone(), if known is .Some(k) { k.0 } else { a.library.add(songs) })
     if known is .Some(k) && a.library.songs[k.0].folder != dir { a.discard(dir) }
     a.heard = .None
     a.held = false

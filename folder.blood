@@ -40,7 +40,7 @@ pub fn folders_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
     ["$dir/${e.name}" for e in found if e.kind is .Dir]
 }
 
-pub fn read_folder(dir: str) -> Option<Song> needs { std.sys.Fs } {
+pub fn read_folder(dir: str) -> Vec<Song> needs { std.sys.Fs } {
     let files = listed(dir)
     let song = Song { title: "", artist: "", mapper: "", preview: -1.0, audio: "", back: "", folder: dir.clone() }
     let found: Vec<(f64, Chart)> = []
@@ -50,12 +50,12 @@ pub fn read_folder(dir: str) -> Option<Song> needs { std.sys.Fs } {
         let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => continue }
         let text = bytes.to_str() catch { std.Malformed { .. } => continue }
         let h = Heading.read(text)
-        if h.mode != "0" { continue }
+        if h.mode != "0" && h.mode != "3" { continue }
         let m = Beatmap.modded(text, Mods {}) catch { BadMap.NotMap | BadMap.Line { .. } => continue }
-        if m.objects.is_empty() { continue }
+        if m.objects.is_empty() || m.lanes > MOST_KEYS { continue }
         let (first, last) = (m.objects[0].start, m.objects[m.objects.len() - 1].end)
         let md5 = std.enc.hex_str(std.crypto.md5(bytes))
-        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone() }))
+        found.push((m.objects.len().to_f64() / (last - first).max(1.0), Chart { name: h.name.clone(), stars: 0.0, length: last - first, bpm: tempo(m.beats, last), hash: md5.clone(), md5, file: path.clone(), lanes: m.lanes }))
         if found.len() > 1 { continue }
         song.title = h.title.clone()
         song.artist = h.artist.clone()
@@ -65,13 +65,13 @@ pub fn read_folder(dir: str) -> Option<Song> needs { std.sys.Fs } {
         song.back = m.back.clone()
         song.added = (std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => continue }).modified.ns / 1000000000
     }
-    if found.is_empty() { return .None }
+    if found.is_empty() { return [] }
     found.sort_by { a, b => order(a.0, b.0) }
     for (_, c) in found { song.charts.push(c.clone()) }
     song.audio = files.lookup(plain(song.audio)) ?? ""
     song.back = files.lookup(plain(song.back)) ?? ""
     song.files = files
-    .Some(song)
+    song.parted()
 }
 
 pub fn Library.open(mut l: Library, i: u64) needs { std.sys.Fs } {
