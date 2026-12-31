@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Screen { Menu, Select, Load, Play, Results }
 
-@derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Failed }
+@derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed }
 
 @derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit }
 
@@ -100,6 +100,9 @@ pub struct App {
     flips: Vec<f32> = still(DIALS)
     dealt: f64 = 0.0
     swapped: f64 = 0.0
+    fell: f64 = 0.0
+    soft: f32 = 0.0
+    light: f32 = 0.86
     flow: Flow = Flow {}
     pulse: Pulse = Pulse {}
     said: str = ""
@@ -178,7 +181,7 @@ fn App.say(mut a: App, text: str) needs { Mac } {
 fn App.catch_mouse(a: App) needs { Mac } { Mac.aim(1, if a.settings.raw { a.settings.sense.to_f32() } else { 0.0 }) }
 
 fn App.go(mut a: App, screen: Screen) needs { Mac } {
-    if a.screen is .Play | .Results || screen is .Play | .Results { a.dark = Mac.now() }
+    if a.screen is .Play && (screen is .Play || a.play.board.covers || !a.play.game.map.film.is_empty()) { a.dark = Mac.now() }
     a.screen = screen
     a.panel = .None
     a.dragged = .None
@@ -187,7 +190,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.since = Mac.now()
     a.dealt = a.since
     a.halt = .None
-    a.awake = a.since + 2.5
+    a.awake = a.since + 5.0
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
         a.play.album.close()
@@ -357,9 +360,11 @@ fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.stop(mut a: App, halt: Halt) needs { Mac } {
-    Mac.song_roll(0)
-    Mac.aim(0, 0.0)
-    hush()
+    if !(a.halt is .Falling) {
+        Mac.song_roll(0)
+        Mac.aim(0, 0.0)
+        hush()
+    }
     a.halt = halt
     a.row = 0
     a.rest = a.pointer
@@ -371,8 +376,12 @@ fn App.lose(mut a: App) needs { Mac, std.sys.Fs } {
         a.start()
         return
     }
+    hush()
+    Mac.aim(0, 0.0)
+    Mac.song_sink(SINKING)
     Mac.hit(a.kit.named("failsound", BREAK), a.settings.level(), 0.0, 0.0)
-    a.stop(.Failed)
+    a.fell = Mac.now()
+    a.halt = .Falling
 }
 
 fn App.watch_last(mut a: App) needs { Mac, std.sys.Fs } {
@@ -449,6 +458,10 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     let bit = a.bit_of(t.code)
     let order = t.kind == PRESSED && bit == 0
+    if a.halt is .Falling {
+        if order && t.code == ESCAPE { a.stop(.Failed) } else if order && t.code == a.settings.retry { a.start() }
+        return
+    }
     if order && t.code == a.settings.retry {
         a.start()
         return
@@ -516,6 +529,9 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     let (live, seen) = (a.song_time(now), a.song_time(due))
     let level = a.settings.level() * a.play.hit_level()
     let still = !(a.halt is .None)
+    if a.halt is .Falling && now - a.fell > FALLING { a.stop(.Failed) }
+    a.play.fall = if a.halt is .Falling | .Failed { ((now - a.fell) / SINKING).clamp(0.0, 1.0).to_f32() } else { 0.0 }
+    a.play.shade_by = .Some((a.soft, a.light))
     if !still {
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
         a.play.drain(a.kit, level, 0.0)
@@ -528,8 +544,9 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         if a.settings.pp && a.drill is .None { a.play.earn(a.play.game.next) }
         if a.play.lost() { a.lose() }
     }
-    let at = if still { a.play.game.now } else { seen.max(a.play.game.now) }
+    let at = if !still { seen.max(a.play.game.now) } else { a.play.game.now + sunk(a.play.fall.to_f64()) * a.rate() }
     a.play.draw(mut c, a.play.album.look, a.settings, at)
+    if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
     let map = a.play.game.map
     let first = map.objects[0].start - map.preempt - SKIP_TO
@@ -601,6 +618,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.brush(c.room)
     a.turn_knobs()
     a.move_on()
+    a.tint(c.room)
     a.scroll.flow(a.passed)
     a.stack.flow(a.passed)
     a.slid.flow(a.passed)

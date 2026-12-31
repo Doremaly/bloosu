@@ -231,6 +231,7 @@ static struct {
     atomic_bool stop, ended;
     char *path;
     double from, pitch, tempo, now, last, song;
+    double sinks, afloat, part;
     _Atomic double want;
     bool live, bends;
     float *tape;
@@ -1099,6 +1100,28 @@ static void mark(double host, bool rolling) {
     atomic_fetch_add_explicit(&a.seq, 1, memory_order_acq_rel);
 }
 
+static void sink(float *out, UInt32 n) {
+    uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed), have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
+    float loud = atomic_load_explicit(&a.music, memory_order_relaxed);
+    double ran = 0.0;
+    for (UInt32 i = 0; i < n && a.afloat > 0.0; i++) {
+        a.afloat = MAX(0.0, a.afloat - 1.0 / (a.sinks * a.rate));
+        a.part += a.afloat;
+        uint64_t j = (uint64_t)a.part;
+        if (a.pos < 0 || j + 1 >= have) continue;
+        const float *s = a.tape + ((read + j) % TAPE) * 2, *t = a.tape + ((read + j + 1) % TAPE) * 2;
+        float k = (float)(a.part - j), v = loud * (float)MIN(1.0, a.afloat * 1.6);
+        out[i * 2] = (s[0] + (t[0] - s[0]) * k) * v;
+        out[i * 2 + 1] = (s[1] + (t[1] - s[1]) * k) * v;
+        ran += a.pace[(read + j) % TAPE] * a.afloat;
+    }
+    uint64_t whole = MIN((uint64_t)a.part, have);
+    a.part -= whole;
+    if (a.pos >= 0) atomic_store_explicit(&a.read, read + whole, memory_order_release);
+    a.song += ran / a.rate * 1e3;
+    if (a.afloat <= 0.0) a.rolling = false;
+}
+
 static void sound(float *out, UInt32 n, double host) {
     uint32_t tail = atomic_load_explicit(&a.shot_tail, memory_order_relaxed), head = atomic_load_explicit(&a.shot_head, memory_order_acquire);
     for (; tail != head; tail++) {
@@ -1160,9 +1183,11 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
         if (ready) {
             uint64_t next = atomic_load_explicit(&a.read, memory_order_relaxed);
             if (a.pos >= 0) a.now = atomic_load_explicit(&a.wrote, memory_order_acquire) > next ? a.pace[next % TAPE] : a.last;
+            if (a.sinks > 0.0) a.now *= a.afloat;
             mark(host, rolling);
         }
-        if (rolling) {
+        if (rolling && a.sinks > 0.0) sink(out, n);
+        else if (rolling) {
             UInt32 k = a.pos < 0 ? (UInt32)MIN((int64_t)n, -a.pos) : 0;
             uint64_t read = atomic_load_explicit(&a.read, memory_order_relaxed);
             uint64_t have = atomic_load_explicit(&a.wrote, memory_order_acquire) - read;
@@ -1525,6 +1550,7 @@ void bc_song_start(const uint8_t *path, size_t len, double from, double pitch, d
     os_unfair_lock_lock(&a.lock);
     a.ready = false;
     a.rolling = true;
+    a.sinks = 0.0;
     a.wrote = 0;
     a.read = 0;
     a.ended = false;
@@ -1582,6 +1608,19 @@ void bc_song_roll(uint32_t on) {
     }
     os_unfair_lock_lock(&a.lock);
     a.rolling = on != 0;
+    a.sinks = 0.0;
+    os_unfair_lock_unlock(&a.lock);
+}
+
+void bc_song_sink(double seconds) {
+    if (!a.alive) {
+        bc_song_roll(0);
+        return;
+    }
+    os_unfair_lock_lock(&a.lock);
+    a.sinks = seconds;
+    a.afloat = 1.0;
+    a.part = 0.0;
     os_unfair_lock_unlock(&a.lock);
 }
 

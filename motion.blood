@@ -5,6 +5,10 @@ const SETTLE: f64 = 13.9
 const QUICK: f64 = 0.035
 const LAZY: f64 = 0.14
 const DIALS: u64 = 128
+const SINKING: f64 = 2.0
+const FALLING: f64 = 1.3
+const FAIL_RED: u32 = 0xFFC4122E
+const TUMBLE: f32 = 400.0
 const ROWS_LATE: f64 = 0.03
 const ROWS_IN: f64 = 0.3
 
@@ -91,6 +95,27 @@ fn App.turn_knobs(mut a: App) {
 }
 
 fn App.beaten(a: App) -> f32 { (1.0 - a.pulse.part) * (1.0 - a.pulse.part) * a.pulse.loud.min(1.0) }
+
+pub fn sunk(k: f64) -> f64 { SINKING * 1000.0 * (k - k * k / 2.0) }
+
+fn Play.tumbled(p: Play, i: u64, s: Stance) -> Stance {
+    if p.fall <= 0.0 { return s }
+    let spin = (i.to_f32() * 2.4).sin() * std.f32.PI / 2.0
+    Stance { at: s.at.plus(P { y: TUMBLE * p.fall * p.fall }), x: s.x * (1.0 - 0.5 * p.fall), y: s.y * (1.0 - 0.5 * p.fall), turn: s.turn + spin * p.fall }
+}
+
+fn App.tint(mut a: App, r: Room) {
+    let old = a.retro()
+    let (soft, light): (f32, f32) = match a.screen {
+        .Menu => (0.0, 0.86),
+        .Select => (if a.settings.soft && !old { 1.0 } else { 0.0 }, if old { 0.92 } else { 0.72 }),
+        .Load => (1.0, 0.42),
+        .Play => (a.play.blur(a.settings, r), a.play.lit_at(a.settings, a.play.game.now) * (if a.halt is .Falling | .Failed { 0.4 } else { 1.0 })),
+        .Results => if old { (0.0, if a.pic("ranking-panel") is .Some(_) { 0.6 } else { 0.45 }) } else { (1.0, 0.45) },
+    }
+    a.soft = glide(a.soft, soft, a.passed, 0.11)
+    a.light = glide(a.light, light, a.passed, 0.11)
+}
 
 fn App.push_mark(mut a: App) {
     a.springs[WARM_MARK].speed = -60.0

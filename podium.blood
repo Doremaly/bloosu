@@ -3,7 +3,8 @@ namespace bloosu
 @derive(Copy) pub struct Breath { at: f64, level: f32 }
 
 const LUNGS: u64 = 120
-const SHOWING: f64 = 0.35
+const ADDING: f64 = 1.2
+const STAMPS: f64 = 1.1
 const TALLIES: [(f32, f32); 6] = [(128.0, 228.0), (448.0, 228.0), (128.0, 324.0), (448.0, 324.0), (128.0, 420.0), (448.0, 420.0)]
 const FLAT_ROWS: [(f32, f32, str); 6] = [(70.0, 256.0, "300"), (384.0, 256.0, "geki"), (70.0, 352.0, "100"), (384.0, 352.0, "katu"), (70.0, 448.0, "50"), (384.0, 448.0, "miss")]
 const BIGGEST: f32 = 900.0
@@ -61,6 +62,14 @@ fn App.podium_spots(a: App, r: Room) -> Vec<Button> {
     out
 }
 
+fn Paint.step_in(mut c: Paint, s: Sheet, gone: f64, n: u64) {
+    let k = arrives(gone, 0.1 + n.to_f64() * 0.05, 0.5)
+    c.veil = k
+    c.slide = P { x: (k - 1.0) * 60.0 * s.k }
+}
+
+fn added(n: u64, gone: f64) -> u64 { rolled_to(n, rushed(((gone - 0.1) / ADDING).clamp(0.0, 1.0).to_f32()).to_f64()) }
+
 fn App.draw_number(a: App, mut c: Paint, s: Sheet, text: str, x: f32, y: f32, k: f32) needs { Mac } {
     let font = a.look.score
     if font.is_empty() {
@@ -75,10 +84,11 @@ fn App.draw_number(a: App, mut c: Paint, s: Sheet, text: str, x: f32, y: f32, k:
     if a.pic("score-x") is .Some(p) { c.pin(p, P { x: end, y: at.y }, P { y: 0.5 }, s.k * k, WHITE) }
 }
 
-fn App.draw_life(a: App, mut c: Paint, area: Area, thick: f32, good: u32) {
+fn App.draw_life(a: App, mut c: Paint, area: Area, thick: f32, good: u32, shown: f32) {
     let all = a.play.game.breaths()
     let step = area.w / LUNGS.to_f32()
     for i in 1..all.len() {
+        if i.to_f32() > shown * LUNGS.to_f32() { return }
         let from = P { x: area.x + (i - 1).to_f32() * step, y: area.y + (1.0 - all[i - 1]) * area.h }
         let to = P { x: area.x + i.to_f32() * step, y: area.y + (1.0 - all[i]) * area.h }
         c.bar(from, (to.y - from.y).to_f64().atan2((to.x - from.x).to_f64()).to_f32(), -thick / 4.0, from.far(to) + thick / 2.0, thick, if all[i] < 0.5 { BAD } else { good })
@@ -97,48 +107,67 @@ fn App.told_timing(a: App) -> str {
     "${fixed((mean / rate).abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, UR ${fixed(wide / rate * 10.0, 0)}"
 }
 
-fn App.draw_worn(a: App, mut c: Paint, s: Sheet, d: Dye, shown: f32) needs { Mac } {
+fn App.draw_worn(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac } {
     let g = a.play.game
     let t = g.score.tally
     let old = a.look.age < 2.0
     let up: f32 = if old { -28.0 } else { 0.0 }
+    c.step_in(s, gone, 0)
     if a.pic("ranking-panel") is .Some(p) { c.pin(p, s.at(0.0, 102.0 + up), P {}, s.k, WHITE) }
     let graph: f32 = if old { 576.0 } else { 608.0 }
     if a.pic("ranking-graph") is .Some(p) { c.pin(p, s.at(256.0, graph), P {}, s.k, WHITE) }
-    a.draw_life(mut c, s.area(264.0, graph + (if old { 18.0 } else { 10.0 }), 296.0, 128.0), 3.0 * s.k, 0xFF7BD84F)
+    a.draw_life(mut c, s.area(264.0, graph + (if old { 18.0 } else { 10.0 }), 296.0, 128.0), 3.0 * s.k, 0xFF7BD84F, arrives(gone, 0.3, 1.4))
     let label: f32 = if old { 500.0 } else { 480.0 }
     if a.pic("ranking-maxcombo") is .Some(p) { c.pin(p, s.at(8.0, label), P {}, s.k, WHITE) }
     if a.pic("ranking-accuracy") is .Some(p) { c.pin(p, s.at(291.0, label), P {}, s.k, WHITE) }
+    let perfect = arrives(gone, STAMPS + 0.3, 0.5)
+    c.veil = perfect
     if a.whole_combo() { if a.pic("ranking-perfect") is .Some(p) { c.pin(p, s.at(if old { 320.0 } else { 416.0 }, 688.0), P { x: 0.5, y: 0.5 }, s.k, WHITE) } }
     let (geki, katu) = g.sets()
-    a.draw_number(mut c, s, "${g.total()}", 210.0, 128.0 + up, 1.3)
+    c.step_in(s, gone, 1)
+    a.draw_number(mut c, s, "${added(g.total(), gone)}", 210.0, 128.0 + up, 1.3)
     let counts = [t.great, geki, t.ok, katu, t.meh, t.miss]
-    for i in 0..counts.len() { a.draw_number(mut c, s, "${counts[i]}x", TALLIES[i].0, TALLIES[i].1 + up, 1.12) }
-    a.draw_number(mut c, s, "${g.score.best}x", 24.0, 525.0, 1.12)
+    for i in 0..counts.len() {
+        c.step_in(s, gone, i + 2)
+        a.draw_number(mut c, s, "${added(counts[i], gone)}x", TALLIES[i].0, TALLIES[i].1 + up, 1.12)
+    }
+    c.step_in(s, gone, 8)
+    a.draw_number(mut c, s, "${added(g.score.best, gone)}x", 24.0, 525.0, 1.12)
+    c.step_in(s, gone, 9)
     a.draw_number(mut c, s, "${fixed(g.score.accuracy() * 100.0, 2)}%", 312.0, 525.0, 1.12)
-    a.draw_grade(mut c, s, d, shown, if old { 272.0 } else { 320.0 })
+    c.veil = 1.0
+    c.slide = P {}
+    a.draw_grade(mut c, s, d, gone - STAMPS, if old { 272.0 } else { 320.0 })
     c.plate(s.area(0.0, -300.0, s.w, 396.0), 0.0, 0xCC000000)
 }
 
 fn App.whole_combo(a: App) -> bool { a.play.game.score.best >= a.play.game.full.best }
 
-fn App.draw_grade(a: App, mut c: Paint, s: Sheet, d: Dye, shown: f32, y: f32) needs { Mac } {
+fn App.draw_grade(a: App, mut c: Paint, s: Sheet, d: Dye, since: f64, y: f32) needs { Mac } {
+    if since <= 0.0 { return }
+    let shown = arrives(since, 0.0, 0.4)
+    let grown = 1.6 - 0.6 * shown
+    c.warp = .Some(Stance { at: s.at(s.w - 192.0, y), x: grown, y: grown })
     if a.pic(GRADE) is .Some(p) {
         c.pin(p, s.at(s.w - 192.0, y), P { x: 0.5, y: 0.5 }, s.k, faded(WHITE, shown))
+        c.warp = .None
         return
     }
     let grade = a.play.game.score.grade()
     let size = s.letter(if grade.len() > 1 { 270.0 } else { 390.0 }).min(BIGGEST / c.room.scale)
     c.write(grade, s.at(s.w - 192.0, y), size, .Round, faded(d.rank(grade), shown), 0.5)
+    c.warp = .None
 }
 
-fn App.draw_flat(a: App, mut c: Paint, s: Sheet, d: Dye, shown: f32) needs { Mac } {
+fn App.draw_flat(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac } {
     let g = a.play.game
     let t = g.score.tally
     let (edge, dim) = (5.0 * s.k, faded(WHITE, 0.65))
+    c.step_in(s, gone, 0)
     c.plate(s.area(10.0, 112.0, 602.0, 70.0), edge, d.bar)
     c.words(s, "Score", 26.0, 147.0, 30.0, .Plain, faded(d.bar_ink, 0.65), 0.0)
-    c.words(s, grouped(g.total()), 596.0, 147.0, 56.0, .Round, d.bar_ink, 1.0)
+    c.words(s, grouped(added(g.total(), gone)), 596.0, 147.0, 56.0, .Round, d.bar_ink, 1.0)
+    c.step_in(s, gone, 1)
     c.plate(s.area(10.0, 197.0, 602.0, 400.0), edge, d.panel)
     let (geki, katu) = g.sets()
     let counts = [t.great, geki, t.ok, katu, t.meh, t.miss]
@@ -146,19 +175,24 @@ fn App.draw_flat(a: App, mut c: Paint, s: Sheet, d: Dye, shown: f32) needs { Mac
     for i in 0..counts.len() {
         let (x, y, name) = FLAT_ROWS[i]
         let big = i % 2 == 0
+        c.step_in(s, gone, i + 2)
         c.words(s, name, x, y, if big { 30.0 } else { 20.0 }, .Round, tones[i], 0.5)
-        c.words(s, "${counts[i]}x", x + (if big { 62.0 } else { 64.0 }), y, 46.0, .Round, WHITE, 0.0)
+        c.words(s, "${added(counts[i], gone)}x", x + (if big { 62.0 } else { 64.0 }), y, 46.0, .Round, WHITE, 0.0)
     }
+    c.step_in(s, gone, 8)
     c.plate(s.area(26.0, 496.0, 570.0, 2.0), 0.0, faded(WHITE, 0.18))
     c.words(s, if a.whole_combo() { "Full combo" } else { "Combo" }, 30.0, 519.0, 22.0, .Plain, dim, 0.0)
-    c.words(s, "${g.score.best}x", 28.0, 560.0, 46.0, .Round, WHITE, 0.0)
+    c.words(s, "${added(g.score.best, gone)}x", 28.0, 560.0, 46.0, .Round, WHITE, 0.0)
     c.words(s, "Accuracy", 312.0, 519.0, 22.0, .Plain, dim, 0.0)
     c.words(s, "${fixed(g.score.accuracy() * 100.0, 2)}%", 310.0, 560.0, 46.0, .Round, WHITE, 0.0)
+    c.step_in(s, gone, 10)
     c.plate(s.area(256.0, 612.0, 356.0, s.h - 626.0), edge, d.panel)
     c.words(s, "Health", 268.0, 629.0, 14.0, .Plain, dim, 0.0)
     c.words(s, a.told_timing(), 600.0, 629.0, 14.0, .Plain, dim, 1.0)
-    a.draw_life(mut c, s.area(268.0, 648.0, 332.0, s.h - 676.0), 3.0 * s.k, d.life)
-    a.draw_grade(mut c, s, d, shown, 320.0)
+    a.draw_life(mut c, s.area(268.0, 648.0, 332.0, s.h - 676.0), 3.0 * s.k, d.life, arrives(gone, 0.5, 1.4))
+    c.veil = 1.0
+    c.slide = P {}
+    a.draw_grade(mut c, s, d, gone - STAMPS, 320.0)
     c.plate(s.area(0.0, -300.0, s.w, 396.0), 0.0, d.top)
     c.plate(s.area(0.0, 96.0 - THREAD / 2.0, s.w, THREAD), 0.0, d.line)
 }
@@ -168,10 +202,10 @@ fn App.draw_podium(a: App, mut c: Paint, now: f64) needs { Mac } {
     let (s, d) = (r.sheet(), a.dye())
     let song = a.library.songs[a.song]
     let own = a.pic("ranking-panel") is .Some(_)
-    let shown = soften(((now - a.since) / SHOWING).clamp(0.0, 1.0).to_f32())
+    let gone = now - a.since
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF000000)
-    c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0.0, if own { 0.6 } else { 0.45 })
-    if own { a.draw_worn(mut c, s, d, shown) } else { a.draw_flat(mut c, s, d, shown) }
+    c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, a.soft, a.light)
+    if own { a.draw_worn(mut c, s, d, gone) } else { a.draw_flat(mut c, s, d, gone) }
     let title = a.pic("ranking-title")
     if title is .None { c.words(s, "Ranking", s.w - 32.0, 48.0, 58.0, .Plain, WHITE, 1.0) }
     let low = (r.pad / s.k).max(6.0)
@@ -184,18 +218,23 @@ fn App.draw_podium(a: App, mut c: Paint, now: f64) needs { Mac } {
     if !mods.is_empty() {
         let wide = measure(mods, s.letter(22.0), .Bold) + 28.0 * s.k
         let area = Area { x: (s.w - 192.0) * s.k - wide / 2.0, y: 488.0 * s.k, w: wide, h: 34.0 * s.k }
+        c.veil = arrives(gone, STAMPS + 0.2, 0.4)
         c.plate(area, 4.0 * s.k, d.feet[0])
         c.write(mods, P { x: area.x + wide / 2.0, y: area.y + area.h / 2.0 }, s.letter(22.0), .Bold, WHITE, 0.5)
+        c.veil = 1.0
     }
     for i in 0..(if a.watches() { 1u64 } else { 2 }) {
         let warm = a.warm[if i == 0 { SPOT_RETRY } else { SPOT_WATCH }]
+        let jump = a.springs[if i == 0 { SPOT_RETRY } else { SPOT_WATCH }].at
+        c.slide = P { x: (1.0 - arrives(gone, 0.3 + i.to_f64() * 0.08, 0.6)) * 420.0 * s.k }
         if a.podium_pic(i) is .Some(p) {
-            c.pin(p, s.at(s.w, if i == 0 { 576.0 } else { 672.0 }), P { x: 1.0, y: 0.5 }, s.k * (1.0 + 0.04 * warm), mixed(0xFFE0E0E0, WHITE, warm))
+            c.pin(p, s.at(s.w, if i == 0 { 576.0 } else { 672.0 }), P { x: 1.0, y: 0.5 }, s.k * (1.0 + 0.05 * jump), mixed(0xFFE0E0E0, WHITE, warm))
             continue
         }
         let area = a.podium_area(r, i)
-        c.slab(Area { x: area.x - 14.0 * warm * s.k, y: area.y, w: area.w + 40.0 * s.k, h: area.h }, 0.0, lit(if i == 0 { d.feet[0] } else { d.panel }, warm))
+        c.slab(Area { x: area.x - 18.0 * jump * s.k, y: area.y, w: area.w + 60.0 * s.k, h: area.h }, 0.0, lit(if i == 0 { d.feet[0] } else { d.panel }, warm))
         c.words(s, if a.watches() || i == 1 { "Watch replay" } else { "Retry" }, s.w - 186.0, (area.y + area.h / 2.0) / s.k, 32.0, .Plain, WHITE, 0.5)
     }
+    c.slide = P {}
     a.draw_way_back(mut c, s, d)
 }

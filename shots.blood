@@ -36,7 +36,11 @@ fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs 
     }
     a.carry_mark(c.room)
     a.warm_up(c.room)
+    a.heat_up(c.room)
+    a.read_dials()
+    a.turn_knobs()
     a.move_on()
+    a.tint(c.room)
     a.scroll.jump(a.scroll.to)
     a.stack.jump(a.stack.to)
     a.slid.jump(a.slid.to)
@@ -77,6 +81,7 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.screen = .Play
     a.shoot_play(mut c, "$out/play", times)?
     a.halt = .Menu
+    a.passed = 10.0
     a.move_on()
     a.draw_halt(mut c)
     shoot(c, "$out/pause.png")?
@@ -84,6 +89,8 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.play.drain(a.kit, 0.0, 0.0)
     a.play.earn(a.play.game.map.objects.len())
     c.start()
+    a.screen = .Results
+    a.tint(c.room)
     a.draw_results(mut c, a.since + 10.0)
     shoot(c, "$out/results.png")?
     for i in 0..a.library.skins.len() {

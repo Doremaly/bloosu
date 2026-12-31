@@ -37,6 +37,7 @@ pub struct Fate {
     done_at: f64 = 0.0
     tracking: bool = false
     traced: bool = false
+    gripped_at: f64 = -1000000.0
     closed: bool = false
     key: u8 = 0
     held: u8 = 0
@@ -249,7 +250,12 @@ fn Game.track(mut g: Game, i: u64, near: bool) {
     g.fates[i].held = g.keys
     let bound = key != 0 && (if g.fates[i].any_after is .Some(from) { g.now <= from } else { true })
     let pressed = if bound { g.keys & key != 0 } else { g.keys != 0 }
-    g.fates[i].tracking = near && pressed
+    g.grip(i, near && pressed)
+}
+
+fn Game.grip(mut g: Game, i: u64, on: bool) {
+    if g.fates[i].tracking != on { g.fates[i].gripped_at = g.now }
+    g.fates[i].tracking = on
 }
 
 fn Game.drop(mut g: Game, i: u64) {
@@ -318,7 +324,7 @@ fn Game.tick_slider(mut g: Game, i: u64) {
     for v in g.fates[i].parts { if v is .None { return } }
     g.fates[i].done = true
     g.fates[i].done_at = g.now
-    g.fates[i].tracking = false
+    g.grip(i, false)
 }
 
 fn Game.close_slider(mut g: Game, i: u64) {
