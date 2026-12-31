@@ -144,6 +144,14 @@ fn acronyms(json: str) -> str fails { std.json.Bad } {
     out
 }
 
+fn names_of(db: realm.Db) -> Map<u64, str> fails { realm.Error } {
+    let owners = db.ints(SCORES, "User")?
+    let users = db.texts("class_RealmUser", "Username")?
+    let out: Map<u64, str> = Map.new()
+    for key in owners.keys_view() { if linked(owners, key) is .Some(u) { out.insert(key, text_of(users, u)) } }
+    out
+}
+
 fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
     let charts = db.texts(SCORES, "BeatmapHash")?
     let totals = db.ints(SCORES, "TotalScore")?
@@ -154,15 +162,17 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
     let ranks = db.ints(SCORES, "Rank")?
     let gone = db.ints(SCORES, "DeletePending")?
     let lists = db.lists(SCORES, "Files")?
-    let players = db.ints(SCORES, "User")?
-    let users = db.texts("class_RealmUser", "Username")?
+    let players = names_of(db) catch {
+        realm.Error.NoColumn | realm.Error.NoTable => Map.new()
+        e => fail e
+    }
     let out: Vec<Past> = []
     for key in charts.keys_view() {
         if (gone.lookup(key) ?? 0) != 0 { continue }
         let replay = ""
         for f in lists.lookup(key) ?? [] { if linked(files.links, f) is .Some(h) { replay = text_of(files.hashes, h) } }
         out.push(Past {
-            by: if linked(players, key) is .Some(u) { text_of(users, u) } else { "" },
+            by: players.lookup(key) ?? "",
             chart: text_of(charts, key),
             total: std.num.max(totals.lookup(key) ?? 0, 0).to_u64(),
             best: std.num.max(bests.lookup(key) ?? 0, 0).to_u64(),
