@@ -38,6 +38,8 @@ const LINGER: f64 = 700.0
 const SKINNED: f64 = 1100.0
 const BEAM: f32 = 125.0
 const FLASH: f64 = 240.0
+const SLIP: f64 = 40.0
+const SOFTEST: f32 = 667.0
 const TRAIL: f64 = 150.0
 const LOUD: u64 = 20
 const RIPPLE: f64 = 700.0
@@ -312,7 +314,8 @@ fn Play.draw_slider(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, i: u6
     let path = [f.on(base.plus(q)) for q in o.curve.cut(from, to)]
     let from_hide = o.start - o.preempt + o.fade
     let gone = if hidden { part_of(at, from_hide, o.end - from_hide) } else { 0.0 }
-    let body = alpha * (1.0 - gone) * (1.0 - gone)
+    let slipped = fate.done && s.snake_out && fate.head.landed()
+    let body = alpha * (1.0 - gone) * (1.0 - gone) * (if slipped { 1.0 - part_of(at, fate.done_at, SLIP) } else { 1.0 })
     if l.circle.is_empty() { c.tube(path, r, faded(mixed(tint, 0xFF000000, 0.72), 0.86), WHITE, r * 0.1, body) } else { c.tube(path, r * 0.92, faded(l.track ?? tint, 0.7), l.border ?? WHITE, r * 0.11, body) }
     if !l.circle.is_empty() && grown >= 1.0 {
         let special = !l.tail.is_empty()
@@ -650,7 +653,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     let light = if s.breaks { p.light(at, s.light.to_f32()) } else { s.light.to_f32() }
     let shown = if s.video && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
     let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
-    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, s.blur.to_f32(), light) }
+    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, s.blur.to_f32() * SOFTEST / whole.w, light) }
     if shown > 0.0 { c.film(light, shown) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
     if s.border > 0 { draw_border(mut c, f, s.border) }

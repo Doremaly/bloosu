@@ -35,6 +35,8 @@ pub struct App {
     moved: Option<str> = .None
     pace: f64 = 0.0
     dragged: Option<u64> = .None
+    grip: Option<Grip> = .None
+    player: str = ""
     seed: u64 = 1
     today: i64 = 0
     pointer: P = P {}
@@ -54,6 +56,7 @@ pub struct App {
     sorting: bool = false
     detailed: bool = false
     trail: Vec<u64> = []
+    back: str = ""
     shown: Vec<u64> = []
     low: f64 = 0.0
     high: f64 = MOST
@@ -134,6 +137,8 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     if a.screen is .Play | .Results || screen is .Play | .Results { a.dark = Mac.now() }
     a.screen = screen
     a.panel = .None
+    a.dragged = .None
+    a.grip = .None
     a.sorting = false
     a.since = Mac.now()
     a.halt = .None
@@ -143,6 +148,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
         a.play.album.close()
         a.watching = .None
         a.watched = Mods {}
+        a.player = ""
     }
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {
@@ -289,6 +295,7 @@ fn App.lose(mut a: App) needs { Mac } {
 
 fn App.watch_last(mut a: App) needs { Mac, std.sys.Fs } {
     a.watched = a.play.game.map.mods
+    a.player = ""
     a.watching = .Some(Reel { frames: a.play.tape.clone(), exact: true })
     a.start()
 }
@@ -378,7 +385,10 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     let level = a.settings.level()
-    if a.watches() { return }
+    if a.watches() {
+        a.touch_replay(t, r)
+        return
+    }
     if a.halt is .Aim {
         if t.kind == PRESSED && (bit != 0 || t.code == MOUSE) && a.pointer.far(f.on(a.play.game.cursor)) < RESUME {
             a.play.resume(bit)
@@ -427,13 +437,18 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()
     let ended = a.play.game.finished() && live > over
     if !still && (at < first - 500.0 || (ended && live < a.play.board.end)) && a.settings.skip != NO_KEY { c.write("${std.text.ascii_lower_str(key_name(a.settings.skip))} to skip", P { x: c.room.w - (if a.settings.fps { 124.0 } else { 28.0 }), y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }
-    if a.watches() { c.write("replay", P { x: c.room.w / 2.0, y: 34.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
+    if a.watches() {
+        c.write(a.replay_name(), P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5)
+        a.draw_seek(mut c, at)
+    }
     a.draw_halt(mut c)
     if a.halt is .None && ended && live >= a.play.board.end {
         if !a.watches() { a.store() }
         a.go(.Results)
     }
 }
+
+fn App.replay_name(a: App) -> str { if a.player.is_empty() { "replay" } else { "replay by ${a.player}" } }
 
 fn App.store(mut a: App) needs { Mac, std.sys.Fs } {
     a.today = Mac.wall()
@@ -517,6 +532,7 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.song = 0
     a.chart = 0
     a.heard = .None
+    a.back = ""
     a.trail = []
     a.query = ""
     a.low = 0.0
@@ -613,7 +629,7 @@ fn App.watch(mut a: App, name: str) needs { Mac, std.sys.Fs } fails { Broken } {
     fail .NoReplay
 }
 
-pub fn App.open_past(mut a: App, i: u64, slowly: bool) -> bool needs { Mac, std.sys.Fs } {
+pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std.sys.Fs } {
     let past = a.library.pasts[i].clone()
     let .Some(found) = a.library.chart_of(past.chart) else { return false }
     if past.replay.is_empty() {
@@ -633,7 +649,15 @@ pub fn App.open_past(mut a: App, i: u64, slowly: bool) -> bool needs { Mac, std.
     a.choose(found.0, found.1)
     a.watched = mods
     a.watching = .Some(move reel)
-    if slowly { a.enter() } else { a.start() }
+    a.player = if past.own { "" } else { past.player() }
+    if !results {
+        a.start()
+        return true
+    }
+    if !a.prepare() { return false }
+    a.play.reach(std.f64.INFINITY)
+    a.play.drain(a.kit, 0.0, 0.0)
+    a.go(.Results)
     true
 }
 

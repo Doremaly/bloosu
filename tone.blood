@@ -60,7 +60,17 @@ pub fn star_tone(stars: f64) -> u32 {
     0xFF000000
 }
 
-pub fn star_ink(stars: f64) -> u32 { if stars < 6.5 { 0xD0000000 } else { 0xFFFFD966 } }
+const INKS: [(f64, u32); 5] = [(9.0, 0xFFF6F05C), (9.9, 0xFFFF8068), (10.6, 0xFFFF4E6F), (11.5, 0xFFC645B8), (12.4, 0xFF6563DE)]
+
+pub fn star_ink(stars: f64) -> u32 {
+    if stars < 6.5 { return 0xD0000000 }
+    if stars < INKS[0].0 { return 0xFFFFD966 }
+    for i in 1..INKS.len() {
+        let (from, to) = (INKS[i - 1], INKS[i])
+        if stars <= to.0 { return linear(from.1, to.1, ((stars - from.0) / (to.0 - from.0)).to_f32()) }
+    }
+    INKS[INKS.len() - 1].1
+}
 
 pub fn rank_tone(grade: str) -> u32 {
     match grade {

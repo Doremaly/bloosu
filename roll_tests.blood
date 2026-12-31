@@ -1,0 +1,61 @@
+namespace bloosu
+
+fn long_board() -> (App, Room) {
+    let a = App { home: "", play: Play.new(Beatmap {}), screen: .Select, map: .Some(Beatmap {}) }
+    for i in 0..60u64 { a.board.push(i) }
+    (move a, Room { w: 1280.0, h: 800.0, scale: 2.0 })
+}
+
+test "a press on a list is a click until the pointer moves away" {
+    let (a, r) = long_board()
+    a.pointer = P { x: 200.0, y: 500.0 }
+    a.grab(r, .Board)
+    a.pointer = P { x: 203.0, y: 497.0 }
+    a.haul(r)
+    assert a.board_at == 0 && a.let_go()
+    a.grab(r, .Board)
+    a.pointer = P { x: 203.0, y: 497.0 - 3.0 * LINE }
+    a.haul(r)
+    assert a.board_at == 3 && !a.let_go() && a.grip is .None
+}
+
+test "a list follows the pointer and stops at its ends" {
+    let (a, r) = long_board()
+    a.pointer = P { x: 200.0, y: 500.0 }
+    a.grab(r, .Board)
+    a.pointer = P { x: 200.0, y: -90000.0 }
+    a.haul(r)
+    assert a.board_at == 60 - board_room(r)
+    a.pointer = P { x: 200.0, y: 90000.0 }
+    a.haul(r)
+    assert a.board_at == 0
+}
+
+test "the bar jumps to the pointer, and its thumb stays on the rail" {
+    let (a, r) = long_board()
+    let s = a.reach_of(r, .Board)
+    a.pointer = P { x: s.rail.x + 2.0, y: s.rail.y + s.rail.h - 1.0 }
+    assert a.on_rail(r, .Board)
+    a.grab(r, .Board)
+    assert a.board_at == 60 - board_room(r) && !a.let_go()
+    let end = a.reach_of(r, .Board).thumb()
+    assert (end.y + end.h - s.rail.y - s.rail.h).abs() < 0.01 && end.h < s.rail.h
+    a.board = [0]
+    assert !a.on_rail(r, .Board)
+}
+
+test "a score shows who played it" {
+    assert Past { own: true }.player() == "You" && Past { by: "Someone" }.player() == "Someone" && Past {}.player() == "Guest"
+    let old = std.json.decode<Past>("{\"chart\":\"abc\",\"total\":5,\"best\":1,\"accuracy\":1.0,\"date\":3,\"mods\":\"HD\",\"grade\":\"A\",\"replay\":\"x\",\"own\":true}")?
+    assert old.player() == "You" && old.total == 5 && old.mods == "HD"
+}
+
+test "cards sit on whole pixels at any screen scale" {
+    for scale in [1.0f32, 1.25, 1.5, 2.0] {
+        let r = Room { w: 1280.0, h: 800.0, scale }
+        for i in 0..40u64 {
+            let c = r.crisp(Area { x: 0.0, y: 100.0 + i.to_f32() * 0.37, w: 10.0, h: 71.3 })
+            for edge in [c.y * scale, (c.y + c.h) * scale] { assert (edge - edge.round()).abs() < 0.001 }
+        }
+    }
+}

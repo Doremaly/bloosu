@@ -81,7 +81,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
-| click a score | watch the replay |
+| click a score | see its results, and watch the replay from there |
+| right click on Mods | turn all mods off |
+| drag a list or its bar | scroll |
 | F11, on Mac ⌃⌘F | full screen |
 
 | In the game | |
@@ -93,6 +95,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Tab | show the interface always, in breaks or never |
 | − and = | move the notes later or earlier by 5 ms |
 | , and . | music volume |
+| in a replay: ← and →, or drag the bar at the top | go back or forward |
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side.
@@ -137,6 +140,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
 - **Storyboards** follow osu!lazer where it differs from osu!stable. All pictures are read on the loading screen, so
   none is late, and restarting a map does not read them again.
+- **Going back in a replay** plays it again from the first note without showing it, so score, combo and health are
+  always those of the replay. This takes about 15 ms.
 - **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
 
 ## Not here

@@ -77,10 +77,21 @@ fn slider_area(row: Area) -> Area { Area { x: row.x + 22.0, y: row.y + 30.0, w: 
 
 fn rail_area(k: u64) -> Area { Area { x: 0.0, y: 96.0 + k.to_f32() * 54.0, w: RAIL, h: 54.0 } }
 
-fn App.slide_to(mut a: App, y: f32) {
+fn App.slide_end(a: App) -> f32 {
     let end: f32 = 0.0
     for l in a.lines() { if l.opens { end = l.y - ROWS - 54.0 } }
-    a.slid_to = y.clamp(0.0, end)
+    end
+}
+
+fn App.slide_to(mut a: App, y: f32) { a.slid_to = y.clamp(0.0, a.slide_end()) }
+
+fn App.rolls(a: App) -> bool {
+    if a.pointer.x < RAIL || a.pointer.x >= PANEL || a.pointer.y < ROWS - 10.0 { return false }
+    for l in a.lines() {
+        let area = a.line_area(l)
+        if KNOBS[l.at].dial is .Slide(_, _, _, _) && area.holds(a.pointer) && a.pointer.y >= area.y + 22.0 { return false }
+    }
+    true
 }
 
 fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
@@ -243,6 +254,11 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         } else if KNOBS[i].id is .Music | .Master { Mac.song_volume(a.settings.loud()) }
         return true
     }
+    if a.grip is .Some(_) {
+        if t.kind == MOVED { a.haul(r) }
+        if t.kind == RELEASED && t.code == MOUSE && a.let_go() { a.click_options() }
+        if t.kind == MOVED || t.kind == RELEASED { return true }
+    }
     if t.kind == SCROLLED { a.slide_to(a.slid_to - t.y) }
     if t.kind == TYPED && !a.mute && a.waiting is .None && !(t.code == 32 && a.hunt.is_empty()) {
         std.text.push_scalar(mut a.hunt, t.code)
@@ -263,7 +279,7 @@ fn App.touch_panel(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.F
         }
     }
     if t.code >= MOUSE {
-        if t.code == MOUSE { a.click_options() }
+        if t.code == MOUSE { if a.rolls() { a.grab(r, .Options) } else { a.click_options() } }
         return true
     }
     let lines = a.lines()
@@ -426,6 +442,7 @@ fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
     c.plate(box, 8.0, DEEP)
     if a.hunt.is_empty() { c.write("type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(fitted(a.hunt, 14.0, .Bold, box.w - 60.0), P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Bold, WHITE, 0.0) }
     c.icon(ICON_SEARCH, P { x: box.x + box.w - 18.0, y: box.y + 17.0 }, 15.0, faded(WHITE, 0.7))
+    a.draw_rail(mut c, .Options)
     c.plate(Area { x: 0.0, y: 0.0, w: RAIL, h: r.h }, 0.0, DEEP)
     for n in 0..PARTS.len() {
         let area = rail_area(n)
