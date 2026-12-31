@@ -1,0 +1,36 @@
+namespace bloosu
+
+@derive(std.Json) pub struct Memo { chart: str = "", plays: u64 = 0, last: i64 = 0, stars: f64 = 0.0 }
+
+pub fn read_memos(home: str) -> Map<str, Memo> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let out: Map<str, Memo> = Map.new()
+    let path = "${folder(home)}/maps.json"
+    if !std.sys.Fs.exists(path)? { return out }
+    for m in std.json.decode<Vec<Memo>>(std.sys.Fs.read_text(path)?)? { out.insert(m.chart.clone(), m.clone()) }
+    out
+}
+
+pub fn write_memos(home: str, memos: Map<str, Memo>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all: Vec<Memo> = []
+    for hash in memos.keys_view() { if memos.lookup(hash) is .Some(m) { all.push(m.clone()) } }
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write_atomic("${folder(home)}/maps.json", std.bytes.of_str(std.json.encode(all)))?
+}
+
+fn App.memo_of(a: App, hash: str) -> Memo { a.memos.lookup(hash) ?? Memo { chart: hash.clone() } }
+
+fn App.keep_memos(mut a: App) needs { Mac, std.sys.Fs } { write_memos(a.home, a.memos) catch { std.sys.IoError { .. } => a.say("cannot save in ${folder(a.home)}") } }
+
+fn App.plays(a: App) -> u64 {
+    let known = a.memo_of(a.library.songs[a.song].charts[a.chart].hash).plays
+    if known > 0 { known } else { a.board.len() }
+}
+
+fn App.count_play(mut a: App) needs { Mac, std.sys.Fs } {
+    let plays = a.plays() + 1
+    let memo = a.memo_of(a.library.songs[a.song].charts[a.chart].hash)
+    memo.plays = plays
+    memo.last = Mac.wall()
+    a.memos.insert(memo.chart.clone(), memo)
+    a.keep_memos()
+}

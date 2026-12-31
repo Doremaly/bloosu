@@ -18,7 +18,7 @@ pub struct Song {
 
 pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
-@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", own: bool = false }
+@derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false }
 
 pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], trouble: str = "" }
 
@@ -168,6 +168,10 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
     let ranks = db.ints(SCORES, "Rank")?
     let gone = db.ints(SCORES, "DeletePending")?
     let lists = db.lists(SCORES, "Files")?
+    let olds = db.maybes(SCORES, "LegacyTotalScore") catch {
+        realm.Error.NoColumn => Map.new()
+        e => fail e
+    }
     let players = names_of(db) catch {
         realm.Error.NoColumn | realm.Error.NoTable => Map.new()
         e => fail e
@@ -195,6 +199,7 @@ fn gather_pasts(db: realm.Db, files: Files) -> Vec<Past> fails { realm.Error } {
                 _ => "D",
             },
             replay,
+            old: std.num.max(olds.lookup(key) ?? 0, 0).to_u64(),
         })
     }
     out

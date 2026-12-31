@@ -139,6 +139,7 @@ fn Beatmap.facts(m: Beatmap) -> Facts {
 fn App.peek(mut a: App) needs { std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.map = (try a.read_map(a.mods)).ok()
+    a.rules = a.mods.json()
     a.facts = if a.map is .Some(m) { m.facts() } else { Facts {} }
     let board = [i for i in 0..a.library.pasts.len() if a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
     let by = a.settings.order
@@ -527,7 +528,8 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let chart = song.charts[a.chart]
     let wide = wing(r)
     let rate = a.mods.rate()
-    let tone = star_tone(chart.stars)
+    let stars = a.stars_of(chart)
+    let tone = star_tone(stars)
     let top = Area { x: -60.0, y: -14.0, w: wide + 60.0, h: 252.0 }
     c.shadow(Area { x: top.x, y: top.y + 4.0, w: top.w, h: top.h }, 12.0, 18.0, 0x66000000, SLANT)
     c.ramp(top, 12.0, BASE, faded(BASE, 0.84), true, SLANT)
@@ -535,7 +537,8 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let room = wide - 72.0
     c.print(fitted(song.title, 27.0, .Bold, room), P { x: 26.0, y: 38.0 + low }, 27.0, .Bold, WHITE, 0.0)
     c.print(fitted(song.artist, 16.0, .Plain, room), P { x: 26.0, y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85), 0.0)
-    let plays = "${a.board.len()} ${if a.board.len() == 1 { "play" } else { "plays" }}"
+    let count = a.plays()
+    let plays = "${grouped(count)} ${if count == 1 { "play" } else { "plays" }}"
     let pill = measure(plays, 14.0, .Bold) + 48.0
     c.slab(Area { x: 28.0, y: 84.0 + low, w: pill, h: 28.0 }, 6.0, BRIGHT)
     let y = 98.0 + low
@@ -551,7 +554,7 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     c.rim(box, 10.0, DEEP, tone, 2.0)
     c.slab(Area { x: box.x + 2.0, y: 144.0, w: box.w + 2.0, h: 32.0 }, 8.0, mixed(DEEP, tone, 0.26))
     c.slab(Area { x: box.x + 2.0, y: 160.0, w: box.w + 0.4, h: 16.0 }, 0.0, mixed(DEEP, tone, 0.26))
-    let tag = c.stars_tag(P { x: 26.0, y: 160.0 }, chart.stars, 13.0)
+    let tag = c.stars_tag(P { x: 26.0, y: 160.0 }, stars, 13.0)
     let name = fitted(chart.name, 15.0, .Bold, room * 0.55)
     c.write(name, P { x: 36.0 + tag, y: 160.0 }, 15.0, .Bold, WHITE, 0.0)
     let after = 46.0 + tag + measure(name, 15.0, .Bold)
@@ -636,7 +639,7 @@ fn App.draw_facts(a: App, mut c: Paint) needs { Mac } {
     let song = a.library.songs[a.song]
     let chart = song.charts[a.chart]
     let rate = a.mods.rate()
-    let tone = star_tone(chart.stars)
+    let tone = star_tone(a.stars_of(chart))
     let high = (r.h - 106.0 - BOARD).min(330.0)
     let wide = wing(r) - SLANT * (BOARD + high) + 60.0
     let area = Area { x: -60.0, y: BOARD, w: wide, h: high }
@@ -654,7 +657,7 @@ fn App.draw_facts(a: App, mut c: Paint) needs { Mac } {
     }
     let notes = a.facts.circles + a.facts.sliders + a.facts.spinners
     let seconds = (chart.length / rate / 1000.0).max(1.0)
-    let facts = [("Objects", "$notes"), ("On average", "${fixed(notes.to_f64() / seconds, 1)} a second"), ("Most combo", "${a.facts.combo}x"), ("Difficulties", "${song.charts.len()}"), ("Mapped by", song.mapper.clone()), ("Added", if song.added > 0 { ago(song.added, a.today) } else { "–" })]
+    let facts = [("Objects", "$notes"), ("On average", "${fixed(notes.to_f64() / seconds, 1)} a second"), ("Most combo", "${a.facts.combo}x"), ("A perfect play", a.most_pp(chart)), ("Mapped by", song.mapper.clone()), ("Added", if song.added > 0 { ago(song.added, a.today) } else { "–" })]
     for i in 0..facts.len() {
         let at = P { x: 26.0 + (i % 2).to_f32() * room / 2.0, y: BOARD + 142.0 + (i / 2).to_f32() * 52.0 }
         c.write(facts[i].0, at, 11.5, .Plain, faded(WHITE, 0.6), 0.0)
@@ -667,12 +670,13 @@ fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, over: bool) needs {
     let chart = song.charts[at]
     let on = at == a.chart
     let k = a.flow.unfold
-    let tone = star_tone(chart.stars)
+    let stars = a.stars_of(chart)
+    let tone = star_tone(stars)
     let y = area.y + area.h / 2.0
     c.shadow(Area { x: area.x, y: area.y + 2.0, w: area.w, h: area.h }, 10.0, 10.0, faded(0x59000000, k), 0.0)
     if on { c.shadow(area, 10.0, 18.0, faded(tone, 0.55 * a.flow.step * k), 0.0) }
     c.plate(area, 10.0, faded(tone, k))
-    c.icon(ICON_RING, P { x: area.x + 17.0, y }, 17.0, faded(if chart.stars < 6.5 { 0xA6000000 } else { 0xA6FFFFFF }, k))
+    c.icon(ICON_RING, P { x: area.x + 17.0, y }, 17.0, faded(if stars < 6.5 { 0xA6000000 } else { 0xA6FFFFFF }, k))
     let base = if over && !on { BRIGHT } else { RAISED }
     c.ramp(Area { x: area.x + 34.0, y: area.y, w: area.w - 34.0, h: area.h }, 10.0, faded(base, k), faded(mixed(base, tone, if on { 0.34 } else { 0.12 }), k), true, 0.0)
     let x = area.x + 46.0
@@ -687,8 +691,8 @@ fn App.draw_chart(a: App, mut c: Paint, area: Area, at: u64, over: bool) needs {
     c.write(name, P { x, y: y - 9.5 }, 14.0, .Bold, faded(WHITE, k), 0.0)
     let after = x + measure(name, 14.0, .Bold) + 9.0
     c.write(fitted("mapped by ${song.mapper}", 12.0, .Plain, (area.x + area.w - 40.0 - after).max(0.0)), P { x: after, y: y - 9.0 }, 12.0, .Plain, faded(WHITE, 0.65 * k), 0.0)
-    let tag = c.stars_tag(P { x, y: y + 10.5 }, chart.stars, 11.0)
-    for n in 0..10u64 { c.icon(ICON_STAR, P { x: x + tag + 14.0 + n.to_f32() * 13.0, y: y + 10.5 }, 11.0, faded(if chart.stars >= n.to_f64() + 0.5 { tone } else { 0x2AFFFFFF }, k)) }
+    let tag = c.stars_tag(P { x, y: y + 10.5 }, stars, 11.0)
+    for n in 0..10u64 { c.icon(ICON_STAR, P { x: x + tag + 14.0 + n.to_f32() * 13.0, y: y + 10.5 }, 11.0, faded(if stars >= n.to_f64() + 0.5 { tone } else { 0x2AFFFFFF }, k)) }
 }
 
 fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64, open: bool, over: bool) needs { Mac } {
@@ -714,7 +718,7 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, i: u64, open: bool, over: boo
     for k in 0..std.num.min(song.charts.len(), 24) {
         let dot = Area { x: x + k.to_f32() * 10.0, y: area.y + 50.0, w: 7.0, h: 14.0 }
         c.plate(Area { x: dot.x - 1.0, y: dot.y - 1.0, w: 9.0, h: 16.0 }, 4.5, 0x40000000)
-        c.plate(dot, 3.5, star_tone(song.charts[k].stars))
+        c.plate(dot, 3.5, star_tone(if open { a.stars_of(song.charts[k]) } else { song.charts[k].stars }))
     }
 }
 

@@ -152,6 +152,15 @@ pub fn Db.ints(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } 
     out
 }
 
+pub fn Db.maybes(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } {
+    let out: Map<u64, i64> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let v = ints(d.bytes, leaf.slot)?
+        for i in 1..std.num.min(v.len(), leaf.keys.len() + 1) { if v[i] != v[0] { out.insert(leaf.keys[i - 1], v[i]) } }
+    }
+    out
+}
+
 pub fn Db.times(d: Db, table: str, column: str) -> Map<u64, i64> fails { Error } {
     let out: Map<u64, i64> = Map.new()
     for leaf in d.leaves(table, column)? {

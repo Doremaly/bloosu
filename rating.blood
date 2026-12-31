@@ -1,0 +1,116 @@
+namespace bloosu
+
+const WORK: f64 = 0.002
+const BATCH: u64 = 24
+
+pub struct Rate { rules: str, strength: Strength }
+
+pub struct Job { song: u64, chart: u64, rules: str, map: Beatmap, rater: Rater, bare: bool }
+
+pub fn Score.haul(s: Score, old: u64) -> Haul { Haul { great: s.tally.great, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old } }
+
+pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 }) }
+
+pub fn Play.earn(mut p: Play, to: u64) {
+    if p.rater.notes.is_empty() && to > 1 { p.rater = Rater.of(p.game.map) }
+    if to > p.rated {
+        p.rater.feed(p.game.map.mods, to)
+        p.strength = p.rater.strength(p.game.map, to)
+        p.rated = to
+    } else if p.game.score.judged == p.weighed { return }
+    p.weighed = p.game.score.judged
+    p.pp = if p.rated == 0 { 0.0 } else { p.strength.pp(p.game.map, p.game.score.haul(if p.rated == p.game.map.objects.len() { p.old } else { 0 })) }
+}
+
+fn App.stars_of(a: App, c: Chart) -> f64 { if a.rates.get_view(c.hash) is .Some(r) { r.strength.stars } else { c.stars } }
+
+fn App.stale(a: App, c: Chart) -> bool { if a.rates.get_view(c.hash) is .Some(r) { r.rules != a.rules } else { true } }
+
+fn App.unrated(a: App) -> Option<u64> {
+    let charts = a.library.songs[a.song].charts
+    if a.stale(charts[a.chart]) { return .Some(a.chart) }
+    for i in 0..charts.len() { if a.stale(charts[i]) { return .Some(i) } }
+    .None
+}
+
+fn App.list_bare(mut a: App) {
+    a.job = .None
+    a.bare = []
+    for i in 0..a.library.songs.len() {
+        let missing = false
+        for k in 0..a.library.songs[i].charts.len() {
+            if a.library.songs[i].charts[k].stars > 0.0 { continue }
+            let known = if a.memos.get_view(a.library.songs[i].charts[k].hash) is .Some(m) { m.stars } else { 0.0 }
+            a.library.songs[i].charts[k].stars = known
+            missing = true
+            if known <= 0.0 { a.bare.push(a.library.songs[i].charts[k].hash.clone()) }
+        }
+        if missing { a.library.songs[i].charts.sort_by { x, y => order(x.stars, y.stars) } }
+    }
+}
+
+fn App.take_job(mut a: App, song: u64, chart: u64, rules: str, bare: bool) needs { std.sys.Fs } {
+    let c = a.library.songs[song].charts[chart].clone()
+    let text = std.sys.Fs.read_text(c.file) catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
+    let map = Beatmap.modded(text, if bare { Mods {} } else { a.mods }) catch { BadMap.NotMap | BadMap.Line { .. } => Beatmap {} }
+    let rater = Rater.of(map)
+    a.job = .Some(Job { song, chart, rules: rules.clone(), map, rater, bare })
+}
+
+fn App.next_job(mut a: App) needs { std.sys.Fs } {
+    if a.screen is .Select | .Load {
+        if a.unrated() is .Some(i) {
+            let (song, rules) = (a.song, a.rules.clone())
+            a.take_job(song, i, rules, false)
+            return
+        }
+    }
+    let hash = a.bare.pop() ?? return
+    if a.library.chart_of(hash) is .Some(at) { a.take_job(at.0, at.1, "", true) }
+}
+
+fn App.settle_job(mut a: App, j: Job) needs { Mac, std.sys.Fs } {
+    let strength = j.rater.strength(j.map, j.map.objects.len())
+    let hash = a.library.songs[j.song].charts[j.chart].hash.clone()
+    if !j.bare {
+        a.rates.insert(hash, Rate { rules: j.rules.clone(), strength })
+        return
+    }
+    let memo = a.memo_of(hash)
+    memo.stars = strength.stars
+    a.memos.insert(hash.clone(), memo)
+    a.library.songs[j.song].charts[j.chart].stars = strength.stars
+    let chosen = a.library.songs[a.song].charts[a.chart].hash.clone()
+    a.library.songs[j.song].charts.sort_by { x, y => order(x.stars, y.stars) }
+    if j.song == a.song {
+        for i in 0..a.library.songs[a.song].charts.len() { if a.library.songs[a.song].charts[i].hash == chosen { a.chart = i } }
+        a.show_charts()
+    }
+    if a.bare.is_empty() {
+        a.keep_memos()
+        a.sift()
+    }
+}
+
+fn App.appraise(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() || a.screen is .Play | .Results { return }
+    let end = Mac.now() + WORK
+    if a.job is .Some(j) { if !j.bare && (j.rules != a.rules || j.song != a.song) { a.job = .None } }
+    if a.job is .None { a.next_job() }
+    let .Some(j) = a.job.take() else { return }
+    let all = j.map.objects.len()
+    while j.rater.done + 1 < all {
+        if Mac.now() > end {
+            a.job = .Some(move j)
+            return
+        }
+        let to = std.num.min(j.rater.done + 1 + BATCH, all)
+        j.rater.feed(j.map.mods, to)
+    }
+    a.settle_job(j)
+}
+
+fn App.most_pp(a: App, c: Chart) -> str {
+    if a.map is .Some(m) { if a.rates.get_view(c.hash) is .Some(r) { return "${fixed(r.strength.most(m), 0)} pp" } }
+    "–"
+}

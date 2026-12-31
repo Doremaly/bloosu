@@ -38,6 +38,13 @@ pub struct Play {
     guided: u64 = 0
     board: Board = Board {}
     album: Album = Album {}
+    rater: Rater = Rater { notes: [] }
+    strength: Strength = Strength {}
+    rated: u64 = 0
+    weighed: u64 = 0
+    old: u64 = 0
+    pp: f64 = 0.0
+    pp_seen: f64 = 0.0
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -225,6 +232,7 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     p.beam += (goal - p.beam).clamp(-most, most)
     let part = (ms / m.dials[FL_DELAY]).min(1.0).to_f32()
     p.torch = p.torch.plus(p.game.cursor.minus(p.torch).times(1.0 - (1.0 - part) * (1.0 - part)))
+    p.pp_seen += (p.pp - p.pp_seen) * (ms / 80.0).min(1.0)
     p.disguise(ms)
     p.swell()
 }
@@ -602,7 +610,8 @@ fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs 
     if o.share { if l.score.is_empty() { c.write(accuracy, P { x: right, y: 70.0 }, 17.0, .Bold, faded(WHITE, 0.6), 1.0) } else { c.figures(l.score, accuracy, l.score_lap, P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, k * 0.58, 1.0, WHITE) } }
     if o.combo && s.combo > 0 { if l.combo.is_empty() { c.write("${s.combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${s.combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
     let names = p.game.map.mods.names()
-    if !names.is_empty() { c.write(names, P { x: right, y: 98.0 }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
+    if o.pp { c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y: 98.0 }, 15.0, .Bold, faded(WHITE, 0.6), 1.0) }
+    if !names.is_empty() { c.write(names, P { x: right, y: if o.pp { 122.0 } else { 98.0 } }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
     if o.health_bar {
         let bar = Area { x: 28.0, y: 28.0, w: (c.room.w * 0.24).clamp(180.0, 340.0), h: 7.0 }
         c.plate(bar, 3.5, 0x40FFFFFF)

@@ -8,6 +8,7 @@ namespace bloosu
     stereo: f64 = 0.5
     first_break: bool = true
     menu_music: bool = true
+    mod_music: bool = true
     light: f64 = 0.24
     blur: f64 = 0.12
     breaks: bool = true
@@ -41,6 +42,7 @@ namespace bloosu
     total: bool = true
     share: bool = true
     combo: bool = true
+    pp: bool = true
     progress: bool = true
     keys: bool = false
     fps: bool = false
@@ -60,7 +62,7 @@ namespace bloosu
     order: u64 = 0
 }
 
-@derive(Copy, Eq) pub enum Tweak { Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -70,7 +72,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
 const PARTS: [(str, u32); 9] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 55] = [
+const KNOBS: [Knob; 57] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -84,6 +86,7 @@ const KNOBS: [Knob; 55] = [
     Knob { part: 1, id: .MapSounds, name: "Hit sounds from the map", dial: .Flag },
     Knob { part: 1, id: .FirstBreak, name: "Always play the first combo break", dial: .Flag },
     Knob { part: 1, id: .MenuMusic, name: "Music in the menu", dial: .Flag },
+    Knob { part: 1, id: .ModMusic, name: "Speed mods change the music in song select", dial: .Flag },
     Knob { part: 2, id: .Dim, name: "Background dim", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Blur, name: "Background blur", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Video, name: "Video", dial: .Flag },
@@ -95,6 +98,7 @@ const KNOBS: [Knob; 55] = [
     Knob { part: 3, id: .Total, name: "Score", dial: .Flag },
     Knob { part: 3, id: .Share, name: "Accuracy", dial: .Flag },
     Knob { part: 3, id: .Combo, name: "Combo", dial: .Flag },
+    Knob { part: 3, id: .Pp, name: "Performance points", dial: .Flag },
     Knob { part: 3, id: .Progress, name: "Progress of the song", dial: .Flag },
     Knob { part: 3, id: .Keys, name: "Pressed keys", dial: .Flag },
     Knob { part: 3, id: .Errors, name: "Hit error bar", dial: .Flag },
@@ -144,6 +148,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .MapSounds => bit(s.map_sounds),
         .FirstBreak => bit(s.first_break),
         .MenuMusic => bit(s.menu_music),
+        .ModMusic => bit(s.mod_music),
         .Offset => s.offset,
         .Dim => 1.0 - s.light,
         .Blur => s.blur,
@@ -156,6 +161,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Total => bit(s.total),
         .Share => bit(s.share),
         .Combo => bit(s.combo),
+        .Pp => bit(s.pp),
         .Progress => bit(s.progress),
         .Keys => bit(s.keys),
         .Errors => bit(s.errors),
@@ -204,6 +210,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .MapSounds => { s.map_sounds = on }
         .FirstBreak => { s.first_break = on }
         .MenuMusic => { s.menu_music = on }
+        .ModMusic => { s.mod_music = on }
         .Offset => { s.offset = v }
         .Dim => { s.light = ((1.0 - v) * 100.0).round() / 100.0 }
         .Blur => { s.blur = v }
@@ -216,6 +223,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Total => { s.total = on }
         .Share => { s.share = on }
         .Combo => { s.combo = on }
+        .Pp => { s.pp = on }
         .Progress => { s.progress = on }
         .Keys => { s.keys = on }
         .Errors => { s.errors = on }
