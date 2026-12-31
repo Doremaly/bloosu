@@ -62,7 +62,8 @@ fn App.draw_old_halt(a: App, mut c: Paint) needs { Mac } {
         c.warp = .Some(Stance { at, x: grown, y: grown })
         if a.pic(file) is .Some(p) { c.pin(p, at, P { x: 0.5, y: 0.5 }, s.k, mixed(0xFFDDDDDD, WHITE, warm)) } else {
             c.clipped(area, HALT_BAR.2 * s.k, lit(if a.settings.style > 1 { a.dye().plank } else { tone }, warm * 0.5))
-            c.print(if a.drill is .None { name } else { word }, at, s.letter(if a.drill is .None { 46.0 } else { 36.0 }), .Plain, WHITE, 0.5)
+            let shown = if a.drill is .None || orders[i] is .Quit { name } else { word }
+            c.print(shown, at, s.letter(if shown == name { 46.0 } else { 36.0 }), .Plain, WHITE, 0.5)
         }
         c.warp = .None
         if i != a.row || area.holds(a.pointer) { continue }
