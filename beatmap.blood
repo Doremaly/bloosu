@@ -65,6 +65,7 @@ pub struct Beatmap {
     back: str = ""
     film: str = ""
     film_at: f64 = 0.0
+    bands: bool = false
 }
 
 pub const CENTRE: P = P { x: 256.0, y: 192.0 }
@@ -184,6 +185,7 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
         "[General]" => {
             let (key, value) = pair(line)
             if key == "StackLeniency" { m.leniency = real(value)?.to_f32() }
+            if key == "LetterboxInBreaks" { m.bands = value == "1" }
             if key == "SampleSet" { m.bank = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
         }
         "[Difficulty]" => {

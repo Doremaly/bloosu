@@ -1,0 +1,79 @@
+namespace bloosu
+
+fn old_waiting(extra: str) -> App fails { BadMap } {
+    let a = waiting(extra, Mods {})?
+    a.settings.style = 1
+    a
+}
+
+fn old_loading() -> App {
+    let a = loading()
+    a.settings.style = 1
+    a.play.board.painted = true
+    a.flow.aside = 1.0
+    a
+}
+
+test "in the stable look the skip button is in the lower right corner, and only there" {
+    let a = old_waiting("")?
+    for (w, h) in WINDOWS {
+        let r = Room { w, h }
+        let area = a.skip_spot(r)
+        assert (area.x + area.w - w).abs() < 0.01 && (area.y + area.h - h).abs() < 0.01 && area.w < w / 3.0
+        a.pointer = P { x: w - 5.0, y: h - 5.0 }
+        assert a.spot_at(r) == .Some(SPOT_SKIP)
+        a.pointer = P { x: w / 2.0, y: h * 0.7 }
+        assert a.spot_at(r).is_none()
+    }
+}
+
+test "the arrows of osu!stable flash twice before a break ends" {
+    let seen: Vec<u64> = []
+    for i in 0..30u64 { if warns(3000.0 - i.to_f64() * 100.0 - 50.0) { seen.push(i) } }
+    assert seen == [10, 11, 12, 13, 14, 20, 21, 22, 23, 24]
+    assert blinks(-10.0) == 0.0 && blinks(50.0) == 1.0 && blinks(120.0) == 0.0 && blinks(500.0) == 1.0 && blinks(1500.0) == 0.0
+}
+
+test "the visual settings of osu!stable open at the bottom and keep the map waiting until the pointer leaves" {
+    let a = old_loading()
+    let r = Room { w: 1280.0, h: 720.0 }
+    a.rest = P { x: 900.0, y: 700.0 }
+    a.pointer = a.rest
+    assert !a.lingers(r, 100.0)
+    a.pointer = P { x: 900.0, y: 640.0 }
+    assert a.lingers(r, 100.0)
+    a.pointer = P { x: 900.0, y: 400.0 }
+    assert !a.lingers(r, 100.0)
+}
+
+test "the visual settings of osu!stable fit every window and never overlap" {
+    let a = old_loading()
+    for (w, h) in WINDOWS {
+        let tray = a.old_tray(Room { w, h })
+        assert (tray.area.y + tray.area.h - h).abs() < 0.01
+        for i in 0..tray.sides.len() {
+            let p = tray.sides[i].area.middle()
+            assert p.x < w && p.y > tray.area.y && p.y < h
+            for n in 0..tray.sides.len() { assert n == i || !tray.sides[n].area.holds(p) }
+        }
+    }
+}
+
+test "the visual settings of osu!stable are there on the pause, but not while playing or practising" {
+    let a = old_loading()
+    a.screen = .Play
+    assert !a.shows_aside()
+    a.halt = .Menu
+    assert a.shows_aside()
+    a.drill = .Some(Drill { mods: Mods {}, starts: [], fresh: [], end: 0.0, from: 0, to: 0 })
+    assert !a.shows_aside()
+}
+
+test "a map without a video has nothing to disable" {
+    let a = old_loading()
+    assert a.lacks(.Set(.Video)) && !a.lacks(.Set(.Story)) && !a.lacks(.Set(.MapSkin))
+}
+
+test "the speed of a replay is told as osu!stable tells it" {
+    assert told_pace(1.0) == "1" && told_pace(0.5) == "0.5" && told_pace(4.0) == "4"
+}

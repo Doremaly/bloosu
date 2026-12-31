@@ -137,7 +137,7 @@ const KNOBS: [Knob; 62] = [
     Knob { part: 6, id: .Full, name: "Full screen", dial: .Flag },
     Knob { part: 6, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 6, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
-    Knob { part: 7, id: .Style, name: "Look of song select and results", dial: .Words("lazer|stable|stable in red") },
+    Knob { part: 7, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
     Knob { part: 7, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 7, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
     Knob { part: 7, id: .Soft, name: "Blurred background in song select, lazer look", dial: .Flag },

@@ -52,6 +52,7 @@ pub struct App {
     pace: f64 = 0.0
     uneven: f64 = 0.0
     onset: f64 = 0.0
+    filmed: bool = false
     shift: f64 = 0.0
     advice: Option<Advice> = .None
     quick: f64 = 1.0
@@ -188,6 +189,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.grip = .None
     a.fold = .None
     a.since = Mac.now()
+    a.rest = a.pointer
     a.halt = .None
     a.awake = a.since + 2.5
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
@@ -214,10 +216,12 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
 
 fn App.watches(a: App) -> bool { a.play.reel is .Some(_) }
 
-fn App.adjust(mut a: App, code: u32) -> bool needs { Mac, std.sys.Fs } {
+fn App.adjust(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+    let code = t.code
+    let step = if a.retro() && t.x == 0.0 { 5.0 } else { 1.0 }
     match code {
-        MINUS => a.shift_map(a.shift - 1.0),
-        PLUS => a.shift_map(a.shift + 1.0),
+        MINUS => a.shift_map(a.shift - step),
+        PLUS => a.shift_map(a.shift + step),
         COMMA => { a.settings.music = (a.settings.music - 0.05).max(0.0) }
         DOT => { a.settings.music = (a.settings.music + 0.05).min(1.0) }
         _ => return false,
@@ -261,7 +265,8 @@ fn App.read_board(a: App, mut map: Beatmap) -> Board needs { std.sys.Fs } {
     }
     map.add_film(story)
     let board = Board.of(loose_text(song.charts[a.chart].file), story, map.version, map.back)
-    if a.settings.story || map.mods.has(.Cinema) { board } else { Board { flashes: board.flashes } }
+    board.painted = !board.sprites.is_empty()
+    if a.settings.story || map.mods.has(.Cinema) { board } else { Board { flashes: board.flashes, painted: board.painted } }
 }
 
 pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
@@ -315,7 +320,8 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     let board = a.read_board(mut map)
     if !watching && a.drill is .Some(d) { map.cut(d.from, d.to) }
     let files = a.library.songs[a.song].files
-    if (files.lookup(plain(map.film)) ?? "").is_empty() || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
+    a.filmed = !(files.lookup(plain(map.film)) ?? "").is_empty()
+    if !a.filmed || !(a.settings.video || map.mods.has(.Cinema)) { map.film = "" }
     let reel = a.watching.take()
     a.begin(move map, reel)
     if a.play.album.song != .Some(a.song) { a.play.album.dress(a.look, a.settings, files, a.play.game.map) }
@@ -364,7 +370,7 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
 fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
     if a.halt is .Failed { a.heard = .None }
     if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
-    if a.halt is .Menu | .Aim { Mac.song_roll(1) }
+    if a.halt is .Menu | .Aim | .Still { Mac.song_roll(1) }
     if a.settings.group == GROUP_LAST || a.settings.group == GROUP_RANK { a.resift() }
     a.go(.Select)
 }
@@ -448,6 +454,7 @@ fn App.bit_of(a: App, code: u32) -> u8 {
 fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let at = P { x: t.x, y: t.y }
     if a.halt is .Menu | .Failed {
+        if a.touch_aside(t, r) { return }
         if a.touch_drill(t, r) { return }
         let n = a.orders().len()
         if (t.kind == MOVED && at.far(a.rest) > 2.0) || (t.kind == PRESSED && t.code == MOUSE) { for i in 0..n { if halt_area(r, i, n).catches(at) { a.row = i } } }
@@ -462,7 +469,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         if t.code == ENTER || t.code == KEYPAD_ENTER || (t.code == MOUSE && halt_area(r, a.row, n).catches(at)) { a.choose_halt() }
         return
     }
-    if a.watches() && a.touch_aside(t, r) { return }
+    if a.watches() && (a.touch_aside(t, r) || (a.retro() && a.touch_moves(t, r))) { return }
     let bit = a.bit_of(t.code)
     let order = t.kind == PRESSED && bit == 0
     if order && t.code == a.settings.retry {
@@ -479,9 +486,9 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.keep()
         return
     }
-    if order && !(a.watches() && (t.code == COMMA || t.code == DOT)) && a.adjust(t.code) { return }
+    if order && !(a.watches() && (t.code == COMMA || t.code == DOT)) && a.adjust(t) { return }
     let when = a.song_time(t.at)
-    if (order && t.code == a.settings.skip && a.play.game.finished()) || (t.kind == PRESSED && ((order && t.code == a.settings.skip) || (t.code == MOUSE && skip_area(r).holds(at))) && a.spare(when) is .Some(_)) {
+    if (order && t.code == a.settings.skip && a.play.game.finished()) || (t.kind == PRESSED && ((order && t.code == a.settings.skip) || (t.code == MOUSE && a.skip_spot(r).holds(at))) && a.spare(when) is .Some(_)) {
         a.skip(when)
         return
     }
@@ -528,7 +535,7 @@ fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 
 fn App.touch_load(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if a.touch_aside(t, r) || t.kind != PRESSED { return }
-    if t.code == ESCAPE { a.go(.Select) } else { let _ = a.adjust(t.code) }
+    if t.code == ESCAPE { a.go(.Select) } else { let _ = a.adjust(t) }
 }
 
 fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
@@ -536,8 +543,10 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     let level = a.settings.level() * a.play.hit_level()
     let still = !(a.halt is .None)
     if !still {
+        let was = a.play.game.now
         if !a.watches() && a.play.game.map.mods.has(.BarrelRoll) { a.play.aim(live, a.play.field(c.room, live).under(a.pointer)) } else { a.play.reach(live) }
         a.play.drain(a.kit, level, 0.0)
+        a.cheer(was)
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
         a.play.tock(a.kit, a.settings.level())
@@ -547,7 +556,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         if a.settings.pp && a.drill is .None { a.play.earn(a.play.game.next) }
         if a.play.lost() { a.lose() }
     }
-    if a.watches() { a.flow_aside(c.room, now) }
+    if a.watches() { a.hurry(now) }
     let at = if a.halt is .Still { a.stood } else if still { a.play.game.now } else { seen.max(a.play.game.now) }
     a.play.draw(mut c, a.play.album.look, a.settings, at)
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
@@ -556,12 +565,15 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()
     let ended = a.play.game.finished() && live > over
     if a.watches() && (now < a.awake || !map.mods.has(.Cinema)) {
-        c.write(a.replay_name(), P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5)
         a.draw_seek(mut c, at)
-        a.draw_aside(mut c)
+        if a.retro() { a.draw_watching(mut c, now) } else {
+            c.write(a.replay_name(), P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5)
+            a.draw_aside(mut c)
+        }
     }
     if a.halt is .None && a.drill is .Some(d) { c.write("practice, ${clock(d.starts[d.from])} – ${clock(d.close())}", P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
     a.draw_halt(mut c)
+    if a.retro() { a.draw_tray(mut c) }
     if a.halt is .None && a.drill is .Some(_) {
         if a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + LAP * a.rate() { a.lap() }
         return
@@ -619,6 +631,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.warm_up(c.room)
     a.brush(c.room)
     a.move_on()
+    a.flow.aside = glide(a.flow.aside, on(a.leans_aside(c.room)), a.passed, 0.08)
     a.scroll.flow(a.passed)
     a.stack.flow(a.passed)
     a.slid.flow(a.passed)

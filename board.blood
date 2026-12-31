@@ -40,6 +40,7 @@ pub struct Board {
     skinned: bool = false
     flashes: bool = false
     covers: bool = false
+    painted: bool = false
     passing: bool = true
     said: u64 = 0
     start: f64 = 0.0

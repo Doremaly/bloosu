@@ -88,7 +88,7 @@ fn App.tall(a: App, h: Handle) -> f32 {
     }
 }
 
-fn App.shows_aside(a: App) -> bool { a.screen is .Load || (a.screen is .Play && a.watches() && a.halt is .None | .Still) }
+fn App.shows_aside(a: App) -> bool { a.screen is .Load || (a.screen is .Play && (if a.retro() { a.halt is .Menu | .Still && a.drill is .None } else { a.watches() && a.halt is .None | .Still })) }
 
 fn App.asides(a: App) -> Vec<(str, Vec<Handle>)> {
     let sounds: Vec<Handle> = [.Set(.MapSounds), .Set(.Effects), .Shift]
@@ -102,6 +102,7 @@ fn App.asides(a: App) -> Vec<(str, Vec<Handle>)> {
 
 fn App.groups(a: App, r: Room) -> Vec<Tray> {
     if !a.shows_aside() { return [] }
+    if a.retro() { return [a.old_tray(r)] }
     let edge: f32 = if a.screen is .Load { 25.0 } else { 10.0 }
     let x = r.w - edge - ASIDE_WIDE + (if a.screen is .Load { 0.0 } else { (1.0 - a.flow.aside) * (ASIDE_WIDE + edge * 2.0) })
     let y = edge
@@ -134,9 +135,9 @@ fn App.side_at(a: App, r: Room) -> Option<Side> {
 
 fn App.drags_aside(a: App) -> bool { (a.dragged ?? 0) >= DRAG_ASIDE }
 
-fn App.lingers(a: App, r: Room, now: f64) -> bool { a.drags_aside() || (now < a.awake + UNTOUCHED && a.group_at(r) is .Some(_)) }
+fn App.lingers(a: App, r: Room, now: f64) -> bool { if a.retro() { a.leans_down(r) } else { a.drags_aside() || (now < a.awake + UNTOUCHED && a.group_at(r) is .Some(_)) } }
 
-fn App.leans_aside(a: App, r: Room) -> bool { a.shows_aside() && (a.drags_aside() || a.pointer.x >= r.w - GEAR - a.flow.aside * (ASIDE_WIDE + 20.0)) }
+fn App.leans_aside(a: App, r: Room) -> bool { if a.retro() { a.leans_down(r) } else { a.shows_aside() && !(a.screen is .Load) && (a.drags_aside() || a.pointer.x >= r.w - GEAR - a.flow.aside * (ASIDE_WIDE + 20.0)) } }
 
 fn App.redress(mut a: App) needs { Mac, std.sys.Fs } {
     a.play.album.close()
@@ -173,6 +174,7 @@ fn App.settle(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.press_side(mut a: App, s: Side, r: Room) needs { Mac, std.sys.Fs } {
+    if a.retro() && a.lacks(s.handle) { return }
     if s.handle.range() is .Some(_) {
         a.dragged = .Some(s.handle.code())
         a.tug(r)
@@ -181,6 +183,7 @@ fn App.press_side(mut a: App, s: Side, r: Room) needs { Mac, std.sys.Fs } {
     match s.handle {
         .Set(id) => {
             a.nudge(knob_of(id), true)
+            if a.halt is .Menu { return }
             if id is .MapSounds { if a.screen is .Play { a.outfit() } } else { a.redress() }
         }
         .Scenery => {
@@ -279,6 +282,10 @@ fn App.draw_side(a: App, mut c: Paint, s: Side) needs { Mac } {
 }
 
 fn App.draw_aside(a: App, mut c: Paint) needs { Mac } {
+    if a.retro() {
+        a.draw_tray(mut c)
+        return
+    }
     let all = a.groups(c.room)
     if all.is_empty() { return }
     if a.screen is .Play {
@@ -293,6 +300,10 @@ fn App.draw_aside(a: App, mut c: Paint) needs { Mac } {
         c.write(g.title, P { x: g.area.x + 10.0, y: g.area.y + 15.0 }, 14.5, .Bold, WHITE, 0.0)
         for s in g.sides { a.draw_side(mut c, s) }
     }
+    a.draw_told(mut c, all)
+}
+
+fn App.draw_told(a: App, mut c: Paint, all: Vec<Tray>) needs { Mac } {
     for g in all {
         for s in g.sides {
             if s.handle.range() is .None || s.handle is .Pace || !(a.dragged == .Some(s.handle.code()) || (!a.drags_aside() && s.area.holds(a.pointer))) { continue }

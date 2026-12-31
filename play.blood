@@ -767,7 +767,8 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.danger { p.draw_danger(mut c) }
-    p.draw_rest(mut c, at)
+    if g.map.bands { p.draw_bands(mut c, at) }
+    if s.style == 0 { p.draw_rest(mut c, at) }
     c.veil = if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }
     if c.veil > 0.0 {
         if s.errors { p.draw_errors(mut c, at, s.error_size.to_f32()) }

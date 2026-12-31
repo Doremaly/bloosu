@@ -6,8 +6,9 @@ pub struct Suit { leaves: Vec<Leaf> = [], spots: Map<str, (u64, u64)> = Map.new(
 
 const CARD: str = "menu-button-background"
 const EXIT: str = "menu-back"
+const LEAPER: str = "play-skip"
 const GRADE: str = "ranking-grade"
-const BENCH: [str; 23] = ["songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x"]
+const BENCH: [str; 27] = ["songselect-top", "songselect-bottom", CARD, "selection-tab", "star", "selection-mode", "selection-mods", "selection-random", "selection-options", "selection-mode-over", "selection-mods-over", "selection-random-over", "selection-options-over", "mode-osu-small", "ranking-xh-small", "ranking-x-small", "ranking-sh-small", "ranking-s-small", "ranking-a-small", "ranking-b-small", "ranking-c-small", "ranking-d-small", "score-x", "section-pass", "section-fail", "arrow-warning", "play-warningarrow"]
 const STAGE: [str; 10] = ["ranking-panel", "ranking-graph", "ranking-maxcombo", "ranking-accuracy", "ranking-perfect", "ranking-title", "ranking-retry", "ranking-replay", "pause-retry", "pause-replay"]
 const BESIDE: f64 = 2.2
 
@@ -33,7 +34,7 @@ fn Suit.take(mut s: Suit, files: Map<str, str>, key: str, name: str, frames: u64
 pub fn Suit.of(files: Map<str, str>, digits: str) -> Suit needs { Mac } {
     let s = Suit {}
     for name in BENCH { s.take(files, name, if name == "score-x" { "${plain(digits)}-x" } else { name.clone() }, 0) }
-    s.take(files, EXIT, EXIT, FRAMES)
+    for name in [EXIT, LEAPER] { s.take(files, name, name, FRAMES) }
     s.own = s.leaves.len()
     s
 }

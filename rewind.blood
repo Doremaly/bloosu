@@ -69,14 +69,11 @@ fn App.step(mut a: App, ahead: bool) needs { Mac, std.sys.Fs } {
 fn App.leap(mut a: App, i: u64) needs { Mac, std.sys.Fs } { if i == 3 { a.freeze() } else if LEAPS[i] == 0.0 { a.step(i == 4) } else { a.seek(a.place() + LEAPS[i]) } }
 
 fn App.set_pace(mut a: App, to: f64) needs { Mac } {
-    a.quick = (to.clamp(SLOWEST, FASTEST) * 100.0).round() / 100.0
+    a.quick = (to.clamp(SLOWEST, if a.retro() { 4.0 } else { FASTEST }) * 100.0).round() / 100.0
     a.asked_at = Mac.now()
 }
 
-fn App.flow_aside(mut a: App, r: Room, now: f64) needs { Mac } {
-    a.flow.aside = glide(a.flow.aside, on(a.leans_aside(r)), a.passed, 0.08)
-    if a.quick != a.hurried && now - a.asked_at > HURRY { a.play_song(Mac.song_at(now), a.play.game.map.mods, a.rate()) }
-}
+fn App.hurry(mut a: App, now: f64) needs { Mac } { if a.quick != a.hurried && now - a.asked_at > HURRY { a.play_song(Mac.song_at(now), a.play.game.map.mods, a.rate()) } }
 
 fn App.seek_part(a: App, r: Room) -> f64 { (a.pointer.x / r.w).clamp(0.0, 1.0).to_f64() }
 

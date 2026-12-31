@@ -26,7 +26,12 @@ fn App.spare(a: App, at: f64) -> Option<Spare> {
 fn skip_area(r: Room) -> Area { Area { x: 0.0, y: r.h * 0.7 - SKIP_TALL / 2.0, w: r.w, h: SKIP_TALL } }
 
 fn App.draw_skip(a: App, mut c: Paint, at: f64, now: f64) needs { Mac } {
+    if a.retro() { a.draw_old_rest(mut c, at) }
     let .Some(spare) = a.spare(at) else { return }
+    if a.retro() {
+        a.draw_corner(mut c)
+        return
+    }
     let band = skip_area(c.room)
     let (x, y) = (c.room.w / 2.0, band.y + band.h / 2.0)
     let warm = a.warm[SPOT_SKIP]
@@ -43,6 +48,12 @@ fn App.draw_skip(a: App, mut c: Paint, at: f64, now: f64) needs { Mac } {
 fn Beatmap.break_at(m: Beatmap, at: f64) -> Option<Rest> {
     for r in m.rests { if r.from <= at && at < r.to && r.to - r.from >= REST_LEAST { return .Some(r) } }
     .None
+}
+
+fn Play.draw_bands(p: Play, mut c: Paint, at: f64) {
+    let .Some(rest) = p.game.map.break_at(at) else { return }
+    let tone = faded(0xFF000000, part_of(at, rest.from, REST_FADE).min(1.0 - part_of(at, rest.to - REST_FADE, REST_FADE)))
+    for y in [0.0f32, 0.875] { c.plate(Area { x: 0.0, y: c.room.h * y, w: c.room.w, h: c.room.h * 0.125 }, 0.0, tone) }
 }
 
 fn dart(k: f32) -> f32 { 1.0 - (1.0 - k.clamp(0.0, 1.0)).pow(5.0) }

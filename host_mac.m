@@ -552,6 +552,7 @@ static void take(NSEvent *e) {
         if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
         t.kind = type == NSEventTypeKeyDown ? PRESSED : RELEASED;
         t.code = e.keyCode;
+        t.x = e.modifierFlags & NSEventModifierFlagOption ? 1.0f : 0.0f;
         push(t);
         NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
         for (NSUInteger i = 0; i < text.length; i++) {

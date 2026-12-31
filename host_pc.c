@@ -703,6 +703,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_KEY_UP:
             t.kind = e->key.down ? PRESSED : RELEASED;
             t.code = key_code(e->key.scancode);
+            t.x = e->key.mod & SDL_KMOD_ALT ? 1.0f : 0.0f;
             g.quiet = e->key.down && e->key.repeat && t.code != BACKSPACE && (t.code < LEFT_ARROW || t.code >= UNNAMED);
             if (g.quiet) break;
             if (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT))) {
