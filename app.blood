@@ -647,6 +647,15 @@ fn App.watch(mut a: App, name: str) needs { Mac, std.sys.Fs } fails { Broken } {
         if name.is_empty() || !a.library.pasts[i].replay.starts_with(name) { continue }
         if a.open_past(i, false) { return }
     }
+    for i in 0..a.library.songs.len() {
+        for k in 0..a.library.songs[i].charts.len() {
+            if name.is_empty() || !a.library.songs[i].charts[k].hash.starts_with(name) { continue }
+            a.choose(i, k)
+            a.mods = Mods {}.toggled(.Auto)
+            a.start()
+            return
+        }
+    }
     fail .NoReplay
 }
 

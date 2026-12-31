@@ -95,7 +95,10 @@ pub fn Game.new(move map: Beatmap) -> Game {
     let full = Score.flawless(map)
     let health = Health.of(map)
     let g = Game { map: move map, windows, fates, full, health, bends, sways, rate, goal: rate, recent: Vec.filled(RECENT, rate), lanes }
-    g.score.lanes = g.map.lanes > 0
+    if g.map.lanes > 0 {
+        g.score.lanes = true
+        g.cursor = P {}
+    }
     g.relaxed = g.map.mods.has(.Relax)
     if g.map.mods.has(.Alternate) || g.map.mods.has(.SingleTap) { g.quiet = g.lulls() }
     g

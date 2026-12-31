@@ -58,6 +58,9 @@ namespace bloosu
     folder: str = ""
     sort: u64 = 0
     order: u64 = 0
+    fall: f64 = 8.0
+    upward: u64 = 0
+    lane_keys: Vec<Vec<u32>> = []
 }
 
 @derive(Copy, Eq) pub enum Tweak { Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Parallax, Soft, Folder }
@@ -127,6 +130,25 @@ const KNOBS: [Knob; 55] = [
     Knob { part: 7, id: .Soft, name: "Blurred background in song select", dial: .Flag },
     Knob { part: 8, id: .Folder, name: "osu! folder", dial: .Folder },
 ]
+
+const LEFT_HAND: [u32; 4] = [0, 1, 2, 3]
+const RIGHT_HAND: [u32; 4] = [38, 40, 37, 41]
+const ALL_TEN: [u32; 10] = [0, 1, 2, 3, 9, 45, 38, 40, 37, 41]
+
+fn first_keys(lanes: u64) -> Vec<u32> {
+    if lanes == 10 { return ALL_TEN.to_vec() }
+    let half = lanes / 2
+    let out: Vec<u32> = LEFT_HAND.to_vec().slice(4 - half, 4)
+    if lanes % 2 == 1 { out.push(SPACE) }
+    for k in 0..half { out.push(RIGHT_HAND[k]) }
+    out
+}
+
+pub fn Settings.keys_for(s: Settings, lanes: u64) -> Vec<u32> {
+    if lanes > MOST_KEYS { return [] }
+    for own in s.lane_keys { if own.len() == lanes { return own.clone() } }
+    first_keys(lanes)
+}
 
 fn bit(yes: bool) -> f64 { if yes { 1.0 } else { 0.0 } }
 

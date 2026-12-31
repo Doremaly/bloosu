@@ -38,6 +38,7 @@ pub struct Play {
     guided: u64 = 0
     board: Board = Board {}
     album: Album = Album {}
+    stage: Stage = Stage {}
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -88,7 +89,8 @@ pub fn Play.new(move map: Beatmap) -> Play {
     while lead < map.objects.len() && map.objects[lead].kind is .Spinner { lead += 1 }
     let tones = map.tones()
     let beam = BEAM * map.mods.dials[FL_SIZE].to_f32()
-    Play { game: Game.new(move map), tones, lead, beam }
+    let stage = Stage.of(map)
+    Play { game: Game.new(move map), tones, lead, beam, stage }
 }
 
 pub fn Play.reach(mut p: Play, to: f64) {
@@ -109,7 +111,7 @@ pub fn Play.reach(mut p: Play, to: f64) {
 }
 
 fn Play.count(mut p: Play, r: Reel, from: u64) {
-    if p.game.relaxed { return }
+    if p.game.relaxed || p.game.map.lanes > 0 { return }
     let old: u8 = if from > 0 { r.frames[from - 1].keys } else { 0 }
     for i in from..r.next {
         let f = r.frames[i]
@@ -191,15 +193,16 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
         if level > 0.0 { p.game.ring(k, e, level, tapped) }
         if e.verdict.landed() && !e.whole { p.board.happen(.Sound, p.game.now, p.game.ear(e)) }
     }
+    if p.game.map.lanes > 0 { p.watch_lanes() }
     for e in p.game.events {
         if p.game.lateness(e) is .Some(late) { p.slips.push(Slip { at: e.at, late }) }
-        if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
+        if p.game.map.lanes > 0 {} else if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
         if e.verdict.landed() {
             p.popped = e.at
             if !(e.verdict is .SmallHit) { p.streak += 1 }
             p.board.happen(.Hit, p.game.now, Ear {})
         }
-        if e.verdict is .Miss | .TickMiss {
+        if e.verdict is .Miss | .TickMiss | .Break {
             if (p.streak >= LOUD || (k.early && !p.broke && p.streak > 0)) && level > 0.0 { Mac.hit(k.named("combobreak", BREAK), level, 0.0, 0.0) }
             p.broke = p.broke || p.streak > 0
             p.streak = 0
@@ -549,9 +552,10 @@ fn Play.draw_marks(p: Play, mut c: Paint, l: Look, f: Field, at: f64) needs { Ma
 
 fn Play.draw_errors(p: Play, mut c: Paint, at: f64, size: f32) {
     let w = p.game.windows
-    let wide = 260.0 * size
+    let falls = p.game.map.lanes > 0
+    let wide = (260.0 * size).min(if falls { p.game.map.lanes.to_f32() * LANE_WIDE * c.room.h / TALLEST * 0.8 } else { c.room.w })
     let k = wide / 2.0 / w.meh.to_f32()
-    let (x, y) = (c.room.w / 2.0, c.room.h - 14.0 - 12.0 * size)
+    let (x, y) = (c.room.w / 2.0, if falls { c.room.h * 0.65 } else { c.room.h - 14.0 - 12.0 * size })
     for (reach, tone) in [(w.meh, WARN), (w.ok, GOOD), (w.great, WHITE)] {
         let half = reach.to_f32() * k
         c.plate(Area { x: x - half, y: y - 1.5 * size, w: half * 2.0, h: 3.0 * size }, 1.5 * size, faded(tone, 0.35))
@@ -600,7 +604,7 @@ fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs 
     let pop = 1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))
     if o.total { if l.score.is_empty() { c.write(grouped(p.game.total()), P { x: right, y: 40.0 }, 32.0, .Bold, WHITE, 1.0) } else { c.figures(l.score, "${p.game.total()}", l.score_lap, P { x: right, y: 36.0 }, k * 0.96, 1.0, WHITE) } }
     if o.share { if l.score.is_empty() { c.write(accuracy, P { x: right, y: 70.0 }, 17.0, .Bold, faded(WHITE, 0.6), 1.0) } else { c.figures(l.score, accuracy, l.score_lap, P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, k * 0.58, 1.0, WHITE) } }
-    if o.combo && s.combo > 0 { if l.combo.is_empty() { c.write("${s.combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${s.combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
+    if o.combo && s.combo > 0 && !s.lanes { if l.combo.is_empty() { c.write("${s.combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${s.combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
     let names = p.game.map.mods.names()
     if !names.is_empty() { c.write(names, P { x: right, y: 98.0 }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
     if o.health_bar {
@@ -685,7 +689,7 @@ pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, 
 }
 
 pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
-    if p.game.map.mods.has(.Cinema) { return }
+    if p.game.map.mods.has(.Cinema) || p.game.map.lanes > 0 { return }
     let f = p.field(c.room, at)
     let size = p.pointer_size(s)
     c.veil = p.ghost
@@ -706,20 +710,8 @@ pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
     c.veil = 1.0
 }
 
-pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
-    let f = p.field(c.room, at)
+fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f64) needs { Mac } {
     let g = p.game
-    let cinema = g.map.mods.has(.Cinema)
-    let light = if cinema { 1.0 } else if s.breaks { p.light(at, s.light.to_f32()) } else { s.light.to_f32() }
-    let shown = if (s.video || cinema) && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
-    let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
-    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, if cinema { 0.0 } else { s.blur.to_f32() * SOFTEST / whole.w }, light) }
-    if shown > 0.0 { c.film(light, shown) }
-    if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
-    if cinema {
-        p.board.draw(mut c, p.album, at, light, true)
-        return
-    }
     if s.border > 0 { draw_border(mut c, f, s.border) }
     let until = g.next
     while until < g.map.objects.len() && g.map.objects[until].start - g.map.objects[until].preempt - 800.0 <= at { until += 1 }
@@ -748,13 +740,30 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         let dim: f32 = if g.next < g.fates.len() && g.map.objects[g.next].kind is .Slider && g.fates[g.next].tracking && at >= g.map.objects[g.next].start { 0.8 } else { 0.0 }
         c.torch(f.on(p.torch), p.beam * f.k, dim)
     }
+}
+
+pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
+    let f = p.field(c.room, at)
+    let g = p.game
+    let cinema = g.map.mods.has(.Cinema)
+    let light = if cinema { 1.0 } else if s.breaks { p.light(at, s.light.to_f32()) } else { s.light.to_f32() }
+    let shown = if (s.video || cinema) && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
+    let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
+    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, if cinema { 0.0 } else { s.blur.to_f32() * SOFTEST / whole.w }, light) }
+    if shown > 0.0 { c.film(light, shown) }
+    if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
+    if cinema {
+        p.board.draw(mut c, p.album, at, light, true)
+        return
+    }
+    if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else { p.draw_field(mut c, l, s, f, at) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.danger { p.draw_danger(mut c) }
     c.veil = if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }
     if c.veil > 0.0 {
         if s.errors { p.draw_errors(mut c, at, s.error_size.to_f32()) }
         p.draw_scores(mut c, l, s, at)
-        if s.keys { p.draw_keys(mut c) }
+        if s.keys && g.map.lanes == 0 { p.draw_keys(mut c) }
     }
     c.veil = 1.0
 }

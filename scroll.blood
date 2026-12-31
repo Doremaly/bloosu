@@ -1,0 +1,52 @@
+namespace bloosu
+
+const WHOLE_FALL: f64 = 11485.0
+const FALL_LENGTH: f64 = 658.0
+
+@derive(Copy) pub struct Stretch { at: f64, rate: f64, deep: f64 }
+
+fn Beatmap.stretches(m: Beatmap) -> Vec<Stretch> {
+    let out: Vec<Stretch> = []
+    let last = if m.objects.is_empty() { 0.0 } else { m.last_end() }
+    let usual = tempo(m.beats, last)
+    let times: Vec<f64> = [b.at for b in m.beats]
+    for p in m.paces { times.push(p.at) }
+    times.sort_by { a, b => order(a, b) }
+    for at in times {
+        if !out.is_empty() && out[out.len() - 1].at == at { continue }
+        let rate = m.pace_at(at).scroll * (if usual > 0.0 { 60000.0 / usual / m.beat_of(at).length } else { 1.0 })
+        let deep = if out.is_empty() { 0.0 } else { out[out.len() - 1].reach(at) }
+        out.push(Stretch { at, rate, deep })
+    }
+    if out.is_empty() { [Stretch { at: 0.0, rate: 1.0, deep: 0.0 }] } else { out }
+}
+
+fn Stretch.reach(s: Stretch, at: f64) -> f64 { s.deep + (at - s.at) * s.rate }
+
+pub fn depth_of(all: Vec<Stretch>, at: f64) -> f64 {
+    let lo: u64 = 0
+    let hi = all.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if all[mid].at <= at { lo = mid + 1 } else { hi = mid }
+    }
+    all[if lo > 0 { lo - 1 } else { 0 }].reach(at)
+}
+
+fn Beatmap.bars(m: Beatmap) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if m.objects.is_empty() { return out }
+    let (first, last) = (m.objects[0].start, m.last_end())
+    for i in 0..m.beats.len() {
+        let b = m.beats[i]
+        let step = b.length * b.meter.to_f64()
+        let end = if i + 1 < m.beats.len() { m.beats[i + 1].at - 1.0 } else { last + 1.0 }
+        let n = if b.soft { 1.0 } else { 0.0 }
+        if b.at + n * step < first - step * 2.0 { n = ((first - b.at) / step).floor() - 1.0 }
+        while b.at + n * step < end.min(last + 1.0) {
+            out.push(b.at + n * step)
+            n += 1.0
+        }
+    }
+    out
+}
