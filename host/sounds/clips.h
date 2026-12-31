@@ -75,6 +75,9 @@ static const uint8_t WATER_LETTER[] = {
 static const uint8_t WATER_BEGIN[] = {
 #embed "water/begin.wav"
 };
+static const uint8_t WELCOME[] = {
+#embed "welcome.wav"
+};
 static const struct { const uint8_t *wav; size_t size; } CLIPS[] = {
     { WOOD_HOVER, sizeof WOOD_HOVER },
     { WOOD_PRESS, sizeof WOOD_PRESS },
@@ -100,6 +103,7 @@ static const struct { const uint8_t *wav; size_t size; } CLIPS[] = {
     { WATER_LEVEL, sizeof WATER_LEVEL },
     { WATER_LETTER, sizeof WATER_LETTER },
     { WATER_BEGIN, sizeof WATER_BEGIN },
+    { WELCOME, sizeof WELCOME },
 };
 enum { WAV_HEAD = 44, CLIP_RATE = 48000 };
 

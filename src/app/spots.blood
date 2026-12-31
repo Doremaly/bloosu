@@ -68,6 +68,7 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
     if a.panel is .Options | .Piles { return [] }
     if a.panel is .Quit { return [Button { id: SPOT_HALT + i, area: halt_area(r, i, 3) } for i in 0..2u64] }
     match a.screen {
+        .Intro => [],
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => a.group_spots(r),

@@ -5,7 +5,7 @@ const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (1
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 19] = [
+const NICKNAMES: [(Tweak, str); 21] = [
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
     (.Style, "lazer stable"),
@@ -25,6 +25,8 @@ const NICKNAMES: [(Tweak, str); 19] = [
     (.Raw, "relative cursor sensitivity speed velocity"),
     (.Sense, "speed velocity"),
     (.Folder, "files directory"),
+    (.MenuMusic, "intro welcome"),
+    (.Voices, "intro welcome"),
 ]
 @derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool, heads: bool = false, part: u64 = 0, row: u64 = 0 }
 

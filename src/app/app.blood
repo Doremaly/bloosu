@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Screen { Menu, Select, Load, Play, Results }
+@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results }
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
@@ -128,6 +128,7 @@ pub struct App {
     leans: f32 = 1.0
     flow: Flow = Flow {}
     pulse: Pulse = Pulse {}
+    intro: Intro = Intro {}
     said: str = ""
     said_at: f64 = -100.0
     rates: Map<str, Rate> = Map.new()
@@ -239,7 +240,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     if screen is .Play && !a.watches() { a.catch_mouse() } else { Mac.aim(0, 0.0) }
     if !(screen is .Play) {
         hush()
-        Mac.song_volume(a.settings.loud())
+        Mac.song_volume(a.loudness())
         Mac.film_open("")
     }
 }
@@ -613,6 +614,7 @@ fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
+        .Intro => if t.kind == PRESSED { a.meet(r) },
         .Menu => a.touch_menu(t, r),
         .Select => a.touch_select(t, r),
         .Play => a.touch_play(t, r),
@@ -715,10 +717,12 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.drawn = now
     a.now = now
     a.passed = gone.clamp(0.0, 0.05)
-    if a.screen is .Menu | .Select {
+    if a.screen is .Intro { a.tick_intro(c.room) }
+    if a.screen is .Intro | .Menu | .Select {
         a.take_dropped()
         a.keep_music()
     }
+    a.swell()
     a.appraise()
     if now >= a.wears_at { a.wear() }
     if a.screen is .Select && now >= a.sifts_at { a.resift() }
@@ -743,15 +747,17 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     a.tuned.flow(a.passed)
     if a.screen is .Select { a.dress(c.room) }
     match a.screen {
+        .Intro => a.draw_intro(mut c),
         .Menu | .Select | .Load => a.draw_lobby(mut c),
         .Play => a.tick_play(mut c, now, due, gone),
         .Results => if now > a.awake { return } else { a.draw_results(mut c, now) },
     }
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
+    a.draw_flare(mut c)
     let told = now - a.said_at
     let stays = (a.said.len().to_f64() * 0.04).max(1.4)
-    if told < stays {
+    if told < stays && !(a.screen is .Intro) {
         let alpha = ((stays - told) / 0.3).min(1.0).to_f32()
         let wide = measure(a.said, 15.0, .Bold) + 40.0
         c.plate(Area { x: (c.room.w - wide) / 2.0, y: 64.0, w: wide, h: 40.0 }, 20.0, faded(0xE8202026, alpha))
@@ -816,7 +822,7 @@ fn App.move_library(mut a: App, roots: Vec<str>, path: str) needs { Mac, std.sys
 }
 
 fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.library.songs.is_empty() || a.held { return }
+    if a.library.songs.is_empty() || a.held || a.greets() { return }
     let stale = if a.heard is .Some(i) { i != a.song } else { true }
     let mods = if a.screen is .Select && a.settings.mod_music { a.mods } else { Mods {} }
     let speed = Speed { pitch: mods.pitch(mods.rate()), rate: mods.rate() }
@@ -834,7 +840,13 @@ fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
         return
     }
     let song = a.library.songs[a.song]
-    a.play_song(if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }, mods, speed.rate)
+    let from = if song.preview >= 0.0 { song.preview } else { song.charts[a.chart].length * 0.4 }
+    if a.screen is .Intro {
+        a.intro.swell = a.now
+        Mac.song_volume(0.0)
+        from = (from - SWELLING * 1000.0).max(0.0)
+    }
+    a.play_song(from, mods, speed.rate)
 }
 
 fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
@@ -886,7 +898,7 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     a.clear_filter()
     a.sift()
     a.choose(at, 0)
-    if a.screen is .Menu { a.to_select() }
+    if a.screen is .Intro | .Menu { a.to_select() }
     a.say(if known is .Some(_) { "you already have $title" } else { "added $title" })
 }
 
@@ -975,7 +987,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     if a.settings.full { let _ = Mac.full(1) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())
-    if !watched.is_empty() { a.watch(watched)? }
+    if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() { a.go(.Intro) }
     let c = Paint {}
     let t = Touch {}
     loop {
