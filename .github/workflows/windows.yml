@@ -1,0 +1,42 @@
+name: windows
+on:
+  push:
+    branches: [linux-windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p ../tools build
+          curl -fsSL -o ../tools/blood.zip https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-windows-x86_64.zip
+          curl -fsSL -o ../tools/sdl.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.12/SDL3-devel-3.4.12-VC.zip
+          echo "096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b  ../tools/blood.zip" | sha256sum -c
+          echo "8793a153c7eba93b1eb8022fd2356383ec446b2584e43724a72ef68d682813ab  ../tools/sdl.zip" | sha256sum -c
+          7z x -y -o../tools/blood ../tools/blood.zip > /dev/null
+          7z x -y -obuild ../tools/sdl.zip > /dev/null
+          mv build/SDL3-3.4.12 build/sdl
+          find ../tools/blood -maxdepth 2 | head
+          cygpath -w "$(dirname "$(find "$PWD/../tools/blood" -name blood.exe | head -1)")" >> "$GITHUB_PATH"
+          clang --version
+      - name: Build
+        shell: bash
+        run: ./bundle-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bloosu-windows-x64
+          path: build/bloosu-windows-x64
+      - name: Test
+        shell: bash
+        run: |
+          cp build/sdl/lib/x64/SDL3.dll .
+          PATH="$PWD:$PATH" blood test

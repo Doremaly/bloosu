@@ -1,0 +1,34 @@
+namespace bloosu
+
+pub fn data_homes() -> Vec<str> needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    match std.os.target() {
+        .Windows => [std.sys.Env.var("APPDATA") ?? ""]
+        .Linux => [std.sys.Env.var("XDG_DATA_HOME") ?? "$home/.local/share", "$home/.var/app/sh.ppy.osu/data"]
+        _ => ["$home/Library/Application Support"]
+    }
+}
+
+pub fn screen_needs() -> str { if std.os.target() is .MacOs { "Metal" } else { "OpenGL 3.3" } }
+
+pub fn moved_to(storage: str) -> Option<str> {
+    for line in storage.lines() {
+        let at = line.find("=") catch { NotFound => continue }
+        let path = line[at + 1..].trim()
+        if line[..at].trim() == "FullPath" && !path.is_empty() { return .Some(path) }
+    }
+    .None
+}
+
+fn followed(dir: str) -> str needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("$dir/storage.ini") catch { std.sys.IoError { .. } | std.Malformed { .. } => return dir.clone() }
+    moved_to(text) ?? dir.clone()
+}
+
+pub fn find_osu(homes: Vec<str>) -> str needs { std.sys.Fs } {
+    for home in homes {
+        let root = followed("$home/osu")
+        if std.sys.Fs.exists("$root/client.realm") catch { std.sys.IoError { .. } => false } { return root }
+    }
+    "${homes[0]}/osu"
+}

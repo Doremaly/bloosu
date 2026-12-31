@@ -23,7 +23,20 @@ To build it yourself, install Xcode Command Line Tools and [Blood](https://githu
 open build/Bloosu.app
 ```
 
-If your osu! folder is not in the usual place, start it with `--library DIR`.
+### Linux
+
+You need a 64-bit PC with a graphics card that has OpenGL 3.3, and osu!lazer with some maps. The Linux version is new
+and was only tried in a virtual machine.
+
+To build it, install Clang 19 or later, SDL 3.4 in `/usr/local` and [Blood](https://github.com/anomalyco/blood) 0.0.28,
+then run:
+
+```sh
+./bundle-linux.sh
+build/bloosu-linux-x64/bloosu
+```
+
+If your osu! folder is not in the usual place, start Bloosu with `--library DIR`.
 
 ## What works
 
@@ -46,7 +59,7 @@ If your osu! folder is not in the usual place, start it with `--library DIR`.
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
 | click a score | watch the replay |
-| ⌃⌘F | full screen |
+| ⌃⌘F, on Linux F11 | full screen |
 
 | In the game | |
 |---|---|
@@ -57,7 +70,7 @@ If your osu! folder is not in the usual place, start it with `--library DIR`.
 | − and = | move the notes later or earlier by 5 ms |
 | , and . | volume |
 
-Settings, scores and replays are in `~/Library/Application Support/Bloosu`.
+Settings, scores and replays are in `~/Library/Application Support/Bloosu`, on Linux in `~/.local/share/Bloosu`.
 
 ## Check
 
@@ -84,6 +97,9 @@ Then it plays every map with Autoplay and expects a perfect score.
   to repeat every spinner turn and slider end. Hits always match.
 - **Double Time and Half Time** cut and join the song between the drum hits, so none is lost. A hit can still move by
   up to 8 ms, 1 ms on average. Nightcore and normal speed are exact.
+
+- **Linux** draws with OpenGL 3.3 and gets the window, input and sound from SDL. SDL gives raw mouse moves under X11 a
+  wrong time, so Bloosu takes the time when it reads them.
 
 ## Not here
 

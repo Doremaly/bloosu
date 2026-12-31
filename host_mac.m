@@ -12,6 +12,12 @@
 #import <stdatomic.h>
 #import <sys/stat.h>
 
+#define STB_VORBIS_NO_PUSHDATA_API
+#include "pc/stb_vorbis.c"
+#undef L
+#undef C
+#undef R
+
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048 };
 enum { NOTHING = 7, FILED = 8 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
@@ -938,9 +944,62 @@ void bc_audio_close(void) {
     if (a.unit) AudioOutputUnitStop(a.unit);
 }
 
-static ExtAudioFileRef open_song(const char *path, double rate, double *pad) {
-    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false);
+typedef struct { short *data; SInt64 size; } Plain;
+
+static OSStatus read_plain(void *ctx, SInt64 at, UInt32 want, void *to, UInt32 *got) {
+    Plain *p = ctx;
+    *got = (UInt32)MAX(0, MIN((SInt64)want, p->size - at));
+    memcpy(to, (char *)p->data + at, *got);
+    return noErr;
+}
+
+static SInt64 plain_size(void *ctx) { return ((Plain *)ctx)->size; }
+
+static AudioFileID open_vorbis(const char *path, Plain *p) {
+    int channels = 0, rate = 0;
+    short *data = NULL;
+    int frames = stb_vorbis_decode_filename(path, &channels, &rate, &data);
+    if (frames <= 0) return NULL;
+    uint32_t bytes = (uint32_t)frames * (uint32_t)channels * 2, half = (uint32_t)channels * 2;
+    uint32_t head[] = { 'FFIR', bytes + 36, 'EVAW', ' tmf', 16, 1 | (uint32_t)channels << 16, (uint32_t)rate, (uint32_t)rate * half, half | 16 << 16, 'atad', bytes };
+    p->size = bytes + sizeof head;
+    p->data = malloc((size_t)p->size);
+    memcpy(p->data, head, sizeof head);
+    memcpy((char *)p->data + sizeof head, data, bytes);
+    free(data);
     AudioFileID id = NULL;
+    AudioFileOpenWithCallbacks(p, read_plain, NULL, plain_size, NULL, kAudioFileWAVEType, &id);
+    return id;
+}
+
+static bool starts_with_ogg(const char *path) {
+    char head[4] = { 0 };
+    FILE *file = fopen(path, "rb");
+    if (!file) return false;
+    bool ogg = fread(head, 1, 4, file) == 4 && memcmp(head, "OggS", 4) == 0;
+    fclose(file);
+    return ogg;
+}
+
+static bool only_itunes(const char *path) {
+    @autoreleasepool {
+        NSData *file = [NSData dataWithContentsOfFile:@(path) options:NSDataReadingMappedIfSafe error:nil];
+        const uint8_t *b = file.bytes;
+        if (file.length < 10 || memcmp(b, "ID3", 3)) return false;
+        size_t tag = MIN(file.length, 10 + ((size_t)b[6] << 21 | b[7] << 14 | b[8] << 7 | b[9])), frame = MIN(file.length - tag, 256);
+        return memmem(b, tag, "iTunSMPB", 8) && !memmem(b + tag, frame, "Info", 4) && !memmem(b + tag, frame, "Xing", 4);
+    }
+}
+
+static void close_song(ExtAudioFileRef file, Plain *p) {
+    if (file) ExtAudioFileDispose(file);
+    free(p->data);
+    p->data = NULL;
+}
+
+static ExtAudioFileRef open_song(const char *path, double rate, double *pad, Plain *p) {
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false);
+    AudioFileID id = starts_with_ogg(path) ? open_vorbis(path, p) : NULL;
     AudioFileTypeID hints[] = { 0, kAudioFileMP3Type };
     for (int i = 0; i < 2 && !id; i++) AudioFileOpenURL(url, kAudioFileReadPermission, hints[i], &id);
     CFRelease(url);
@@ -952,7 +1011,8 @@ static ExtAudioFileRef open_song(const char *path, double rate, double *pad) {
     AudioFilePacketTableInfo table = { 0 };
     size = sizeof table;
     AudioFileGetProperty(id, kAudioFilePropertyPacketTableInfo, &size, &table);
-    *pad = in.mFormatID == kAudioFormatMPEGLayer3 && table.mPrimingFrames == 0 && in.mSampleRate > 0.0 ? 529.0 / in.mSampleRate : 0.0;
+    bool cut = in.mFormatID == kAudioFormatMPEGLayer3 && in.mSampleRate > 0.0 && (table.mPrimingFrames == 0 || only_itunes(path));
+    *pad = cut ? (529.0 + table.mPrimingFrames) / in.mSampleRate : 0.0;
     if (ExtAudioFileSetProperty(file, kExtAudioFileProperty_ClientDataFormat, sizeof out, &out)) {
         ExtAudioFileDispose(file);
         return NULL;
@@ -1075,7 +1135,8 @@ static void *decode(void *ctx) {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
     double pad = 0.0;
     bool bend = a.speed != 1.0 && !a.pitch;
-    ExtAudioFileRef file = open_song(a.path, a.pitch ? a.rate / a.speed : a.rate, &pad);
+    Plain plain = { 0 };
+    ExtAudioFileRef file = open_song(a.path, a.pitch ? a.rate / a.speed : a.rate, &pad, &plain);
     int64_t start = (int64_t)llround((a.from * 1e-3 - pad) * a.rate / a.speed);
     os_unfair_lock_lock(&a.lock);
     a.pad = pad;
@@ -1104,7 +1165,7 @@ static void *decode(void *ctx) {
     free(t.in);
     free(t.jolt);
     free(t.tail);
-    if (file) ExtAudioFileDispose(file);
+    close_song(file, &plain);
     if (!atomic_load(&a.stop)) {
         atomic_store(&a.ended, true);
         atomic_store(&a.ready, true);
@@ -1190,8 +1251,12 @@ uint32_t bc_sample_file(const uint8_t *path, size_t len) {
     struct stat info;
     if (stat(name, &info)) return 0;
     double pad;
-    ExtAudioFileRef file = open_song(name, a.rate, &pad);
-    if (!file) return info.st_size < 256 ? NOTHING : 0;
+    Plain plain = { 0 };
+    ExtAudioFileRef file = open_song(name, a.rate, &pad, &plain);
+    if (!file) {
+        close_song(NULL, &plain);
+        return info.st_size < 256 ? NOTHING : 0;
+    }
     size_t have = 0, room = 0, most = (size_t)(a.rate * 12.0);
     float *data = NULL;
     while (have < most) {
@@ -1201,7 +1266,7 @@ uint32_t bc_sample_file(const uint8_t *path, size_t len) {
         if (ExtAudioFileRead(file, &n, &list) || n == 0) break;
         have += n;
     }
-    ExtAudioFileDispose(file);
+    close_song(file, &plain);
     if (have == 0) {
         free(data);
         return NOTHING;

@@ -9,5 +9,19 @@ Package {
             c_flags: ["-fobjc-arc"]
             frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreText", "GameController", "ImageIO", "Metal", "MetalPerformanceShaders", "QuartzCore"]
         }
+        linux: Link {
+            c_sources: ["host_pc.c"]
+            c_flags: ["-std=gnu23"]
+            libs: ["SDL3", "m"]
+            ld_flags: ["-L/usr/local/lib"]
+        }
+        windows: Link {
+            c_sources: ["host_pc.c"]
+            include_dirs: ["build/sdl/include"]
+            c_flags: ["-std=gnu23"]
+            lib_dirs: ["build/sdl/lib/x64"]
+            libs: ["SDL3"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
     }
 }

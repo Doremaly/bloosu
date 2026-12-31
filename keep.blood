@@ -64,7 +64,7 @@ pub fn unpack_reel(b: [u8]) -> Vec<Frame> fails { BadReplay } {
     out
 }
 
-pub fn folder(home: str) -> str { "$home/Library/Application Support/Bloosu" }
+pub fn folder(home: str) -> str { "$home/Bloosu" }
 
 pub fn read_own(home: str) -> Vec<Past> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let path = "${folder(home)}/scores.json"
