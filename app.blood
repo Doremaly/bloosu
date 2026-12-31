@@ -106,6 +106,7 @@ const LEAD_IN: f64 = 1800.0
 const LONG_PATH: u64 = 4096
 const SKIP_TO: f64 = 1000.0
 const OUTRO: f64 = 1200.0
+const READING: f64 = 0.006
 const RESUME: f32 = 28.0
 
 fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catch { std.sys.IoError { .. } => a.say("cannot save settings in ${folder(a.home)}") } }
@@ -113,6 +114,7 @@ fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catc
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.look = Look {}
     a.kit.skin = Map.new()
+    a.play.album = Album {}
     Mac.pictures_clear()
     for i in 0..a.library.skins.len() {
         if a.library.skins[i].name != a.settings.skin { continue }
@@ -138,6 +140,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     a.awake = a.since + 2.5
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
+        a.play.album.close()
         a.watching = .None
         a.watched = Mods {}
     }
@@ -178,14 +181,40 @@ fn App.read_map(a: App, mods: Mods) -> Beatmap needs { std.sys.Fs } fails { std.
     map
 }
 
+fn loose_text(path: str) -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] }
+    if bytes.len() > 2 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF { bytes = bytes.slice(3, bytes.len()) }
+    bytes.to_str() catch { std.Malformed { .. } => latin(bytes) }
+}
+
+fn App.read_board(a: App, mut map: Beatmap) -> Board needs { std.sys.Fs } {
+    let song = a.library.songs[a.song]
+    let story = ""
+    for name in song.files.keys_view() {
+        if name.ends_with(".osb") {
+            story = loose_text(song.files.lookup(name) ?? "")
+            break
+        }
+    }
+    map.add_film(story)
+    let board = Board.of(loose_text(song.charts[a.chart].file), story, map.version, map.back)
+    if a.settings.story { board } else { Board { flashes: board.flashes } }
+}
+
 pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     if map.colours.is_empty() || !a.settings.map_colours { map.colours = a.look.colours.clone() }
     let mods = map.mods
     let play = Play.new(move map)
+    play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.clone()) } else if mods.has(.Auto) { .Some(play.game.map.perform()) } else { .None }
     if play.reel is .None { play.game.cursor = a.play.game.cursor }
     a.play = move play
     a.record = false
+}
+
+fn App.skin_files(a: App) -> Map<str, str> {
+    for s in a.library.skins { if s.name == a.settings.skin { return s.files.clone() } }
+    Map.new()
 }
 
 fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
@@ -204,11 +233,13 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
             return false
         }
     }
+    let board = a.read_board(mut map)
     let files = a.library.songs[a.song].files
-    for name in files.keys_view() { if map.film.is_empty() && name.ends_with(".osb") { map.add_film(std.sys.Fs.read_text(files.lookup(name) ?? "") catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }) } }
     if (files.lookup(plain(map.film)) ?? "").is_empty() || !a.settings.video { map.film = "" }
     let reel = a.watching.take()
     a.begin(move map, reel)
+    a.play.album.open(mut board, a.song, files, a.skin_files())
+    a.play.board = move board
     a.watching = move reel
     true
 }
@@ -217,8 +248,9 @@ fn App.launch(mut a: App) needs { Mac } {
     let film = a.library.songs[a.song].files.lookup(plain(a.play.game.map.film)) ?? ""
     Mac.film_open(if a.play.game.map.film.is_empty() { "" } else { film })
     if a.settings.map_sounds { a.kit.open(a.library.songs[a.song].files) } else { a.kit.map = Map.new() }
+    a.kit.learn(mut a.play.board, a.library.songs[a.song].files)
     let first = a.play.game.map.objects[0].start
-    a.play_song((first - LEAD_IN * a.rate()).min(0.0), a.play.game.map.mods)
+    a.play_song((first - LEAD_IN * a.rate()).min(a.play.board.start), a.play.game.map.mods)
     a.go(.Play)
 }
 
@@ -292,6 +324,7 @@ fn App.skip(mut a: App, at: f64) needs { Mac } {
     let map = a.play.game.map
     let to = map.objects[0].start - map.preempt - SKIP_TO
     if at < to - 500.0 { a.play_song(to, map.mods) }
+    if a.play.game.finished() { a.play.board.end = 0.0 }
 }
 
 fn App.bit_of(a: App, code: u32) -> u8 {
@@ -381,6 +414,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         a.play.drain(a.kit, level, 0.0)
         a.play.game.hum(a.kit, level)
         a.play.settle(gone * 1000.0)
+        a.play.board.speak(live, level, a.rate())
         if a.play.lost() { a.lose() }
     }
     let at = if still { a.play.game.now } else { seen.max(a.play.game.now) }
@@ -388,10 +422,12 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.look, a.settings, at) }
     let map = a.play.game.map
     let first = map.objects[0].start - map.preempt - SKIP_TO
-    if !still && at < first - 500.0 && a.settings.skip != NO_KEY { c.write("${std.text.ascii_lower_str(key_name(a.settings.skip))} to skip", P { x: c.room.w - (if a.settings.fps { 124.0 } else { 28.0 }), y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }
+    let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()
+    let ended = a.play.game.finished() && live > over
+    if !still && (at < first - 500.0 || (ended && live < a.play.board.end)) && a.settings.skip != NO_KEY { c.write("${std.text.ascii_lower_str(key_name(a.settings.skip))} to skip", P { x: c.room.w - (if a.settings.fps { 124.0 } else { 28.0 }), y: c.room.h - 32.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0) }
     if a.watches() { c.write("replay", P { x: c.room.w / 2.0, y: 34.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
     a.draw_halt(mut c)
-    if a.halt is .None && a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + OUTRO * a.rate() {
+    if a.halt is .None && ended && live >= a.play.board.end {
         if !a.watches() { a.store() }
         a.go(.Results)
     }
@@ -429,7 +465,8 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         a.take_dropped()
         a.keep_music()
     }
-    if a.screen is .Load && now - a.since > LOADING { a.launch() }
+    if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
+    if a.screen is .Load && now - a.since > LOADING && a.play.album.waits.is_empty() { a.launch() }
     a.listen()
     a.carry_mark(c.room)
     a.warm_up(c.room)

@@ -1,0 +1,594 @@
+namespace bloosu
+
+@derive(Copy) pub struct Trio { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
+
+@derive(Copy) pub struct Step { what: u64, ease: u64, from: f64, to: f64, a: Trio, b: Trio, times: u64 = 1, lap: f64 = 0.0 }
+
+@derive(Copy, Eq) pub enum When { Never, Passing, Failing, Hit, Sound }
+
+@derive(Copy) pub struct Ear { hit: u8 = 0, more: u8 = 0, bit: u8 = 0, custom: u64 = 0 }
+
+pub struct Cue { when: When, ear: Ear = Ear {}, from: f64, to: f64, steps: Vec<Step> = [] }
+
+struct Loop { at: f64, times: u64, steps: Vec<Step> = [] }
+
+pub struct Sprite {
+    layer: u64
+    path: str
+    at: P
+    hold: P
+    moves: bool = false
+    frames: u64 = 1
+    beat: f64 = 0.0
+    again: bool = true
+    steps: Vec<Step> = []
+    cues: Vec<Cue> = []
+    shots: Vec<u64> = []
+    from: f64 = 0.0
+    to: f64 = 0.0
+    born: f64 = 0.0
+}
+
+@derive(Copy) pub struct Pose { at: P = P {}, size: P = P { x: 1.0, y: 1.0 }, hold: P = P {}, turn: f32 = 0.0, tone: Trio = Trio { x: 1.0, y: 1.0, z: 1.0 }, alpha: f32 = 1.0, add: bool = false }
+
+pub struct Cry { at: f64, path: str, volume: f32, id: u32 = 0 }
+
+pub struct Board {
+    sprites: Vec<Sprite> = []
+    cries: Vec<Cry> = []
+    wide: bool = false
+    skinned: bool = false
+    flashes: bool = false
+    covers: bool = false
+    passing: bool = true
+    said: u64 = 0
+    start: f64 = 0.0
+    end: f64 = 0.0
+}
+
+@derive(Copy) enum Group { Main, Loop, Cue }
+
+struct Reader { board: Board = Board {}, back: str = "", words: Vec<(str, str)> = [], version: u64 = 14, sprite: Option<Sprite> = .None, cues: Vec<Cue> = [], main: Vec<Step> = [], loops: Vec<Loop> = [], group: Group = .Main }
+
+const SHIFT_X: u64 = 0
+const SHIFT_Y: u64 = 1
+const SIZE: u64 = 2
+const STRETCH: u64 = 3
+const SPIN: u64 = 4
+const TONE: u64 = 5
+const FADE: u64 = 6
+const ADD: u64 = 7
+const FLIP_X: u64 = 8
+const FLIP_Y: u64 = 9
+const WHATS: u64 = 10
+const BEHIND: u64 = 0
+const FAILING: u64 = 1
+const PASSING: u64 = 2
+const ABOVE: u64 = 3
+const OVER_ALL: u64 = 4
+const SHORT: f64 = 0.0009765625
+const LATE: f64 = 100.0
+const WIDEST: u32 = 4096
+const LOST_PAGE: u64 = 1000000
+const FAR: f64 = 2147483647.0
+const FAR_AWAY: f64 = 131072.0
+const LAYERS: [str; 5] = ["Background", "Fail", "Pass", "Foreground", "Overlay"]
+const ORIGINS: [(str, f32, f32); 10] = [("TopLeft", 0.0, 0.0), ("Centre", 0.5, 0.5), ("CentreLeft", 0.0, 0.5), ("TopRight", 1.0, 0.0), ("BottomCentre", 0.5, 1.0), ("TopCentre", 0.5, 0.0), ("Custom", 0.0, 0.0), ("CentreRight", 1.0, 0.5), ("BottomLeft", 0.0, 1.0), ("BottomRight", 1.0, 1.0)]
+
+fn cell(cells: Vec<str>, i: u64) -> str fails { std.Malformed } {
+    if i >= cells.len() { fail std.Malformed { at: i } }
+    cells[i].trim()
+}
+
+fn number(cells: Vec<str>, i: u64, most: f64) -> f64 fails { std.Malformed } {
+    let x = std.num.parse_f64(cell(cells, i)?)?
+    if !(x.abs() <= most) { fail std.Malformed { at: i } }
+    x
+}
+
+fn small(cells: Vec<str>, i: u64) -> f32 fails { std.Malformed } { number(cells, i, FAR)?.to_f32() }
+
+fn later(cells: Vec<str>, i: u64, spare: f32) -> f32 fails { std.Malformed } { if i < cells.len() { small(cells, i)? } else { spare } }
+
+fn layer_of(text: str) -> u64 fails { std.Malformed } {
+    for i in 0..LAYERS.len() { if text == LAYERS[i] || text == "$i" { return i } }
+    fail std.Malformed { at: 0 }
+}
+
+fn origin_of(text: str) -> P fails { std.Malformed } {
+    for i in 0..ORIGINS.len() { if text == ORIGINS[i].0 || text == "$i" { return P { x: ORIGINS[i].1, y: ORIGINS[i].2 } } }
+    fail std.Malformed { at: 0 }
+}
+
+fn named(text: str) -> str {
+    let clean = text.replace("\\\\", "\\")
+    while clean.starts_with("\"") { clean = clean[1..].clone() }
+    while clean.ends_with("\"") { clean = clean[..clean.len() - 1].clone() }
+    plain(clean)
+}
+
+fn sooner(a: Step, b: Step) -> Ordering { if a.from == b.from { order(a.to, b.to) } else { order(a.from, b.from) } }
+
+fn span_of(steps: Vec<Step>) -> (f64, f64) {
+    let (from, to) = (std.f64.INFINITY, -std.f64.INFINITY)
+    for s in steps {
+        from = from.min(s.from)
+        to = to.max(s.to)
+    }
+    (from, to)
+}
+
+fn first_seen(steps: Vec<Step>, mut start: f64, mut dark: bool, mut seen: f64) {
+    for s in steps {
+        if s.what != FADE { continue }
+        if s.from < start {
+            start = s.from
+            dark = s.a.x == 0.0
+        }
+        if s.a.x > 0.0 || s.b.x > 0.0 {
+            seen = seen.min(s.from)
+            return
+        }
+    }
+}
+
+fn Reader.finish(mut r: Reader) {
+    let .Some(s) = r.sprite.take() else { return }
+    let main = std.mem.take(mut r.main)
+    let loops = std.mem.take(mut r.loops)
+    s.cues = std.mem.take(mut r.cues)
+    main.sort_by { a, b => sooner(a, b) }
+    let (from, to) = span_of(main)
+    let last = to
+    let (start, dark, seen) = (std.f64.INFINITY, false, std.f64.INFINITY)
+    first_seen(main, mut start, mut dark, mut seen)
+    for l in mut loops {
+        l.steps.sort_by { a, b => sooner(a, b) }
+        let (lo, hi) = span_of(l.steps)
+        if l.steps.is_empty() { continue }
+        first_seen(l.steps, mut start, mut dark, mut seen)
+        from = from.min(lo)
+        to = to.max(lo + (hi - lo) * l.times.to_f64())
+        last = last.max(hi)
+        for step in l.steps { main.push(Step { times: if hi > lo { l.times } else { 1 }, lap: hi - lo, ..step }) }
+    }
+    if main.is_empty() { return }
+    main.sort_by { a, b => order(a.from, b.from) }
+    s.steps = move main
+    s.born = from
+    s.from = if dark && seen < std.f64.INFINITY { seen } else { from }
+    s.to = to
+    r.board.start = r.board.start.min(s.from)
+    r.board.end = r.board.end.max(last)
+    r.board.sprites.push(move s)
+}
+
+fn Reader.add(mut r: Reader, what: u64, ease: u64, from: f64, to: f64, a: Trio, b: Trio) {
+    let step = Step { what, ease, from, to: to.max(from), a, b }
+    match r.group {
+        .Main => r.main.push(step),
+        .Loop => {
+            let i = r.loops.len() - 1
+            let at = r.loops[i].at
+            r.loops[i].steps.push(Step { from: at + step.from, to: at + step.to, ..step })
+        }
+        .Cue => {
+            let i = r.cues.len() - 1
+            r.cues[i].steps.push(step)
+        }
+    }
+}
+
+fn cue_of(name: str, from: f64, to: f64) -> Cue {
+    let when: When = match name { "passing" => .Passing, "failing" => .Failing, "hitobjecthit" => .Hit, _ => .Never }
+    if !name.starts_with("hitsound") { return Cue { when, from, to } }
+    let ear = Ear {}
+    let banks: Vec<u8> = []
+    let left = name[8..].clone()
+    for _ in 0..2u32 {
+        for (word, bank) in [("all", 0u8), ("normal", 1), ("soft", 2), ("drum", 3)] {
+            if left.starts_with(word) {
+                banks.push(bank)
+                left = left[word.len()..].clone()
+                break
+            }
+        }
+    }
+    for (word, bit) in [("whistle", 2u8), ("finish", 4), ("clap", 8)] {
+        if left.starts_with(word) {
+            ear.bit = bit
+            left = left[word.len()..].clone()
+            break
+        }
+    }
+    if !left.is_empty() { ear.custom = std.num.parse_u64(left) catch { std.Malformed { .. } | std.Overflow { .. } => return Cue { when: .Never, from, to } } }
+    if banks.len() == 1 && ear.bit != 0 { ear.more = banks[0] } else {
+        if banks.len() > 0 { ear.hit = banks[0] }
+        if banks.len() > 1 { ear.more = banks[1] }
+    }
+    Cue { when: .Sound, ear, from, to }
+}
+
+fn Reader.command(mut r: Reader, cells: Vec<str>) fails { std.Malformed } {
+    let kind = cell(cells, 0)?
+    if kind == "T" {
+        let from = if cells.len() > 2 { number(cells, 2, FAR)? } else { -std.f64.INFINITY }
+        let to = if cells.len() > 3 { number(cells, 3, FAR)? } else { std.f64.INFINITY }
+        r.cues.push(cue_of(std.text.ascii_lower_str(cell(cells, 1)?), from, to))
+        r.group = .Cue
+        return
+    }
+    if kind == "L" {
+        r.loops.push(Loop { at: number(cells, 1, FAR)?, times: number(cells, 2, FAR)?.max(1.0).to_u64() })
+        r.group = .Loop
+        return
+    }
+    let ease = number(cells, 1, FAR)?.max(0.0).to_u64()
+    let from = number(cells, 2, FAR)?
+    let to = if cell(cells, 3)?.is_empty() { from } else { number(cells, 3, FAR)? }
+    match kind {
+        "F" | "S" | "R" | "MX" | "MY" => {
+            let a = small(cells, 4)?
+            let b = later(cells, 5, a)?
+            let what = match kind { "F" => FADE, "S" => SIZE, "R" => SPIN, "MX" => SHIFT_X, _ => SHIFT_Y }
+            r.add(what, ease, from, to, Trio { x: a }, Trio { x: b })
+        }
+        "V" | "M" => {
+            let a = Trio { x: small(cells, 4)?, y: small(cells, 5)? }
+            let b = Trio { x: later(cells, 6, a.x)?, y: later(cells, 7, a.y)? }
+            if kind == "V" { r.add(STRETCH, ease, from, to, a, b) } else {
+                r.add(SHIFT_X, ease, from, to, a, b)
+                r.add(SHIFT_Y, ease, from, to, Trio { x: a.y }, Trio { x: b.y })
+            }
+        }
+        "C" => {
+            let a = Trio { x: small(cells, 4)? / 255.0, y: small(cells, 5)? / 255.0, z: small(cells, 6)? / 255.0 }
+            let b = Trio { x: later(cells, 7, a.x * 255.0)? / 255.0, y: later(cells, 8, a.y * 255.0)? / 255.0, z: later(cells, 9, a.z * 255.0)? / 255.0 }
+            r.add(TONE, ease, from, to, a, b)
+        }
+        "P" => {
+            let what = match cell(cells, 4)? { "A" => ADD, "H" => FLIP_X, "V" => FLIP_Y, _ => return }
+            r.add(what, ease, from, to, Trio { x: 1.0 }, Trio { x: if to == from { 1.0 } else { 0.0 } })
+        }
+        _ => {}
+    }
+}
+
+fn Reader.element(mut r: Reader, cells: Vec<str>) fails { std.Malformed } {
+    let kind = cell(cells, 0)?
+    if kind == "5" || kind == "Sample" {
+        let _ = layer_of(cell(cells, 2)?)?
+        let cry = Cry { at: number(cells, 1, FAR)?, path: named(cell(cells, 3)?), volume: later(cells, 4, 100.0)? / 100.0 }
+        r.board.start = r.board.start.min(cry.at)
+        r.board.end = r.board.end.max(cry.at)
+        r.board.cries.push(move cry)
+        return
+    }
+    let moving = kind == "6" || kind == "Animation"
+    if !moving && kind != "4" && kind != "Sprite" { return }
+    let s = Sprite { layer: layer_of(cell(cells, 1)?)?, hold: origin_of(cell(cells, 2)?)?, path: named(cell(cells, 3)?), at: P { x: number(cells, 4, FAR_AWAY)?.to_f32(), y: number(cells, 5, FAR_AWAY)?.to_f32() } }
+    if moving {
+        s.moves = true
+        s.frames = number(cells, 6, FAR)?.max(0.0).to_u64()
+        s.beat = number(cells, 7, FAR)?
+        if r.version < 6 { s.beat = (0.015 * s.beat).round() * 1.186 * (1000.0 / 60.0) }
+        s.again = if cells.len() > 8 { !(cell(cells, 8)? is "LoopOnce" | "1") } else { true }
+    }
+    r.board.covers = r.board.covers || (s.layer == BEHIND && !r.back.is_empty() && s.path == r.back)
+    r.sprite = .Some(move s)
+}
+
+fn Reader.event(mut r: Reader, line: str) {
+    let text = line.clone()
+    if text.contains("$") { for w in r.words { text = text.replace(w.0, w.1) } }
+    let deep: u64 = 0
+    while deep < text.len() && (text.byte(deep) == ' ' || text.byte(deep) == '_') { deep += 1 }
+    let cells = text.split(",")
+    cells[0] = cells[0].trim()
+    if deep == 0 {
+        r.finish()
+        r.element(cells) catch { std.Malformed { .. } => return }
+    } else if r.sprite is .Some(_) {
+        if deep < 2 { r.group = .Main }
+        cells[0] = cells[0].replace("_", "").trim()
+        r.command(cells) catch { std.Malformed { .. } => return }
+    }
+}
+
+fn tidy(line: str) -> str {
+    let bare = line.trim_start()
+    if bare.starts_with("//") { return "" }
+    let cut = line.find("//") ?? line.len()
+    line[..cut].trim_end()
+}
+
+fn Reader.read(mut r: Reader, text: str) {
+    let section = "[General]"
+    for whole_line in text.lines() {
+        let line = tidy(whole_line)
+        if line.is_empty() { continue }
+        if line.starts_with("[") && line.ends_with("]") {
+            section = line.clone()
+            continue
+        }
+        match section {
+            "[General]" => {
+                let (key, value) = pair(line)
+                if key == "UseSkinSprites" { r.board.skinned = value == "1" }
+                if key == "WidescreenStoryboard" { r.board.wide = value == "1" }
+                if key == "EpilepsyWarning" { r.board.flashes = value == "1" }
+            }
+            "[Variables]" => {
+                let cells = line.split("=")
+                if cells.len() > 1 { r.words.push((cells[0].clone(), std.text.join(cells[1..].to_vec(), "="))) }
+            }
+            "[Events]" => r.event(line),
+            _ => {}
+        }
+    }
+    r.finish()
+}
+
+pub fn Board.of(chart: str, story: str, version: u64, back: str) -> Board {
+    let r = Reader { version, back: plain(back) }
+    r.read(chart)
+    r.read(story)
+    let b = std.mem.replace(mut r.board, Board {})
+    b.sprites.sort_by { a, b => a.layer.cmp(b.layer) }
+    b.cries.sort_by { a, b => order(a.at, b.at) }
+    b
+}
+
+fn bounce(x: f64) -> f64 {
+    let k = 1.0 / 2.75
+    if x < k { return 7.5625 * x * x }
+    let (mid, base): (f64, f64) = if x < 2.0 * k { (1.5, 0.75) } else if x < 2.5 * k { (2.25, 0.9375) } else { (2.625, 0.984375) }
+    let t = x - mid * k
+    7.5625 * t * t + base
+}
+
+fn swing(x: f64, part: f64) -> f64 {
+    let turn = std.f64.TAU / 0.3
+    (2.0f64).pow(-10.0 * x) * ((part * x - 0.075) * turn).sin() + 1.0 - SHORT * ((part - 0.075) * turn).sin() * x
+}
+
+fn mirrored(half: bool, y: f64) -> f64 { if half { y } else { 1.0 - y } }
+
+pub fn eased(kind: u64, x: f64) -> f64 {
+    let left = 1.0 - x
+    let half = x < 0.5
+    let near = if half { x } else { left }
+    match kind {
+        1 | 4 => 1.0 - left * left,
+        2 | 3 => x * x,
+        5 => mirrored(half, near * near * 2.0),
+        6 => x * x * x,
+        7 => 1.0 - left * left * left,
+        8 => mirrored(half, near * near * near * 4.0),
+        9 => x * x * x * x,
+        10 => 1.0 - left * left * left * left,
+        11 => mirrored(half, near * near * near * near * 8.0),
+        12 => x * x * x * x * x,
+        13 => 1.0 - left * left * left * left * left,
+        14 => mirrored(half, near * near * near * near * near * 16.0),
+        15 => 1.0 - (x * std.f64.PI * 0.5).cos(),
+        16 => (x * std.f64.PI * 0.5).sin(),
+        17 => 0.5 - 0.5 * (std.f64.PI * x).cos(),
+        18 => (2.0f64).pow(10.0 * (x - 1.0)) + SHORT * (x - 1.0),
+        19 => 1.0 - (2.0f64).pow(-10.0 * x) + SHORT * x,
+        20 => mirrored(half, 0.5 * ((2.0f64).pow(20.0 * near - 10.0) + SHORT * (2.0 * near - 1.0))),
+        21 => 1.0 - (1.0 - x * x).sqrt(),
+        22 => (1.0 - left * left).sqrt(),
+        23 => mirrored(half, 0.5 - 0.5 * (1.0 - 4.0 * near * near).sqrt()),
+        24 => 1.0 - swing(left, 1.0),
+        25 => swing(x, 1.0),
+        26 => swing(x, 0.5),
+        27 => swing(x, 0.25),
+        28 => mirrored(half, -0.5 * ((2.0f64).pow(20.0 * near - 10.0) * ((0.8875 - 2.0 * near) * std.f64.TAU / 0.45).sin() - SHORT * (0.8875 * std.f64.TAU / 0.45).sin() * (1.0 - 2.0 * near))),
+        29 => x * x * (2.70158 * x - 1.70158),
+        30 => 1.0 - left * left * (2.70158 * left - 1.70158),
+        31 => mirrored(half, 2.0 * near * near * (3.5949095 * 2.0 * near - 2.5949095)),
+        32 => 1.0 - bounce(left),
+        33 => bounce(x),
+        34 => mirrored(half, 0.5 - 0.5 * bounce(1.0 - 2.0 * near)),
+        35 => 1.0 - left * left.pow(10.0),
+        _ => x,
+    }
+}
+
+fn to_light(c: f32) -> f64 {
+    let x = c.to_f64()
+    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).pow(2.4) }
+}
+
+fn from_light(x: f64) -> f32 { (if x < 0.0031308 { 12.92 * x } else { 1.055 * x.pow(1.0 / 2.4) - 0.055 }).to_f32() }
+
+fn tone_between(a: f32, b: f32, k: f64) -> f32 {
+    if a == b { return a }
+    let (x, y) = (to_light(a), to_light(b))
+    from_light(x + (y - x) * k.clamp(0.0, 1.0))
+}
+
+fn Step.start(s: Step, at: f64) -> f64 {
+    if s.times < 2 || at < s.from { return s.from }
+    s.from + ((at - s.from) / s.lap).floor().min((s.times - 1).to_f64()) * s.lap
+}
+
+fn Step.value(s: Step, since: f64, at: f64) -> Trio {
+    let long = s.to - s.from
+    if s.what >= ADD { return if at < since && long > 0.0 { Trio {} } else if at >= since + long { s.b } else { s.a } }
+    if at < since { return s.a }
+    if at >= since + long { return s.b }
+    let k = eased(s.ease, (at - since) / long)
+    if s.what == TONE { return Trio { x: tone_between(s.a.x, s.b.x, k), y: tone_between(s.a.y, s.b.y, k), z: tone_between(s.a.z, s.b.z, k) } }
+    let part = k.to_f32()
+    Trio { x: s.a.x + (s.b.x - s.a.x) * part, y: s.a.y + (s.b.y - s.a.y) * part }
+}
+
+pub fn Sprite.pose(s: Sprite, at: f64) -> Pose {
+    let none = s.steps.len()
+    let won: [u64; 10] = [none; 10]
+    let since: [f64; 10] = [-std.f64.INFINITY; 10]
+    for i in 0..none {
+        let w = s.steps[i].what
+        let from = s.steps[i].start(at)
+        if from > at {
+            if won[w] == none { won[w] = i }
+        } else if from >= since[w] {
+            won[w] = i
+            since[w] = from
+        }
+    }
+    let p = Pose { at: s.at, hold: s.hold }
+    let (mirror, upset) = (false, false)
+    for w in 0..WHATS {
+        if won[w] == none { continue }
+        let step = s.steps[won[w]]
+        let v = step.value(if since[w] == -std.f64.INFINITY { std.f64.INFINITY } else { since[w] }, at)
+        match w {
+            0 => { p.at.x = v.x }
+            1 => { p.at.y = v.x }
+            2 => { p.size = P { x: v.x, y: v.x } }
+            3 => {
+                p.size = P { x: p.size.x * v.x, y: p.size.y * v.y }
+                mirror = v.x < 0.0
+                upset = v.y < 0.0
+            }
+            4 => { p.turn = v.x }
+            5 => { p.tone = v }
+            6 => { p.alpha = if v.x > 1.0 { v.x % 1.0 } else { v.x } }
+            7 => { p.add = v.x > 0.0 }
+            8 => { if v.x > 0.0 {
+                p.size.x = -p.size.x
+                mirror = !mirror
+            } }
+            _ => { if v.x > 0.0 {
+                p.size.y = -p.size.y
+                upset = !upset
+            } }
+        }
+    }
+    if mirror { p.hold.x = 1.0 - p.hold.x }
+    if upset { p.hold.y = 1.0 - p.hold.y }
+    p
+}
+
+pub fn Sprite.frame(s: Sprite, at: f64) -> u64 {
+    if s.frames < 2 || s.beat <= 0.0 { return 0 }
+    let n = ((at - s.born).max(0.0) / s.beat).to_u64()
+    if s.again { n % s.frames } else { std.num.min(n, s.frames - 1) }
+}
+
+fn Sprite.fire(mut s: Sprite, k: u64, at: f64) {
+    for i in 0..s.cues[k].steps.len() {
+        let c = s.cues[k].steps[i]
+        let step = Step { from: at + c.from, to: at + c.to, ..c }
+        s.steps.retain { old => old.what != step.what || old.from <= step.from }
+        s.steps.push(step)
+    }
+}
+
+fn Board.happen(mut b: Board, when: When, at: f64, heard: Ear) {
+    for i in 0..b.sprites.len() {
+        for k in 0..b.sprites[i].cues.len() {
+            let c = b.sprites[i].cues[k]
+            let e = c.ear
+            let fits = c.when == when && c.from <= at && at <= c.to
+            let sounds = (e.hit == 0 || e.hit == heard.hit) && (e.bit == 0 || heard.bit & e.bit != 0) && (e.more == 0 || (heard.bit != 0 && e.more == heard.more)) && (e.custom == 0 || e.custom == heard.custom)
+            if fits && sounds { b.sprites[i].fire(k, at) }
+        }
+    }
+}
+
+pub fn Board.live(mut b: Board, at: f64, health: f64) {
+    let passing = health >= 0.5
+    if passing == b.passing { return }
+    b.passing = passing
+    b.happen(if passing { .Passing } else { .Failing }, at, Ear {})
+}
+
+pub fn Board.speak(mut b: Board, at: f64, level: f32, rate: f64) needs { Mac } {
+    while b.said < b.cries.len() && b.cries[b.said].at <= at {
+        let c = b.cries[b.said]
+        if at - c.at < LATE && c.id != 0 && level > 0.0 { Mac.cry(c.id, level * c.volume, rate) }
+        b.said += 1
+    }
+}
+
+pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES }
+
+fn found(files: Map<str, str>, name: str) -> Option<str> {
+    if files.lookup(name) is .Some(path) { return .Some(path) }
+    let from = name.rfind("/") ?? 0
+    if name[from..].contains(".") { return .None }
+    for tail in [".jpg", ".jpeg", ".png"] { if files.lookup("$name$tail") is .Some(path) { return .Some(path) } }
+    .None
+}
+
+fn Album.page(mut a: Album, path: str) -> u64 needs { Mac } {
+    if a.spots.lookup(path) is .Some(i) { return i }
+    let id = Mac.picture_later(path, WIDEST)
+    if id >= PICTURES { return LOST_PAGE }
+    a.first = std.num.min(a.first, id)
+    let i = a.pics.len()
+    a.pics.push(Pic { id, w: 0.0, h: 0.0 })
+    a.waits.push(i)
+    a.spots.insert(path.clone(), i)
+    i
+}
+
+pub fn Album.open(mut a: Album, mut b: Board, song: u64, files: Map<str, str>, skin: Map<str, str>) needs { Mac } {
+    if a.song != .Some(song) { a.close() }
+    a.song = .Some(song)
+    for i in 0..b.sprites.len() {
+        let (path, frames) = (b.sprites[i].path.clone(), std.num.min(b.sprites[i].frames, PICTURES.to_u64()))
+        for k in 0..frames {
+            let name = path.replace(".", if b.sprites[i].moves { "$k." } else { "." })
+            let own: Option<str> = if b.skinned { found(skin, name) } else { .None }
+            let file = own ?? (found(files, name) ?? "")
+            b.sprites[i].shots.push(if file.is_empty() { LOST_PAGE } else { a.page(file) })
+        }
+    }
+}
+
+pub fn Album.close(mut a: Album) needs { Mac } {
+    if a.first < PICTURES { Mac.pictures_cut(a.first) }
+    a = Album {}
+}
+
+pub fn Album.read(mut a: Album, until: f64) needs { Mac } {
+    let left: Vec<u64> = []
+    let size = Room {}
+    for i in a.waits {
+        let state = if Mac.now() < until { Mac.picture_ready(a.pics[i].id, mut size) } else { 0 }
+        if state == 0 { left.push(i) }
+        if state == 1 { a.pics[i] = Pic { id: a.pics[i].id, w: size.w, h: size.h } }
+    }
+    a.waits = move left
+}
+
+pub fn Board.draw(b: Board, mut c: Paint, a: Album, at: f64, light: f32, over: bool) {
+    let k = c.room.h / 480.0
+    let half = c.room.h * (if b.wide { 16.0 / 9.0 } else { 4.0 / 3.0 }) / 2.0
+    let middle = c.room.w / 2.0
+    for s in b.sprites {
+        if at < s.from || at >= s.to || (s.layer == OVER_ALL) != over || (s.layer == FAILING && b.passing) || (s.layer == PASSING && !b.passing) { continue }
+        let shot = s.frame(at)
+        if shot >= s.shots.len() || s.shots[shot] == LOST_PAGE { continue }
+        let pic = a.pics[s.shots[shot]]
+        let p = s.pose(at)
+        if pic.w <= 0.0 || p.alpha <= 0.0 { continue }
+        let (w, h) = (pic.w * p.size.x * k, pic.h * p.size.y * k)
+        if w == 0.0 || h == 0.0 || p.at.x.is_nan() || p.at.y.is_nan() { continue }
+        let (x, y) = ((0.5 - p.hold.x) * w, (0.5 - p.hold.y) * h)
+        let (cos, sin) = (p.turn.cos(), p.turn.sin())
+        let spot = P { x: middle + (p.at.x - 320.0) * k + x * cos - y * sin, y: p.at.y * k + x * sin + y * cos }
+        c.sprite(pic.id, spot, P { x: w, y: h }, p.turn, faded(p.tone.shade(light), p.alpha), p.add, middle - half, middle + half)
+    }
+}
+
+fn Trio.shade(t: Trio, light: f32) -> u32 {
+    let out: u32 = 0xFF
+    for v in [t.x, t.y, t.z] { out = (out << 8) | ((v * light).clamp(0.0, 1.0) * 255.0).round().to_u32() }
+    out
+}

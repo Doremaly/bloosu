@@ -33,6 +33,7 @@ namespace bloosu
     errors: bool = true
     error_size: f64 = 1.0
     video: bool = true
+    story: bool = true
     hud: u64 = 0
     health_bar: bool = true
     total: bool = true
@@ -57,7 +58,7 @@ namespace bloosu
     order: u64 = 0
 }
 
-@derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Full, Small, Frames, Parallax, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Skin, MapColours, Cursor, FitCursor, Master, Music, Effects, Stereo, MapSounds, FirstBreak, MenuMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Progress, Keys, Errors, ErrorSize, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, Full, Small, Frames, Parallax, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift }
 
@@ -67,7 +68,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
 const PARTS: [(str, u32); 9] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 52] = [
+const KNOBS: [Knob; 53] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
     Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
@@ -83,6 +84,7 @@ const KNOBS: [Knob; 52] = [
     Knob { part: 2, id: .Dim, name: "Background dim", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Blur, name: "Background blur", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 2, id: .Video, name: "Video", dial: .Flag },
+    Knob { part: 2, id: .Story, name: "Storyboard", dial: .Flag },
     Knob { part: 2, id: .Breaks, name: "Lighter background in breaks", dial: .Flag },
     Knob { part: 2, id: .Danger, name: "Red edges when health is low", dial: .Flag },
     Knob { part: 3, id: .Hud, name: "Show the interface", dial: .Words("always|in breaks|never") },
@@ -141,6 +143,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Dim => 1.0 - s.light,
         .Blur => s.blur,
         .Video => bit(s.video),
+        .Story => bit(s.story),
         .Breaks => bit(s.breaks),
         .Danger => bit(s.danger),
         .Hud => s.hud.to_f64(),
@@ -198,6 +201,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Dim => { s.light = ((1.0 - v) * 100.0).round() / 100.0 }
         .Blur => { s.blur = v }
         .Video => { s.video = on }
+        .Story => { s.story = on }
         .Breaks => { s.breaks = on }
         .Danger => { s.danger = on }
         .Hud => { s.hud = v.to_u64() }

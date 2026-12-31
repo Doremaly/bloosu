@@ -26,6 +26,8 @@ pub struct Play {
     life: f32 = 1.0
     torch: P = CENTRE
     beam: f32 = BEAM
+    board: Board = Board {}
+    album: Album = Album {}
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -152,13 +154,17 @@ pub fn Play.lost(p: Play) -> bool {
 }
 
 pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
-    for e in p.heard() { if level > 0.0 { p.game.ring(k, e, level, tapped) } }
+    for e in p.heard() {
+        if level > 0.0 { p.game.ring(k, e, level, tapped) }
+        if e.verdict.landed() { p.board.happen(.Sound, p.game.now, p.game.ear(e)) }
+    }
     for e in p.game.events {
         if p.game.lateness(e) is .Some(late) { p.slips.push(Slip { at: e.at, late }) }
         if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
         if e.verdict.landed() {
             p.popped = e.at
             p.streak += 1
+            p.board.happen(.Hit, p.game.now, Ear {})
         }
         if e.verdict is .Miss | .TickMiss {
             if (p.streak >= LOUD || (k.early && !p.broke && p.streak > 0)) && level > 0.0 { Mac.hit(k.named("combobreak", BREAK), level, 0.0, 0.0) }
@@ -167,6 +173,7 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
         }
     }
     p.game.events.clear()
+    p.board.live(p.game.now, p.game.health.level)
 }
 
 fn Beatmap.resting(m: Beatmap, at: f64) -> bool {
@@ -642,8 +649,10 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     let g = p.game
     let light = if s.breaks { p.light(at, s.light.to_f32()) } else { s.light.to_f32() }
     let shown = if s.video && !g.map.film.is_empty() { Mac.film(at - g.map.film_at) } else { 0.0 }
-    if shown < 1.0 { c.cover(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, s.blur.to_f32(), light) }
+    let whole = Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }
+    if p.board.covers { c.plate(whole, 0.0, 0xFF000000) } else if shown < 1.0 { c.cover(whole, 0.0, s.blur.to_f32(), light) }
     if shown > 0.0 { c.film(light, shown) }
+    if light > 0.0 { p.board.draw(mut c, p.album, at, light, false) }
     if s.border > 0 { draw_border(mut c, f, s.border) }
     let until = g.next
     while until < g.map.objects.len() && g.map.objects[until].start - g.map.preempt - 800.0 <= at { until += 1 }
@@ -669,6 +678,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         let dim: f32 = if g.next < g.fates.len() && g.map.objects[g.next].kind is .Slider && g.fates[g.next].tracking && at >= g.map.objects[g.next].start { 0.8 } else { 0.0 }
         c.torch(f.on(p.torch), p.beam * f.k, dim)
     }
+    if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.danger { p.draw_danger(mut c) }
     c.veil = if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }
     if c.veil > 0.0 {

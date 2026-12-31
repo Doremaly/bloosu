@@ -38,7 +38,9 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640 };
+enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6 };
+enum { HANGS, HUNG, TORN, DRY };
+static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 8 };
 static const double STALE = 0.25;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
@@ -192,6 +194,7 @@ static const char *const PAINT =
 "  float px = 1.0 / scale;\n"
 "  if (kind == 2u) return over(fill, texture(atlas, uv).r);\n"
 "  if (kind == 7u) {\n"
+"    if (p.w > p.z && (gl_FragCoord.x < p.z * scale || gl_FragCoord.x > p.w * scale)) return vec4(0.0);\n"
 "    vec4 c = texture(picture, uv, -0.5);\n"
 "    return vec4(c.rgb * fill.rgb, c.a * p.y) * fill.a;\n"
 "  }\n"
@@ -307,8 +310,20 @@ static struct {
     uint64_t frame;
 } t;
 
-typedef struct { uint32_t id; float gain, pan; double at; } Shot;
-typedef struct { const float *data; uint32_t len, at; float left, right; } Voice;
+typedef struct Page { struct Page *next; char *path; uint32_t spot, turn, most; } Page;
+
+static struct {
+    SDL_Mutex *lock;
+    SDL_Semaphore *work;
+    Page *first, *last;
+    Image bits[PICTURES];
+    Room sizes[PICTURES];
+    uint8_t hung[PICTURES];
+    uint32_t turn;
+} r;
+
+typedef struct { uint32_t id; float gain, pan; double at; uint32_t scene; double rate; } Shot;
+typedef struct { const float *data; uint32_t len; double at; float left, right; uint32_t scene; double rate; } Voice;
 typedef struct { _Atomic uint32_t id; _Atomic float gain, pan; uint32_t now, at; float level; } Loop;
 typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, made, hop, lap, seek; double from, slow, fast; bool warm; } Stretch;
 typedef struct { SDL_AudioStream *bend; void *file; stb_vorbis *ogg; drmp3 *mp3; float *wav; size_t wav_len, wav_at; int channels; bool dry; } Song;
@@ -337,11 +352,11 @@ static struct {
     uint32_t lengths[SAMPLES], samples_len;
     Loop loops[LOOPS];
     Shot shots[QUEUE];
-    _Atomic uint32_t shot_head, shot_tail;
+    _Atomic uint32_t shot_head, shot_tail, scene;
     Voice voices[VOICES];
     _Atomic uint32_t stalls, heard;
     _Atomic uint64_t heard_us;
-} a = { .music = 1.0f, .speed = 1.0, .samples_len = FILED };
+} a = { .music = 1.0f, .speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 double bc_now(void) { return SDL_GetTicksNS() * 1e-9; }
 
@@ -479,7 +494,7 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
-    SDL_SetAppMetadata("Bloosu", "0.4.0", "io.github.blazee5.bloosu");
+    SDL_SetAppMetadata("Bloosu", "0.5.0", "io.github.blazee5.bloosu");
     return SDL_Init(SDL_INIT_VIDEO);
 }
 
@@ -1093,28 +1108,119 @@ uint64_t bc_stable(uint8_t *out, size_t len) {
     return 0;
 }
 
+static Image read_picture(const char *path, uint32_t most, Room *out) {
+    Image image = open_image(path);
+    if (!image.bits) return image;
+    *out = (Room){ (float)image.w, (float)image.h, 1, 0 };
+    if ((uint32_t)MAX(image.w, image.h) <= most) return image;
+    Image small = shrink(image, (int)most);
+    free(image.bits);
+    return small;
+}
+
+static Texture hang_picture(Image image) {
+    gl.ActiveTexture(GL_TEXTURE0 + 5);
+    Texture skin = upload(image, true);
+    free(image.bits);
+    return skin;
+}
+
 uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
     if (g.pictures_len == PICTURES) return PICTURES;
     char *name = text_of(path, len);
-    Image image = open_image(name);
+    Image image = read_picture(name, most, out);
     free(name);
     if (!image.bits) return PICTURES;
-    *out = (Room){ (float)image.w, (float)image.h, 1, 0 };
-    if ((uint32_t)MAX(image.w, image.h) > most) {
-        Image small = shrink(image, (int)most);
-        free(image.bits);
-        image = small;
-    }
-    gl.ActiveTexture(GL_TEXTURE0 + 5);
-    g.pictures[g.pictures_len] = upload(image, true);
-    free(image.bits);
+    g.pictures[g.pictures_len] = hang_picture(image);
     return g.pictures_len++;
 }
 
-void bc_pictures_clear(void) {
-    for (uint32_t i = 0; i < g.pictures_len; i++) forget(g.pictures[i]);
-    g.pictures_len = 0;
+static void read_page(Page *job) {
+    SDL_LockMutex(r.lock);
+    bool wanted = job->turn == r.turn;
+    SDL_UnlockMutex(r.lock);
+    Room size = { 0 };
+    Image image = { 0 };
+    if (wanted) image = read_picture(job->path, job->most, &size);
+    SDL_LockMutex(r.lock);
+    if (job->turn == r.turn) {
+        r.bits[job->spot] = image;
+        r.sizes[job->spot] = size;
+        r.hung[job->spot] = image.bits ? DRY : TORN;
+        image.bits = NULL;
+    }
+    SDL_UnlockMutex(r.lock);
+    free(image.bits);
+    free(job->path);
+    free(job);
 }
+
+static int SDLCALL read_pages(void *ctx) {
+    for (;;) {
+        SDL_WaitSemaphore(r.work);
+        SDL_LockMutex(r.lock);
+        Page *job = r.first;
+        r.first = job->next;
+        if (!r.first) r.last = NULL;
+        SDL_UnlockMutex(r.lock);
+        read_page(job);
+    }
+    return 0;
+}
+
+uint32_t bc_picture_later(const uint8_t *path, size_t len, uint32_t most) {
+    if (g.pictures_len == PICTURES) return PICTURES;
+    if (!r.lock) {
+        r.lock = SDL_CreateMutex();
+        r.work = SDL_CreateSemaphore(0);
+        int readers = g.target.id ? 0 : SDL_clamp(SDL_GetNumLogicalCPUCores() - 1, 1, READERS);
+        for (int i = 0; i < readers; i++) SDL_DetachThread(SDL_CreateThread(read_pages, "pictures", NULL));
+    }
+    Page *job = malloc(sizeof *job);
+    *job = (Page){ NULL, text_of(path, len), g.pictures_len, r.turn, most };
+    g.pictures[g.pictures_len] = (Texture){ 0 };
+    r.hung[g.pictures_len] = HANGS;
+    if (g.target.id) {
+        read_page(job);
+        return g.pictures_len++;
+    }
+    SDL_LockMutex(r.lock);
+    if (r.last) r.last->next = job;
+    else r.first = job;
+    r.last = job;
+    SDL_UnlockMutex(r.lock);
+    SDL_SignalSemaphore(r.work);
+    return g.pictures_len++;
+}
+
+uint32_t bc_picture_ready(uint32_t i, Room *out) {
+    SDL_LockMutex(r.lock);
+    uint32_t hung = r.hung[i];
+    Image image = r.bits[i];
+    *out = r.sizes[i];
+    if (hung == DRY) {
+        r.bits[i] = (Image){ 0 };
+        r.hung[i] = HUNG;
+    }
+    SDL_UnlockMutex(r.lock);
+    if (hung != DRY) return hung;
+    g.pictures[i] = hang_picture(image);
+    return HUNG;
+}
+
+void bc_pictures_cut(uint32_t from) {
+    SDL_LockMutex(r.lock);
+    for (uint32_t i = from; i < g.pictures_len; i++) {
+        forget(g.pictures[i]);
+        free(r.bits[i].bits);
+        r.bits[i] = (Image){ 0 };
+    }
+    g.pictures_len = MIN(from, g.pictures_len);
+    r.turn++;
+    SDL_UnlockMutex(r.lock);
+}
+
+void bc_pictures_clear(void) { bc_pictures_cut(0); }
 
 static Face *face(const char *path, int index) {
     for (uint32_t i = 0; i < g.faces_len; i++) if (g.faces[i].index == index && !strcmp(g.faces[i].path, path)) return &g.faces[i];
@@ -1315,19 +1421,26 @@ static void render(float *out, uint32_t n, double host) {
             }
             if (a.voices[i].at > free_voice->at) free_voice = &a.voices[i];
         }
-        *free_voice = (Voice){ a.samples[s.id], a.lengths[s.id], 0, s.gain * MIN(1.0f, 1.0f - s.pan), s.gain * MIN(1.0f, 1.0f + s.pan) };
+        *free_voice = (Voice){ a.samples[s.id], a.lengths[s.id], 0, s.gain * MIN(1.0f, 1.0f - s.pan), s.gain * MIN(1.0f, 1.0f + s.pan), s.scene, s.rate };
         if (s.at > 0.0) {
             atomic_fetch_add_explicit(&a.heard_us, (uint64_t)MAX(0.0, (host + a.latency - s.at) * 1e6), memory_order_relaxed);
             atomic_fetch_add_explicit(&a.heard, 1, memory_order_relaxed);
         }
     }
     atomic_store_explicit(&a.shot_tail, tail, memory_order_release);
+    uint32_t scene = atomic_load_explicit(&a.scene, memory_order_relaxed);
     for (int i = 0; i < VOICES; i++) {
         Voice *v = &a.voices[i];
-        for (uint32_t k = 0; k < n && v->at < v->len; k++, v->at++) {
-            out[k * 2] += v->data[v->at * 2] * v->left;
-            out[k * 2 + 1] += v->data[v->at * 2 + 1] * v->right;
+        float keep = v->scene && v->scene != scene ? 0.99f : 1.0f;
+        for (uint32_t k = 0; k < n && v->at < v->len; k++, v->at += v->rate) {
+            uint32_t j = (uint32_t)v->at, next = MIN(j + 1, v->len - 1);
+            float part = (float)(v->at - j);
+            out[k * 2] += (v->data[j * 2] + (v->data[next * 2] - v->data[j * 2]) * part) * v->left;
+            out[k * 2 + 1] += (v->data[j * 2 + 1] + (v->data[next * 2 + 1] - v->data[j * 2 + 1]) * part) * v->right;
+            v->left *= keep;
+            v->right *= keep;
         }
+        if (keep < 1.0f && v->left < 0.001f) v->at = v->len;
     }
     for (int i = 0; i < LOOPS; i++) {
         Loop *l = &a.loops[i];
@@ -1628,6 +1741,7 @@ static int SDLCALL decode(void *ctx) {
 }
 
 void bc_song_start(const uint8_t *path, size_t len, double from, double speed, uint32_t pitch) {
+    atomic_fetch_add(&a.scene, 1);
     if (!a.alive) {
         a.speed = speed;
         a.mark_host = bc_now();
@@ -1671,6 +1785,7 @@ double bc_song_at(double host) {
 }
 
 void bc_song_roll(uint32_t on) {
+    if (!on) atomic_fetch_add(&a.scene, 1);
     if (!a.alive) {
         double now = bc_now();
         a.mark_ms = bc_song_at(now);
@@ -1712,7 +1827,7 @@ uint32_t bc_sample_file(const uint8_t *path, size_t len) {
     bool there = SDL_GetPathInfo(name, &info), ok = there && open_song(&song, name, a.rate);
     free(name);
     if (!ok) return there && info.size < 256 ? NOTHING : 0;
-    size_t have = 0, room = 0, most = (size_t)(a.rate * 12.0);
+    size_t have = 0, room = 0, most = (size_t)(a.rate * LONGEST);
     float *data = NULL;
     while (have < most) {
         if (room - have < CHUNK) data = realloc(data, (room += CHUNK * 8) * 8);
@@ -1737,12 +1852,16 @@ void bc_loop(uint32_t slot, uint32_t id, float gain, float pan) {
     atomic_store_explicit(&a.loops[slot].id, id, memory_order_release);
 }
 
-void bc_hit(uint32_t id, float gain, float pan, double at) {
-    uint32_t head = atomic_load_explicit(&a.shot_head, memory_order_relaxed);
+static void shoot(Shot shot) {
+    uint32_t id = shot.id, head = atomic_load_explicit(&a.shot_head, memory_order_relaxed);
     if (id >= SAMPLES || !a.samples[id] || head - atomic_load_explicit(&a.shot_tail, memory_order_acquire) >= QUEUE) return;
-    a.shots[head % QUEUE] = (Shot){ id, gain, pan, at };
+    a.shots[head % QUEUE] = shot;
     atomic_store_explicit(&a.shot_head, head + 1, memory_order_release);
 }
+
+void bc_hit(uint32_t id, float gain, float pan, double at) { shoot((Shot){ id, gain, pan, at, 0, 1.0 }); }
+
+void bc_cry(uint32_t id, float gain, double rate) { shoot((Shot){ id, gain, 0.0f, 0.0, atomic_load(&a.scene), rate }); }
 
 static int rising(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;

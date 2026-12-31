@@ -20,7 +20,9 @@
 #undef R
 #include "film.c"
 
-enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640 };
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6 };
+enum { HANGS, HUNG, TORN };
+static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 8 };
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
@@ -82,6 +84,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  float px = 1.0 / view.scale;\n"
 "  if (v.kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
 "  if (v.kind == 7) {\n"
+"    if (v.p.w > v.p.z && (v.at.x < v.p.z * view.scale || v.at.x > v.p.w * view.scale)) return float4(0.0);\n"
 "    float4 c = picture.sample(s, v.uv, bias(-0.5));\n"
 "    return float4(c.rgb * v.fill.rgb, c.a * v.p.y) * v.fill.a;\n"
 "  }\n"
@@ -179,7 +182,11 @@ static struct {
     NSPoint spot;
     double raw_at;
     id<MTLTexture> pictures[PICTURES];
-    uint32_t pictures_len, pictures_ready;
+    Room sizes[PICTURES];
+    uint8_t hung[PICTURES];
+    uint32_t raw[PICTURES];
+    uint32_t pictures_len, pictures_turn, raw_len;
+    NSOperationQueue *readers;
     Boss *boss;
     NSMutableArray<NSURL *> *brought;
     Touch touches[RING];
@@ -201,8 +208,8 @@ static struct {
     uint64_t frame;
 } t = { .lock = OS_UNFAIR_LOCK_INIT };
 
-typedef struct { uint32_t id; float gain, pan; double at; } Shot;
-typedef struct { const float *data; uint32_t len, at; float left, right; } Voice;
+typedef struct { uint32_t id; float gain, pan; double at; uint32_t scene; double rate; } Shot;
+typedef struct { const float *data; uint32_t len; double at; float left, right; uint32_t scene; double rate; } Voice;
 typedef struct { _Atomic uint32_t id; _Atomic float gain, pan; uint32_t now, at; float level; } Loop;
 typedef struct { float *in, *tail, *jolt; size_t have, room, felt; int64_t base, made, hop, lap, seek; double from, slow, fast; bool warm; } Stretch;
 
@@ -231,11 +238,11 @@ static struct {
     uint32_t lengths[SAMPLES], samples_len;
     Loop loops[LOOPS];
     Shot shots[QUEUE];
-    _Atomic uint32_t shot_head, shot_tail;
+    _Atomic uint32_t shot_head, shot_tail, scene;
     Voice voices[VOICES];
     _Atomic uint32_t stalls, heard;
     _Atomic uint64_t heard_us;
-} a = { .lock = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .speed = 1.0, .samples_len = FILED };
+} a = { .lock = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 double bc_now(void) { return CACurrentMediaTime(); }
 
@@ -619,11 +626,14 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         pass.colorAttachments[1].loadAction = MTLLoadActionClear;
         pass.colorAttachments[1].storeAction = MTLStoreActionDontCare;
         id<MTLCommandBuffer> cmd = [g.queue commandBuffer];
-        if (g.pictures_ready < g.pictures_len) {
+        os_unfair_lock_lock(&g.lock);
+        if (g.raw_len) {
             id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
-            for (; g.pictures_ready < g.pictures_len; g.pictures_ready++) if (g.pictures[g.pictures_ready].mipmapLevelCount > 1) [blit generateMipmapsForTexture:g.pictures[g.pictures_ready]];
+            for (uint32_t i = 0; i < g.raw_len; i++) if (g.pictures[g.raw[i]].mipmapLevelCount > 1) [blit generateMipmapsForTexture:g.pictures[g.raw[i]]];
             [blit endEncoding];
+            g.raw_len = 0;
         }
+        os_unfair_lock_unlock(&g.lock);
         id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
         double age = bc_now() - g.cover_at;
         View view = { { out.width / g.scale, out.height / g.scale }, g.scale, (float)MIN(1.0, age / 0.4), { g.now.width, g.now.height }, { g.was.width, g.was.height }, { g.films[g.film].width, g.films[g.film].height } };
@@ -876,30 +886,89 @@ uint64_t bc_dropped(uint8_t *out, size_t len) {
     return n <= len ? n : 0;
 }
 
-uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
-    if (g.pictures_len == PICTURES) return PICTURES;
+static id<MTLTexture> read_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
     @autoreleasepool {
         NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
         CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], NULL);
         CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
         if (source) CFRelease(source);
-        if (!image) return PICTURES;
+        if (!image) return nil;
         *out = (Room){ CGImageGetWidth(image), CGImageGetHeight(image), 1, 0 };
         if (MAX(out->w, out->h) > most) {
             CGImageRelease(image);
             image = open_image(path, len, (int)most);
-            if (!image) return PICTURES;
+            if (!image) return nil;
         }
-        g.pictures[g.pictures_len] = upload(image, CGImageGetWidth(image) > 1 && CGImageGetHeight(image) > 1, MTLTextureUsageShaderRead);
+        id<MTLTexture> skin = upload(image, CGImageGetWidth(image) > 1 && CGImageGetHeight(image) > 1, MTLTextureUsageShaderRead);
         CGImageRelease(image);
-        return g.pictures_len++;
+        return skin;
     }
 }
 
-void bc_pictures_clear(void) {
-    for (uint32_t i = 0; i < g.pictures_len; i++) g.pictures[i] = nil;
-    g.pictures_len = g.pictures_ready = 0;
+static void hang_picture(uint32_t i, uint32_t turn, id<MTLTexture> skin, Room size) {
+    os_unfair_lock_lock(&g.lock);
+    if (turn == g.pictures_turn) {
+        g.pictures[i] = skin;
+        g.sizes[i] = size;
+        g.hung[i] = skin ? HUNG : TORN;
+        g.raw[g.raw_len++] = i;
+    }
+    os_unfair_lock_unlock(&g.lock);
 }
+
+uint32_t bc_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
+    if (g.pictures_len == PICTURES) return PICTURES;
+    id<MTLTexture> skin = read_picture(path, len, most, out);
+    if (!skin) return PICTURES;
+    hang_picture(g.pictures_len, g.pictures_turn, skin, *out);
+    return g.pictures_len++;
+}
+
+uint32_t bc_picture_later(const uint8_t *path, size_t len, uint32_t most) {
+    if (g.pictures_len == PICTURES) return PICTURES;
+    uint32_t i = g.pictures_len++, turn = g.pictures_turn;
+    g.hung[i] = HANGS;
+    if (g.target) {
+        Room size = { 0 };
+        id<MTLTexture> skin = read_picture(path, len, most, &size);
+        hang_picture(i, turn, skin, size);
+        return i;
+    }
+    if (!g.readers) {
+        g.readers = [NSOperationQueue new];
+        g.readers.maxConcurrentOperationCount = READERS;
+        g.readers.qualityOfService = NSQualityOfServiceUserInitiated;
+    }
+    NSData *name = [NSData dataWithBytes:path length:len];
+    [g.readers addOperationWithBlock:^{
+        Room size = { 0 };
+        id<MTLTexture> skin = read_picture(name.bytes, name.length, most, &size);
+        hang_picture(i, turn, skin, size);
+    }];
+    return i;
+}
+
+uint32_t bc_picture_ready(uint32_t i, Room *out) {
+    os_unfair_lock_lock(&g.lock);
+    uint32_t hung = g.hung[i];
+    *out = g.sizes[i];
+    os_unfair_lock_unlock(&g.lock);
+    return hung;
+}
+
+void bc_pictures_cut(uint32_t from) {
+    [g.readers cancelAllOperations];
+    os_unfair_lock_lock(&g.lock);
+    for (uint32_t i = from; i < g.pictures_len; i++) g.pictures[i] = nil;
+    g.pictures_len = MIN(from, g.pictures_len);
+    g.pictures_turn++;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < g.raw_len; i++) if (g.raw[i] < from) g.raw[kept++] = g.raw[i];
+    g.raw_len = kept;
+    os_unfair_lock_unlock(&g.lock);
+}
+
+void bc_pictures_clear(void) { bc_pictures_cut(0); }
 
 static CTFontRef font_of(uint32_t weight, double px) {
     static CFMutableDictionaryRef fonts;
@@ -1052,19 +1121,26 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
             }
             if (a.voices[i].at > free_voice->at) free_voice = &a.voices[i];
         }
-        *free_voice = (Voice){ a.samples[s.id], a.lengths[s.id], 0, s.gain * MIN(1.0f, 1.0f - s.pan), s.gain * MIN(1.0f, 1.0f + s.pan) };
+        *free_voice = (Voice){ a.samples[s.id], a.lengths[s.id], 0, s.gain * MIN(1.0f, 1.0f - s.pan), s.gain * MIN(1.0f, 1.0f + s.pan), s.scene, s.rate };
         if (s.at > 0.0) {
             atomic_fetch_add_explicit(&a.heard_us, (uint64_t)MAX(0.0, (host + a.latency - s.at) * 1e6), memory_order_relaxed);
             atomic_fetch_add_explicit(&a.heard, 1, memory_order_relaxed);
         }
     }
     atomic_store_explicit(&a.shot_tail, tail, memory_order_release);
+    uint32_t scene = atomic_load_explicit(&a.scene, memory_order_relaxed);
     for (int i = 0; i < VOICES; i++) {
         Voice *v = &a.voices[i];
-        for (UInt32 k = 0; k < n && v->at < v->len; k++, v->at++) {
-            out[k * 2] += v->data[v->at * 2] * v->left;
-            out[k * 2 + 1] += v->data[v->at * 2 + 1] * v->right;
+        float keep = v->scene && v->scene != scene ? 0.99f : 1.0f;
+        for (UInt32 k = 0; k < n && v->at < v->len; k++, v->at += v->rate) {
+            uint32_t j = (uint32_t)v->at, next = MIN(j + 1, v->len - 1);
+            float part = (float)(v->at - j);
+            out[k * 2] += (v->data[j * 2] + (v->data[next * 2] - v->data[j * 2]) * part) * v->left;
+            out[k * 2 + 1] += (v->data[j * 2 + 1] + (v->data[next * 2 + 1] - v->data[j * 2 + 1]) * part) * v->right;
+            v->left *= keep;
+            v->right *= keep;
         }
+        if (keep < 1.0f && v->left < 0.001f) v->at = v->len;
     }
     for (int i = 0; i < LOOPS; i++) {
         Loop *l = &a.loops[i];
@@ -1366,6 +1442,7 @@ static void *decode(void *ctx) {
 }
 
 void bc_song_start(const uint8_t *path, size_t len, double from, double speed, uint32_t pitch) {
+    atomic_fetch_add(&a.scene, 1);
     if (!a.alive) {
         a.speed = speed;
         a.mark_host = bc_now();
@@ -1412,6 +1489,7 @@ double bc_song_at(double host) {
 }
 
 void bc_song_roll(uint32_t on) {
+    if (!on) atomic_fetch_add(&a.scene, 1);
     if (!a.alive) {
         double now = bc_now();
         a.mark_ms = bc_song_at(now);
@@ -1458,7 +1536,7 @@ uint32_t bc_sample_file(const uint8_t *path, size_t len) {
         close_song(NULL, &plain);
         return info.st_size < 256 ? NOTHING : 0;
     }
-    size_t have = 0, room = 0, most = (size_t)(a.rate * 12.0);
+    size_t have = 0, room = 0, most = (size_t)(a.rate * LONGEST);
     float *data = NULL;
     while (have < most) {
         if (room - have < CHUNK) data = realloc(data, (room += CHUNK * 8) * 8);
@@ -1484,12 +1562,16 @@ void bc_loop(uint32_t slot, uint32_t id, float gain, float pan) {
     atomic_store_explicit(&a.loops[slot].id, id, memory_order_release);
 }
 
-void bc_hit(uint32_t id, float gain, float pan, double at) {
-    uint32_t head = atomic_load_explicit(&a.shot_head, memory_order_relaxed);
+static void shoot(Shot shot) {
+    uint32_t id = shot.id, head = atomic_load_explicit(&a.shot_head, memory_order_relaxed);
     if (id >= SAMPLES || !a.samples[id] || head - atomic_load_explicit(&a.shot_tail, memory_order_acquire) >= QUEUE) return;
-    a.shots[head % QUEUE] = (Shot){ id, gain, pan, at };
+    a.shots[head % QUEUE] = shot;
     atomic_store_explicit(&a.shot_head, head + 1, memory_order_release);
 }
+
+void bc_hit(uint32_t id, float gain, float pan, double at) { shoot((Shot){ id, gain, pan, at, 0, 1.0 }); }
+
+void bc_cry(uint32_t id, float gain, double rate) { shoot((Shot){ id, gain, 0.0f, 0.0, atomic_load(&a.scene), rate }); }
 
 static int rising(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;

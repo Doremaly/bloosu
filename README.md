@@ -53,11 +53,12 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 ## What works
 
 - a main menu, song select, mods, pause and results that look like osu!lazer and move to the music
-- 52 settings with a search and a way back to the default for each one
+- 53 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - mods: Easy, No Fail, Half Time, Hard Rock, Sudden Death, Perfect, Double Time, Nightcore, Hidden, Flashlight, Autoplay
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
+- storyboards with their animations, triggers and sounds
 - maps from osu!lazer, osu!stable and `.osz` files
 - skins from your osu! library: pictures, fonts, colours and sounds
 - hit sounds from the map
@@ -86,7 +87,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | In the game | |
 |---|---|
 | Z, X, mouse buttons | hit |
-| Space | skip the intro |
+| Space | skip the intro, or the rest of a storyboard after the last note |
 | Esc | pause |
 | ` | restart |
 | Tab | show the interface always, in breaks or never |
@@ -134,11 +135,13 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **`flake.nix`** wraps the Linux download instead of building Bloosu, because Blood is not in nixpkgs.
 - **Videos** are read by a small build of FFmpeg on every system, because the players in macOS and Windows cannot open
   the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
+- **Storyboards** follow osu!lazer where it differs from osu!stable. All pictures are read on the loading screen, so
+  none is late, and restarting a map does not read them again.
 - **Star ratings** come from osu!. Maps from `.osz` files show "–", because Bloosu does not calculate stars.
 
 ## Not here
 
-Playing online, other game modes, the editor, storyboards, pictures from the map's own skin, scores and replays of
+Playing online, other game modes, the editor, pictures from the map's own skin, scores and replays of
 osu!stable, and star ratings with mods.
 
 ## Credits

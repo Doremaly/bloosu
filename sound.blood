@@ -90,6 +90,15 @@ pub fn Kit.wear(mut k: Kit, files: Map<str, str>) needs { Mac } { k.skin = k.gat
 
 pub fn Kit.open(mut k: Kit, files: Map<str, str>) needs { Mac } { k.map = k.gather(files, false) }
 
+fn Kit.learn(mut k: Kit, mut b: Board, files: Map<str, str>) needs { Mac } {
+    for i in 0..b.cries.len() {
+        let path = files.lookup(b.cries[i].path) ?? continue
+        let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
+        k.loaded.insert(path, id)
+        b.cries[i].id = id
+    }
+}
+
 fn Kit.find(k: Kit, bank: u8, name: str, custom: u64, spare: u32) -> u32 {
     let whole = "${BANKS[bank.to_u64()]}-$name"
     if custom > 1 { if k.map.lookup("$whole$custom") is .Some(id) { return id } }
@@ -110,6 +119,14 @@ fn Beatmap.tone(m: Beatmap, i: u64, bank: Bank, at: f64) -> Tone {
 
 fn Kit.pan(k: Kit, place: P) -> f32 { ((place.x - CENTRE.x) / 512.0).clamp(-0.5, 0.5) * k.stereo }
 
+fn Game.struck(g: Game, e: Event) -> (Tone, u8) {
+    let o = g.map.objects[e.object]
+    let gap = if o.kind is .Slider { (o.end - o.start) / o.spans.to_f64() } else { o.end - o.start }
+    let node = if o.kind is .Spinner { 0 } else { e.node }
+    let t = g.map.tone(e.object, if node < o.banks.len() { o.banks[node] } else { Bank {} }, if o.kind is .Spinner { o.end } else { o.start + gap * node.to_f64() })
+    (t, if node < o.sounds.len() { o.sounds[node] } else { 0 })
+}
+
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
     let o = g.map.objects[e.object]
     let pan = k.pan(e.place)
@@ -124,12 +141,14 @@ pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac
         Mac.hit(k.find(t.hit, "slidertick", t.custom, TICK), level * t.volume, pan, 0.0)
         return
     }
-    let gap = if o.kind is .Slider { (o.end - o.start) / o.spans.to_f64() } else { o.end - o.start }
-    let node = if o.kind is .Spinner { 0 } else { e.node }
-    let t = g.map.tone(e.object, if node < o.banks.len() { o.banks[node] } else { Bank {} }, if o.kind is .Spinner { o.end } else { o.start + gap * node.to_f64() })
-    let bits: u8 = if node < o.sounds.len() { o.sounds[node] } else { 0 }
+    let (t, bits) = g.struck(e)
     Mac.hit(k.find(t.hit, NAMES[0], t.custom, TAP), level * t.volume, pan, tapped)
     for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), level * t.volume, pan, 0.0) } }
+}
+
+fn Game.ear(g: Game, e: Event) -> Ear {
+    let (t, bit) = g.struck(e)
+    Ear { hit: t.hit, more: t.more, bit, custom: t.custom }
 }
 
 pub fn hush() needs { Mac } { for slot in 0..3u32 { Mac.loop_sound(slot, SILENT, 0.0, 0.0) } }

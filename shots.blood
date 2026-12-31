@@ -6,6 +6,7 @@ fn shoot(c: Paint, path: str) needs { Mac } fails { Broken } {
 }
 
 fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { Mac } fails { Broken } {
+    a.play.album.read(std.f64.INFINITY)
     let first = a.play.game.map.objects[0].start
     for time in times {
         let at = first + (std.num.parse_f64(time) catch { std.Malformed { .. } => 0.0 }) * 1000.0

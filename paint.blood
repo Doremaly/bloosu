@@ -57,6 +57,9 @@ extern service Mac {
     fn stable(mut out: [u8]) -> u64 = "bc_stable";
     fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";
     fn picture(path: [u8], most: u32, mut out: Room) -> u32 = "bc_picture";
+    fn picture_later(path: [u8], most: u32) -> u32 = "bc_picture_later";
+    fn picture_ready(id: u32, mut out: Room) -> u32 = "bc_picture_ready";
+    fn pictures_cut(from: u32) = "bc_pictures_cut";
     fn pictures_clear() = "bc_pictures_clear";
     fn png(path: [u8]) -> u32 = "bc_png";
     fn audio_open() -> u32 = "bc_audio_open";
@@ -72,6 +75,7 @@ extern service Mac {
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";
     fn loop_sound(slot: u32, id: u32, gain: f32, pan: f32) = "bc_loop";
     fn hit(id: u32, gain: f32, pan: f32, at: f64) = "bc_hit";
+    fn cry(id: u32, gain: f32, rate: f64) = "bc_cry";
     fn report(mut out: Report) = "bc_report";
 }
 
@@ -198,6 +202,8 @@ pub fn Paint.picture(mut p: Paint, pic: Pic, at: P, k: f32, angle: f32, tint: u3
     let (w, h) = (pic.w * k, pic.h * k)
     p.put(Inst { x: at.x - w / 2.0, y: at.y - h / 2.0, w, h, a: angle, b: if add { 0.0 } else { 1.0 }, fill: tint, kind: PICTURE, q: pic.id.to_f32() })
 }
+
+pub fn Paint.sprite(mut p: Paint, id: u32, at: P, size: P, angle: f32, tint: u32, add: bool, from: f32, to: f32) { p.put(Inst { x: at.x - size.x / 2.0, y: at.y - size.y / 2.0, w: size.x, h: size.y, a: angle, b: if add { 0.0 } else { 1.0 }, c: from, d: to, fill: tint, kind: PICTURE, q: id.to_f32() }) }
 
 pub fn Paint.torch(mut p: Paint, at: P, r: f32, dim: f32) { p.put(Inst { w: p.room.w, h: p.room.h, a: at.x, b: at.y, c: r, d: dim, kind: TORCH }) }
 
