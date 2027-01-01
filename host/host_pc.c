@@ -93,6 +93,7 @@ typedef struct { GLuint id; GLint size, scale, fade, now, was, film; } Program;
     X(void, FramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
     X(void, GenBuffers, (GLsizei, GLuint *)) \
     X(void, GenFramebuffers, (GLsizei, GLuint *)) \
+    X(void, DeleteFramebuffers, (GLsizei, const GLuint *)) \
     X(void, GenQueries, (GLsizei, GLuint *)) \
     X(void, GenTextures, (GLsizei, GLuint *)) \
     X(void, GenVertexArrays, (GLsizei, GLuint *)) \
@@ -765,7 +766,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_MOUSE_WHEEL:
             t.kind = SCROLLED;
             t.x = g.spot_x;
-            t.code = e->wheel.y != SDL_roundf(e->wheel.y);
+            t.code = (e->wheel.y != SDL_roundf(e->wheel.y) ? 1 : 0) | (SDL_GetModState() & SDL_KMOD_ALT ? 2 : 0);
             t.y = e->wheel.y * 72.0f;
             push(t);
             break;
@@ -1422,14 +1423,63 @@ void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
     *out = g.kept[at].slot;
 }
 
-uint32_t bc_png(const uint8_t *path, size_t len) {
+static SDL_Surface *read_target(void) {
     int w = g.target.w, h = g.target.h;
     SDL_Surface *picture = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBX32);
-    if (!picture) return 0;
+    if (!picture) return NULL;
     gl.BindFramebuffer(GL_FRAMEBUFFER, g.target_frame);
     gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
     gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, picture->pixels);
     SDL_FlipSurface(picture, SDL_FLIP_VERTICAL);
+    return picture;
+}
+
+typedef struct { SDL_Surface *picture; char *name; } Snap;
+
+static int save_snap(void *ctx) {
+    Snap *s = ctx;
+    SDL_SavePNG(s->picture, s->name);
+    SDL_DestroySurface(s->picture);
+    SDL_free(s->name);
+    free(s);
+    return 0;
+}
+
+// Draws the same frame once more into a picture, and saves it while the game goes on.
+uint32_t bc_shot(const Inst *items, size_t n, uint32_t clear, const uint8_t *folder, size_t len) {
+    Texture kept = g.target;
+    GLuint frame = g.target_frame;
+    int w = kept.w, h = kept.h;
+    if (!kept.id) SDL_GetWindowSizeInPixels(g.window, &w, &h);
+    if (w == 0 || h == 0) return 0;
+    g.target = texture(w, h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, NULL, false);
+    gl.GenFramebuffers(1, &g.target_frame);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, g.target_frame);
+    gl.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.target.id, 0);
+    bc_draw(items, n, clear);
+    SDL_Surface *picture = read_target();
+    gl.DeleteFramebuffers(1, &g.target_frame);
+    forget(g.target);
+    g.target = kept;
+    g.target_frame = frame;
+    gl.BindFramebuffer(GL_FRAMEBUFFER, frame);
+    if (!picture) return 0;
+    char day[40];
+    time_t now = time(NULL);
+    strftime(day, sizeof day, "bloosu_%Y-%m-%d_%H-%M-%S", localtime(&now));
+    Snap *s = calloc(1, sizeof *s);
+    char *to = text_of(folder, len);
+    SDL_asprintf(&s->name, "%s/%s-%03d.png", to, day, (int)(fmod(bc_now(), 1.0) * 1000.0));
+    free(to);
+    s->picture = picture;
+    SDL_Thread *worker = SDL_CreateThread(save_snap, "snap", s);
+    if (worker) SDL_DetachThread(worker); else save_snap(s);
+    return 1;
+}
+
+uint32_t bc_png(const uint8_t *path, size_t len) {
+    SDL_Surface *picture = read_target();
+    if (!picture) return 0;
     char *name = text_of(path, len);
     bool ok = SDL_SavePNG(picture, name);
     free(name);

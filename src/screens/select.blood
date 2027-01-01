@@ -434,8 +434,8 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let low: f32 = if r.pad > 0.0 { 6.0 } else { 0.0 }
     let room = wide - 72.0
     let fresh = rushed(((a.now - a.swapped) / 0.4).clamp(0.0, 1.0).to_f32())
-    c.print(fitted(song.title, 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
-    c.print(fitted(song.artist, 16.0, .Plain, room), P { x: 26.0 - 38.0 * (1.0 - fresh), y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85 * fresh), 0.0)
+    c.print(fitted(song.called(a.settings.native), 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
+    c.print(fitted(song.sung_by(a.settings.native), 16.0, .Plain, room), P { x: 26.0 - 38.0 * (1.0 - fresh), y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85 * fresh), 0.0)
     let count = a.plays()
     let plays = "${grouped(count)} ${if count == 1 { "play" } else { "plays" }}"
     let pill = measure(plays, 14.0, .Bold) + 48.0
@@ -640,8 +640,8 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, e: Seat, open: bool, h: Heat)
     c.ramp(Area { x: art.x - 1.0, y: art.y, w: split + 1.0, h: art.h }, 0.0, base, faded(base, 0.72), true, 0.0)
     c.ramp(Area { x: art.x + split, y: art.y, w: art.w - split, h: art.h }, 0.0, faded(base, 0.72), faded(base, 0.2), true, 0.0)
     let (x, room) = (left + 15.0, whole.w - 50.0)
-    c.print(fitted(song.title, 18.0, .Bold, room), P { x, y: area.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
-    c.print(fitted(song.artist, 13.0, .Plain, room), P { x, y: area.y + 38.0 }, 13.0, .Plain, faded(WHITE, 0.88), 0.0)
+    c.print(fitted(song.called(a.settings.native), 18.0, .Bold, room), P { x, y: area.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
+    c.print(fitted(song.sung_by(a.settings.native), 13.0, .Plain, room), P { x, y: area.y + 38.0 }, 13.0, .Plain, faded(WHITE, 0.88), 0.0)
     if e.solo {
         let at = x
         if a.top_of(chart) is .Some(n) { at += c.badge(P { x, y: area.y + 57.0 }, a.library.pasts[n].grade, 1.0) + 7.0 }

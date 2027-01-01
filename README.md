@@ -76,7 +76,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 85 settings with a search and a way back to the default for each one
+- 88 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -85,8 +85,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - mod presets: keep the mods you use together, with their settings, under a name and put them on with one click; the
   presets of osu!lazer are there too
 - a layout of your own during play: move, resize or hide the score, accuracy, combo, pp, unstable rate, mods, health,
-  progress as a line or a circle, hit errors, pressed keys, hit counts, longest combo, beats per minute and clicks per
-  second. Pause and choose edit layout. It is for the lazer look; the hit errors and the combo of mania stay with the lanes
+  progress as a line or a circle, hit errors, pressed keys, hit counts, longest combo, beats per minute, clicks per
+  second and the leaderboard. Each skin keeps its own layout. Pause and choose edit layout. It is for the lazer look; the hit errors and the combo of mania stay with the lanes
 - the layout your skin has in osu!lazer: taken on the first start, and again whenever you press From skin in the layout
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
@@ -99,6 +99,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - hit sounds from the map
 - search with the filters of osu!lazer, the same 11 ways to sort, a star range and a random song
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection, source, ranked status and more
+- titles and artists in their own language, if you want them so: Settings → Menus
+- volume meters that come up when the wheel turns
+- screenshots, in the folder `screenshots` next to your settings; on Mac they are copied to the clipboard too
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
@@ -108,7 +111,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - replays from `.osr` files, and any replay saved as one that osu!lazer opens
 - pause, speed and going back in a replay
 - a button to skip an intro or the rest of a storyboard, and the time that is left in a break
-- an audio offset for each map, with advice after a play
+- an audio offset for each map, with advice after a play, or fitted after each play by itself: Settings → Audio
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
 - raw mouse input with sensitivity
@@ -118,6 +121,11 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - replays that show the presses, the recorded frames and the way of the cursor: Settings → Notes and cursor
 
 ## Keys
+
+| Everywhere | |
+|---|---|
+| Alt (⌥ on Mac) and the wheel, or Alt with ↑ and ↓ | volume; Alt with ← and →, or the pointer, picks another one |
+| F12 | screenshot |
 
 | In the menu | |
 |---|---|
@@ -162,6 +170,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Tab | show the interface always, in breaks or never |
 | − and = | the audio offset of this map, by 1 ms; in the look of osu!stable by 5 ms, or by 1 ms with Alt |
 | , and . | music volume |
+| the wheel | overall volume |
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |

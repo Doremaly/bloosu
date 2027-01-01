@@ -50,6 +50,7 @@ extern service Mac {
     fn event(mut out: Touch) -> u32 = "bc_event";
     fn due() -> f64 = "bc_due";
     fn draw(items: [Inst], clear: u32) = "bc_draw";
+    fn shot(items: [Inst], clear: u32, folder: [u8]) -> u32 = "bc_shot";
     fn cover(path: [u8]) = "bc_cover";
     fn film_open(path: [u8]) = "bc_film_open";
     fn film(at: f64) -> f32 = "bc_film";

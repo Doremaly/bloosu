@@ -226,7 +226,7 @@ fn App.draw_facts_of(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     let rate = a.mods.rate()
     let low = (c.room.pad / s.k).max(38.0)
     if a.pic("songselect-top") is .None && c.room.pad == 0.0 { for y in [15.0f32, 23.0] { c.chevron(s.at(20.0, y), 9.0 * s.k, 3.0 * s.k, -std.f32.PI / 2.0, d.line) } }
-    c.cut(s, "${song.artist} - ${song.title} [${chart.name}]", low, 14.0, 24.0, .Plain, WHITE, s.w - low - 12.0)
+    c.cut(s, "${song.sung_by(a.settings.native)} - ${song.called(a.settings.native)} [${chart.name}]", low, 14.0, 24.0, .Plain, WHITE, s.w - low - 12.0)
     c.cut(s, "Mapped by ${song.mapper}", low, 33.0, 15.0, .Plain, WHITE, s.right(790.0) - low)
     let f = a.facts
     c.words(s, "Length: ${long_clock(chart.length / rate)} BPM: ${fixed(chart.bpm * rate, 0)} Objects: ${f.circles + f.sliders + f.spinners}", 6.0, 51.0, 16.0, .Bold, WHITE, 0.0)
@@ -411,8 +411,8 @@ fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64,
         }
     }
     let room = s.w - from - 14.0
-    c.cut(s, one.title, from, y - 26.0, 21.0, .Plain, soft, room)
-    c.cut(s, "${one.artist} // ${one.mapper}", from, y - 6.0, 15.0, .Plain, soft, room)
+    c.cut(s, one.called(a.settings.native), from, y - 26.0, 21.0, .Plain, soft, room)
+    c.cut(s, "${one.sung_by(a.settings.native)} // ${one.mapper}", from, y - 6.0, 15.0, .Plain, soft, room)
     c.cut(s, level.title(), x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
     let stars = if chosen { a.stars_of(level) } else { level.stars }
     let star = a.pic("star")
@@ -443,8 +443,8 @@ fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, e: Seat, ope
     let ink = a.card_ink(d, card)
     let lower: f32 = if a.pic(CARD) is .None { 11.0 } else { 0.0 }
     let (x, y) = (at.x / s.k, at.y / s.k + lower)
-    c.cut(s, one.title, x, y - 26.0, 21.0, .Plain, ink, s.w - x - 14.0)
-    c.cut(s, "${one.artist} // ${one.mapper}", x, y - 5.0, 15.0, .Plain, ink, s.w - x - 14.0)
+    c.cut(s, one.called(a.settings.native), x, y - 26.0, 21.0, .Plain, ink, s.w - x - 14.0)
+    c.cut(s, "${one.sung_by(a.settings.native)} // ${one.mapper}", x, y - 5.0, 15.0, .Plain, ink, s.w - x - 14.0)
 }
 
 fn App.draw_shelf_card(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, l: Label, count: u64, open: bool, h: Heat) needs { Mac } {

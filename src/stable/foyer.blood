@@ -128,7 +128,7 @@ fn App.draw_juke(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     let veil = c.veil
     c.veil = veil * fresh
     let size = s.letter(17.0)
-    let name = fitted("${song.artist} - ${song.title}", size, .Plain, (s.w - 800.0).max(200.0) * s.k)
+    let name = fitted("${song.sung_by(a.settings.native)} - ${song.called(a.settings.native)}", size, .Plain, (s.w - 800.0).max(200.0) * s.k)
     let x = s.w - 16.0 - measure(name, size, .Plain) / s.k + 40.0 * (1.0 - fresh)
     c.words(s, name, x, 14.0, 17.0, .Plain, WHITE, 0.0)
     c.icon(ICON_NOTE, s.at(x - 18.0, 14.0), s.letter(20.0), WHITE)

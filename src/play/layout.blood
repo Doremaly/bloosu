@@ -1,10 +1,10 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Gadget { Errors, Score, Share, Combo, Pay, Steady, Names, Life, Progress, Keys, Counts, Longest, Tempo, Taps, Pie }
+@derive(Copy, Eq) pub enum Gadget { Errors, Score, Share, Combo, Pay, Steady, Names, Life, Progress, Keys, Counts, Longest, Tempo, Taps, Pie, Rivals }
 
 pub struct Widget { id: Gadget, key: str, name: str, shows: Tweak }
 
-const WIDGETS: [Widget; 15] = [
+const WIDGETS: [Widget; 16] = [
     Widget { id: .Errors, key: "errors", name: "Hit error bar", shows: .Errors },
     Widget { id: .Score, key: "score", name: "Score", shows: .Total },
     Widget { id: .Share, key: "accuracy", name: "Accuracy", shows: .Share },
@@ -20,6 +20,7 @@ const WIDGETS: [Widget; 15] = [
     Widget { id: .Tempo, key: "tempo", name: "Beats per minute", shows: .Tempo },
     Widget { id: .Taps, key: "taps", name: "Clicks per second", shows: .Taps },
     Widget { id: .Pie, key: "pie", name: "Progress as a circle", shows: .Pie },
+    Widget { id: .Rivals, key: "leaderboard", name: "Leaderboard", shows: .Rivals },
 ]
 const LEAST_SIZE: f64 = 0.5
 const MOST_SIZE: f64 = 3.0
@@ -67,6 +68,7 @@ fn Play.has_part(p: Play, o: Settings, w: Widget) -> bool {
         .Errors | .Keys | .Taps => !falls,
         .Combo => !falls && (p.posing || p.combo_seen.round() > 0.0),
         .Pay => p.game.map.whole is .None,
+        .Rivals => p.posing || !p.rivals.is_empty(),
         .Names => p.posing || p.game.map.mods.bits != 0,
         .Life => !falls || p.album.rig.on,
         _ => true,
@@ -132,7 +134,7 @@ fn Play.count_rows(p: Play) -> Vec<(str, u64, u32)> {
 
 fn Play.counts_area(p: Play, r: Room, size: f32) -> Area {
     let tall = p.count_rows().len().to_f32() * COUNT_STEP * size
-    Area { x: 28.0, y: (r.h - tall) / 2.0, w: COUNT_WIDE * size, h: tall }
+    Area { x: 28.0, y: r.h * 0.62 - tall / 2.0, w: COUNT_WIDE * size, h: tall }
 }
 
 fn Play.draw_counts(p: Play, mut c: Paint, box: Area, size: f32) needs { Mac } {
@@ -199,6 +201,7 @@ fn Play.part_area(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f32)
         .Life => if l.has_life() { Area { x: 0.0, y: 0.0, w: l.life_back[0].w * r.h / 768.0 * size, h: l.life_back[0].h * r.h / 768.0 * size } } else { life_area(r, size) },
         .Counts => p.counts_area(r, size),
         .Pie => pie_area(r, size),
+        .Rivals => p.rivals_area(r, size),
         .Progress => Area { x: 0.0, y: 0.0, w: r.w, h: 2.5 * size },
         .Keys => p.keys_area(r, size),
         _ => {
@@ -237,6 +240,7 @@ fn Play.draw_part(p: Play, mut c: Paint, l: Look, o: Settings, w: Widget, at: f6
         }
         .Life => if l.has_life() { p.draw_skinned_life(mut c, l, p.part_area(c.room, l, o, .Life, size), c.room.h / 768.0 * size, at) } else { p.draw_life(mut c, life_area(c.room, size)) },
         .Counts => p.draw_counts(mut c, p.counts_area(c.room, size), size),
+        .Rivals => p.draw_rivals(mut c, p.rivals_area(c.room, size), size),
         .Pie => p.draw_circle_of_time(mut c, pie_area(c.room, size), at),
         .Progress => {
             let first = p.game.map.objects[0].start
@@ -278,6 +282,7 @@ fn Play.draw_widgets(p: Play, mut c: Paint, l: Look, o: Settings, at: f64, come:
         let entry = match w.id {
             .Errors => P { y: (1.0 - come) * 40.0 },
             .Keys => P { x: (1.0 - come) * 60.0 },
+            .Rivals => P { x: (come - 1.0) * 240.0 },
             _ => P { y: (come - 1.0) * 40.0 },
         }
         p.draw_part(mut c, l, o, w, at, entry)

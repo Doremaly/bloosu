@@ -91,7 +91,7 @@ fn App.draw_asks(a: App, mut c: Paint) needs { Mac } {
     c.veil = k
     if a.panel is .Quit { c.heading(s, ["Are you sure you want to exit bloosu?"]) } else {
         let song = a.library.songs[a.song]
-        c.heading(s, ["${song.artist} - ${song.title}", "What do you want to do with this beatmap?"])
+        c.heading(s, ["${song.sung_by(a.settings.native)} - ${song.called(a.settings.native)}", "What do you want to do with this beatmap?"])
     }
     let all = a.asks()
     for i in 0..all.len() {

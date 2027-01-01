@@ -1,0 +1,39 @@
+namespace bloosu
+
+// What a layout is made of, kept apart for each skin as in osu!lazer.
+@derive(std.Json) pub struct Outfit { skin: str = "", shown: Vec<str> = [], places: Vec<Placed> = [], error_size: f64 = 1.0 }
+
+// The pressed keys and the leaderboard are switched for all skins at once, as in osu!lazer.
+fn Widget.roams(w: Widget) -> bool { !(w.id is .Keys | .Rivals) }
+
+fn Settings.worn(s: Settings, skin: str) -> Outfit { Outfit { skin: skin.clone(), shown: [w.key.clone() for w in WIDGETS if s.value(w.shows) != 0.0], places: s.places.clone(), error_size: s.error_size } }
+
+fn Settings.put_on(mut s: Settings, o: Outfit) {
+    s.places = o.places.clone()
+    s.error_size = o.error_size
+    for w in WIDGETS { if w.roams() { s.put(w.shows, if o.shown.contains(w.key) { 1.0 } else { 0.0 }) } }
+}
+
+// Puts the layout of the skin in the place of the one before. A skin that was not worn yet brings its own from osu!lazer, or gets the plain one.
+pub fn Settings.change_outfit(mut s: Settings) -> bool {
+    let skin = s.skin.clone()
+    let .Some(was) = s.laid.clone() else {
+        s.laid = .Some(skin)
+        return true
+    }
+    if was == skin { return false }
+    if !s.borrows {
+        let kept = [o.clone() for o in s.outfits if o.skin != was]
+        kept.push(s.worn(was))
+        s.outfits = move kept
+    }
+    s.laid = .Some(skin.clone())
+    s.borrows = false
+    for o in s.outfits.clone() { if o.skin == skin {
+        s.put_on(o)
+        return true
+    } }
+    s.put_on(Settings {}.worn(skin))
+    s.borrows = true
+    true
+}

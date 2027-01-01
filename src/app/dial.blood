@@ -1,0 +1,94 @@
+namespace bloosu
+
+// The volume meters that come up at the left when the wheel turns.
+@derive(Copy) pub struct Meters { at: f64 = -100.0, pick: u64 = 0, dirty: bool = false, seen: f32 = 0.0 }
+
+const ALT_HELD: u32 = 2
+const METERS: [(Tweak, str, f32, u32); 4] = [(.Master, "MASTER", 52.0, 0xFFCC2288), (.Music, "MUSIC", 38.0, 0xFF3A78A8), (.Effects, "HITS", 38.0, 0xFF3A78A8), (.Interface, "INTERFACE", 38.0, 0xFF3A78A8)]
+const DIAL_STAYS: f64 = 1.0
+const ONE_NOTCH: f32 = 72.0
+const LEFTWARD: u32 = 123
+const RIGHTWARD: u32 = 124
+
+pub fn dial_at(r: Room, i: u64) -> P {
+    let (tall, y) = (8.0f32 * (METERS.len() - 1).to_f32(), 0.0f32)
+    for (_, _, size, _) in METERS { tall += size * 2.0 }
+    for k in 0..i { y += METERS[k].2 * 2.0 + 8.0 }
+    P { x: 72.0, y: (r.h - tall) / 2.0 + y + METERS[i].2 }
+}
+
+// How much one turn of the wheel changes the volume: a notch is 5%, a touchpad moves it smoothly.
+pub fn louder(from: f64, y: f32, precise: bool) -> f64 {
+    let step = (y / ONE_NOTCH * 0.05).to_f64()
+    let to = from + (if precise { step * 0.35 } else if step < 0.0 { step.clamp(-0.05, -0.01) } else { step.clamp(0.01, 0.05) })
+    (to.clamp(0.0, 1.0) * 1000.0).round() / 1000.0
+}
+
+fn App.dials_up(a: App) -> bool { a.now - a.dials.at < DIAL_STAYS }
+
+fn App.turn_dial(mut a: App, y: f32, precise: bool) needs { Mac } {
+    let now = Mac.now()
+    let was_up = now - a.dials.at < DIAL_STAYS
+    if !was_up { a.dials.pick = 0 }
+    a.dials.at = now
+    if y == 0.0 { return }
+    let id = METERS[a.dials.pick].0
+    let from = a.settings.value(id)
+    a.settings.put(id, louder(from, y, precise))
+    a.dials.dirty = true
+    if id is .Master | .Music { Mac.song_volume(if a.screen is .Play { a.settings.loud() } else { a.loudness() }) }
+}
+
+// The wheel changes the volume during play, and everywhere else with Alt, as do Alt and the arrows.
+fn App.touch_dials(mut a: App, t: Touch, r: Room) -> bool needs { Mac } {
+    if a.screen is .Intro { return false }
+    if t.kind == SCROLLED {
+        let alt = t.code & ALT_HELD != 0
+        let plays = a.screen is .Play && a.halt is .None && !a.watches() && a.settings.wheel
+        if !alt && !plays { return false }
+        a.turn_dial(t.y, t.code & PRECISE != 0)
+        return true
+    }
+    if t.kind == PRESSED && t.x == 1.0 && t.code >= LEFTWARD && t.code <= UP {
+        match t.code {
+            UP => a.turn_dial(ONE_NOTCH, false),
+            DOWN => a.turn_dial(-ONE_NOTCH, false),
+            _ => if a.dials_up() {
+                a.dials.pick = (a.dials.pick + (if t.code == RIGHTWARD { 1 } else { METERS.len() - 1 })) % METERS.len()
+                a.dials.at = Mac.now()
+            },
+        }
+        return true
+    }
+    if t.kind == MOVED && a.dials_up() && !(a.screen is .Play && a.halt is .None) {
+        let to = P { x: t.x, y: t.y }
+        for i in 0..METERS.len() {
+            if to.far(dial_at(r, i)) >= METERS[i].2 { continue }
+            a.dials.pick = i
+            a.dials.at = Mac.now()
+        }
+    }
+    false
+}
+
+fn App.draw_dials(mut a: App, mut c: Paint) needs { Mac, std.sys.Fs } {
+    let up = a.dials_up()
+    a.dials.seen = glide(a.dials.seen, if up { 1.0 } else { 0.0 }, a.passed, 0.05)
+    if !up && a.dials.dirty {
+        a.dials.dirty = false
+        a.keep()
+    }
+    if a.dials.seen < 0.01 { return }
+    c.veil = a.dials.seen
+    for i in 0..METERS.len() {
+        let (id, name, size, tone) = METERS[i]
+        let (at, part) = (dial_at(c.room, i), a.settings.value(id).to_f32())
+        let on = i == a.dials.pick
+        c.disc(at, size, if on { 0xF0302A2E } else { 0xD01A1719 })
+        if part > 0.0 { c.arc(at, size - 4.0, 7.0, 0.0, part, if on { lit(tone, 1.0) } else { tone }) }
+        if on { c.ring(at, size, 2.0, WHITE) }
+        c.write(fixed(part.to_f64() * 100.0, 0), P { x: at.x, y: at.y - 3.0 }, size * 0.5, .Bold, WHITE, 0.5)
+        c.write(name, P { x: at.x, y: at.y + size * 0.42 }, if i == 0 { 11.0 } else { 9.0 }, .Bold, faded(WHITE, 0.75), 0.5)
+    }
+    c.veil = 1.0
+}

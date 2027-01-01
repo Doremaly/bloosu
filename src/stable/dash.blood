@@ -134,6 +134,7 @@ fn App.gather_rivals(mut a: App) {
     all.sort_by { x, y => a.library.pasts[y].total.cmp(a.library.pasts[x].total) }
     a.rivals = move all
     a.flow.rival = std.num.min(a.rivals.len(), RIVALS - 1).to_f32()
+    a.seat_rivals()
 }
 
 fn App.rival_place(a: App) -> u64 {

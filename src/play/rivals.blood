@@ -1,0 +1,45 @@
+namespace bloosu
+
+// Another score on the same map, in the leaderboard of the lazer look.
+pub struct Rival { name: str, total: u64, best: u64, share: f64 }
+
+const RIVAL_WIDE: f32 = 196.0
+const RIVAL_TALL: f32 = 38.0
+const RIVAL_STEP: f32 = 42.0
+const MY_TONE: u32 = 0xFF2F7D9C
+const FIRST_TONE: u32 = 0xFF8C6A1E
+
+fn Play.rivals_shown(p: Play) -> u64 { std.num.min(p.rivals.len(), RIVALS - 1) }
+
+fn Play.rivals_area(p: Play, r: Room, size: f32) -> Area { Area { x: 28.0, y: 168.0, w: RIVAL_WIDE * size, h: ((p.rivals_shown() + 1).to_f32() * RIVAL_STEP - (RIVAL_STEP - RIVAL_TALL)) * size } }
+
+pub fn Play.standing(p: Play) -> u64 {
+    let ahead: u64 = 0
+    for v in p.rivals { if v.total.to_f64() > p.total_seen { ahead += 1 } }
+    ahead
+}
+
+fn Play.draw_rivals(p: Play, mut c: Paint, box: Area, k: f32) needs { Mac } {
+    let (shown, rank) = (p.rivals_shown(), p.standing())
+    for i in 0..=shown {
+        let mine = i == shown
+        let y = box.y + (if mine { p.slot } else { stands(i, p.slot) }) * RIVAL_STEP * k
+        let place = if mine { rank } else if rank <= i { i + 1 } else { i }
+        let (name, total, best, share) = if mine { (p.me.clone(), p.total_seen.round().to_u64(), p.combo_seen.round().to_u64(), p.share_seen) } else { (p.rivals[i].name.clone(), p.rivals[i].total, p.rivals[i].best, p.rivals[i].share) }
+        let area = Area { x: box.x, y, w: box.w, h: RIVAL_TALL * k }
+        c.slab(area, 7.0 * k, if mine { faded(MY_TONE, 0.92) } else if place == 0 { faded(FIRST_TONE, 0.75) } else { 0xA81E1B1D })
+        c.write("${place + 1}", P { x: area.x + 20.0 * k, y: y + 19.0 * k }, 13.0 * k, .Bold, faded(WHITE, 0.85), 0.5)
+        let (left, right) = (area.x + 38.0 * k, area.x + area.w - 14.0 * k)
+        let accuracy = "${fixed(share * 100.0, 2)}%"
+        c.write(fitted(name, 12.0 * k, .Bold, right - left - measure(accuracy, 10.0 * k, .Bold) - 8.0 * k), P { x: left + 2.0 * k, y: y + 11.5 * k }, 12.0 * k, .Bold, WHITE, 0.0)
+        c.write(accuracy, P { x: right + 2.0 * k, y: y + 12.0 * k }, 10.0 * k, .Bold, faded(WHITE, 0.8), 1.0)
+        c.write(grouped(total), P { x: left - 2.0 * k, y: y + 27.0 * k }, 13.5 * k, .Plain, WHITE, 0.0)
+        c.write("${best}x", P { x: right - 2.0 * k, y: y + 27.0 * k }, 10.0 * k, .Bold, faded(WHITE, 0.8), 1.0)
+    }
+}
+
+fn App.seat_rivals(mut a: App) {
+    a.play.rivals = [Rival { name: a.library.pasts[i].player(), total: a.library.pasts[i].total, best: a.library.pasts[i].best, share: a.library.pasts[i].accuracy } for i in a.rivals]
+    a.play.me = if a.play.reel is .None { "You" } else if a.player.is_empty() { "osu!" } else { a.player.clone() }
+    a.play.slot = a.flow.rival
+}

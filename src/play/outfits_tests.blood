@@ -1,0 +1,35 @@
+namespace bloosu
+
+test "every skin keeps its own layout" {
+    let s = Settings { skin: "one", pp: false, keys: true }
+    assert s.change_outfit() && s.laid == .Some("one") && !s.pp && !s.borrows
+    s.set_place("score", .Some(Place { x: 5.0 }))
+    s.skin = "two"
+    assert s.change_outfit() && s.pp && s.places.is_empty() && s.borrows && s.keys
+    s.borrows = false
+    s.total = false
+    s.keys = false
+    s.skin = "one"
+    assert s.change_outfit() && !s.pp && s.total && s.place_of("score").is_some() && !s.borrows && !s.keys
+    s.skin = "two"
+    assert s.change_outfit() && !s.total && s.pp && s.places.is_empty() && !s.borrows
+    assert !s.change_outfit() && s.outfits.len() == 2
+}
+
+test "a layout that was not taken from osu!lazer yet is asked for again" {
+    let s = Settings { skin: "one" }
+    let _ = s.change_outfit()
+    for name in ["two", "one", "two"] {
+        s.skin = name.clone()
+        let _ = s.change_outfit()
+    }
+    assert s.borrows && s.outfits.len() == 1
+}
+
+test "the rank in the leaderboard is counted from the scores ahead" {
+    let p = Play.new(Beatmap {})
+    p.rivals = [Rival { name: "a", total: 900, best: 1, share: 1.0 }, Rival { name: "b", total: 500, best: 1, share: 1.0 }]
+    assert p.standing() == 2
+    p.total_seen = 600.0
+    assert p.standing() == 1
+}

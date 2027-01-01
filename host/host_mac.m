@@ -645,7 +645,7 @@ static void take(NSEvent *e) {
         bool inside = g.grabbed || (NSPointInRect(p, NSInsetRect(g.view.bounds, 3, 3)) && !((g.window.styleMask & NSWindowStyleMaskFullScreen) == 0 && p.y < 28 && p.x < 80));
         if (type == NSEventTypeScrollWheel) {
             t.kind = SCROLLED;
-            t.code = e.hasPreciseScrollingDeltas;
+            t.code = (e.hasPreciseScrollingDeltas ? 1 : 0) | (e.modifierFlags & NSEventModifierFlagOption ? 2 : 0);
             t.y = (float)(e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1.0 : 24.0) / g.zoom);
         }
         if (down && inside) t.kind = PRESSED;
@@ -1166,14 +1166,13 @@ void bc_glyph(uint32_t code, uint32_t weight, float size, Slot *out) {
     *out = g.kept[at].slot;
 }
 
-uint32_t bc_png(const uint8_t *path, size_t len) {
-    size_t w = g.target.width, h = g.target.height;
+static bool save_picture(id<MTLTexture> from, NSString *name) {
+    size_t w = from.width, h = from.height;
     uint8_t *bits = malloc(w * h * 4);
-    [g.target getBytes:bits bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
+    [from getBytes:bits bytesPerRow:w * 4 fromRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0];
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef c = CGBitmapContextCreate(bits, w, h, 8, w * 4, space, kCGImageAlphaNoneSkipFirst | (CGBitmapInfo)kCGBitmapByteOrder32Little);
     CGImageRef image = CGBitmapContextCreateImage(c);
-    NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
     CGImageDestinationRef to = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], CFSTR("public.png"), 1, NULL);
     bool ok = false;
     if (to) {
@@ -1186,6 +1185,37 @@ uint32_t bc_png(const uint8_t *path, size_t len) {
     CGColorSpaceRelease(space);
     free(bits);
     return ok;
+}
+
+uint32_t bc_png(const uint8_t *path, size_t len) { return save_picture(g.target, [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding]); }
+
+// Draws the same frame once more into a picture, and saves it while the game goes on.
+uint32_t bc_shot(const Inst *items, size_t n, uint32_t clear, const uint8_t *folder, size_t len) {
+    id<MTLTexture> kept = g.target;
+    NSUInteger w = kept ? kept.width : (NSUInteger)g.layer.drawableSize.width, h = kept ? kept.height : (NSUInteger)g.layer.drawableSize.height;
+    if (!w || !h) return 0;
+    double woke = pace.woke;
+    g.target = flat_texture(MTLPixelFormatBGRA8Unorm, w, h, false, MTLTextureUsageRenderTarget, MTLStorageModeShared);
+    bc_draw(items, n, clear);
+    id<MTLTexture> drawn = g.target;
+    g.target = kept;
+    pace.woke = woke;
+    char name[64];
+    time_t now = time(NULL);
+    struct tm day;
+    strftime(name, sizeof name, "bloosu_%Y-%m-%d_%H-%M-%S", localtime_r(&now, &day));
+    snprintf(name + strlen(name), sizeof name - strlen(name), "-%03d.png", (int)(fmod(bc_now(), 1.0) * 1000.0));
+    NSString *to = [[[NSString alloc] initWithBytes:folder length:len encoding:NSUTF8StringEncoding] stringByAppendingPathComponent:@(name)];
+    bool shared = g.window != nil;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (!save_picture(drawn, to) || !shared) return;
+        NSData *picture = [NSData dataWithContentsOfFile:to];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSPasteboard.generalPasteboard clearContents];
+            [NSPasteboard.generalPasteboard setData:picture forType:NSPasteboardTypePNG];
+        });
+    });
+    return 1;
 }
 
 static void mark(double host, bool rolling) {

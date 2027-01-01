@@ -1,9 +1,10 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 78] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 81] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Interface", .Style, "Look"),
+    (0, "Interface", .Native, "Show metadata in original language"),
     (1, "Renderer", .Frames, "Frame limiter"),
     (1, "Renderer", .Fps, "Show FPS counter"),
     (1, "Layout", .Full, "Fullscreen mode"),
@@ -50,6 +51,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 78] = [
     (3, "Volume", .Interface, "Interface"),
     (3, "Volume", .MapSounds, "Ignore beatmap hitsounds"),
     (3, "Offset adjustment", .Offset, "Universal offset"),
+    (3, "Offset adjustment", .SelfFit, "Fit the offset of a beatmap after each play"),
     (3, "Sounds", .Stereo, "Hitsounds in stereo"),
     (3, "Sounds", .Tone, "Interface sounds"),
     (3, "Sounds", .FirstBreak, "Always play the first combo break"),
@@ -64,6 +66,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 78] = [
     (5, "Mouse", .Sense, "Sensitivity"),
     (5, "Mouse", .Raw, "Raw input"),
     (5, "Mouse", .Clicks, "Disable mouse buttons in play mode"),
+    (5, "Mouse", .Wheel, "Disable mouse wheel in play mode"),
     (5, "Mouse", .Ripples, "Cursor ripples"),
     (5, "Keyboard", .Left, "Left click"),
     (5, "Keyboard", .Right, "Right click"),
@@ -92,7 +95,7 @@ const HEADLINE: u32 = 0xFF62C8EF
 const TEAL: u32 = 0xFF1282A8
 const CHANGED: u32 = 0xFFFFD24A
 
-fn Tweak.turned(id: Tweak) -> bool { id is .MapSounds | .Breaks | .Clicks | .MapSkin }
+fn Tweak.turned(id: Tweak) -> bool { id is .MapSounds | .Breaks | .Clicks | .Wheel | .MapSkin }
 
 fn App.panel_wide(a: App) -> f32 { if a.retro() { OLD_PANEL * a.grow } else { PANEL } }
 

@@ -140,6 +140,18 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.settings.sort = 0
     a.settings.group = 0
     a.resift()
+    a.settings.native = true
+    a.now = Mac.now()
+    let wheel = Touch { at: a.now, x: 640.0, y: -72.0, kind: SCROLLED, code: ALT_HELD }
+    for _ in 0..3u32 { a.touch(wheel, c.room) }
+    a.passed = 10.0
+    c.start()
+    a.draw_lobby(mut c)
+    a.draw_dials(mut c)
+    shoot(c, "$out/volume.png")?
+    a.snap(c)
+    a.dials = Meters {}
+    a.settings = Settings {}
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?

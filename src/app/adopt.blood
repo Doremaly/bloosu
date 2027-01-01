@@ -72,7 +72,11 @@ pub fn Settings.adopt(mut s: Settings, game: str, frame: str) {
     take_flag(game, "IncreaseFirstObjectVisibility", mut s.first_ring)
     take_flag(game, "SongSelectBackgroundBlur", mut s.soft)
     take_flag(game, "ShowFpsDisplay", mut s.fps)
+    take_flag(game, "AutomaticallyAdjustBeatmapOffset", mut s.self_fit)
+    take_flag(frame, "ShowUnicode", mut s.native)
+    if set_in(frame, "FrameSync") is .Some(v) { s.frames = match v { "Limit2x" => 1, "Limit4x" => 2, "Limit8x" | "Unlimited" => 3, _ => 0 } }
     if set_in(game, "MouseDisableButtons") == .Some("True") { s.clicks = false }
+    if set_in(game, "MouseDisableWheel") == .Some("True") { s.wheel = false }
     if set_in(game, "ModSelectHotkeyStyle") is .Some(v) { s.mod_keys = if v == "Classic" { 1 } else { 0 } }
     if set_in(game, "SongSelectSortingMode") is .Some(v) { s.sort = place_in(THEIR_SORTS, v, s.sort) }
     if set_in(game, "SongSelectGroupMode") is .Some(v) { s.group = place_in(THEIR_GROUPS, v, s.group) }

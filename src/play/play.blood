@@ -50,6 +50,9 @@ pub struct Play {
     total_seen: f64 = 0.0
     share_seen: f64 = 1.0
     combo_seen: f64 = 0.0
+    rivals: Vec<Rival> = []
+    me: str = "You"
+    slot: f32 = 0.0
     lag: f32 = 1.0
     entry: f32 = 0.0
     fall: f32 = 0.0

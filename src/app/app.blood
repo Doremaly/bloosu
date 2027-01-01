@@ -137,6 +137,8 @@ pub struct App {
     intro: Intro = Intro {}
     said: str = ""
     said_at: f64 = -100.0
+    dials: Meters = Meters {}
+    snaps: bool = false
     rates: Map<str, Rate> = Map.new()
     rules: str = ""
     job: Option<Job> = .None
@@ -171,6 +173,7 @@ const F2: u32 = 120
 const F3: u32 = 99
 const F4: u32 = 118
 const F5: u32 = 96
+const F12: u32 = 111
 const CLICK_RIGHT: u32 = 1001
 const MINUS: u32 = 27
 const PLUS: u32 = 24
@@ -192,6 +195,7 @@ fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catc
 
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.wears_at = std.f64.INFINITY
+    if a.settings.change_outfit() { a.keep() }
     a.look = Look {}
     a.suit = Suit {}
     a.kit.strip()
@@ -621,6 +625,11 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == PRESSED && t.code == F12 {
+        a.snaps = true
+        return
+    }
+    if a.touch_dials(t, r) { return }
     let was = a.sense(t)
     let under = if t.kind == PRESSED && t.code == MOUSE && !(a.screen is .Load || (a.screen is .Play && a.halt is .None | .Aim)) { a.touching(r) } else { NOWHERE }
     a.take_touch(t, r)
@@ -705,9 +714,22 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
         return
     }
     if a.halt is .None && ended && live >= a.play.board.end {
-        if !a.watches() { a.store() }
+        if !a.watches() {
+            a.store()
+            a.fit_self()
+        }
         a.go(.Results)
     }
+}
+
+// Keeps a picture of the screen in the folder screenshots, next to the settings.
+fn App.snap(mut a: App, c: Paint) needs { Mac, std.sys.Fs } {
+    let to = "${folder(a.home)}/screenshots"
+    std.sys.Fs.make_dir_all(to) catch { std.sys.IoError { .. } => {
+        a.say("cannot make the folder $to")
+        return
+    } }
+    a.say(if Mac.shot(c.items, INK, to) != 0 { "screenshot saved" } else { "the screenshot could not be saved" })
 }
 
 fn App.replay_name(a: App) -> str { if a.player.is_empty() { "replay" } else { "replay by ${a.player}" } }
@@ -796,7 +818,12 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         }
     }
     if a.settings.fps { a.draw_meter(mut c, now, gone) }
+    a.draw_dials(mut c)
     Mac.draw(c.items, INK)
+    if a.snaps {
+        a.snaps = false
+        a.snap(c)
+    }
 }
 
 fn App.mind_music(mut a: App) needs { Mac } { if a.screen is .Menu && a.held == a.settings.menu_music { a.hold_music() } }

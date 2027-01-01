@@ -1,0 +1,16 @@
+namespace bloosu
+
+test "a notch of the wheel is five percent and the volume stays in its range" {
+    assert louder(0.5, 72.0, false) == 0.55 && louder(0.5, -72.0, false) == 0.45
+    assert louder(0.5, 7200.0, false) == 0.55 && louder(0.5, 1.0, false) == 0.51
+    assert louder(0.98, 72.0, false) == 1.0 && louder(0.02, -72.0, false) == 0.0
+    assert louder(0.5, 72.0, true) < 0.52 && louder(0.5, 72.0, true) > 0.5
+}
+
+test "the volume meters fit in the smallest window and do not touch" {
+    for i in 0..METERS.len() {
+        let at = dial_at(LEAST_ROOM, i)
+        assert at.y - METERS[i].2 >= 0.0 && at.y + METERS[i].2 <= LEAST_ROOM.h
+        if i > 0 { assert at.far(dial_at(LEAST_ROOM, i - 1)) >= METERS[i].2 + METERS[i - 1].2 }
+    }
+}

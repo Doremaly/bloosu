@@ -218,7 +218,7 @@ fn App.draw_podium(a: App, mut c: Paint, now: f64) needs { Mac } {
     if title is .None { c.words(s, "Ranking", s.w - 32.0, 48.0, 58.0, .Plain, WHITE, 1.0) }
     let low = (r.pad / s.k).max(6.0)
     let room = s.w - low - (if title is .None { 270.0 } else { 40.0 })
-    c.cut(s, "${song.artist} - ${song.title} [${song.charts[a.chart].name}]", low, 19.0, 26.0, .Plain, WHITE, room)
+    c.cut(s, "${song.sung_by(a.settings.native)} - ${song.called(a.settings.native)} [${song.charts[a.chart].name}]", low, 19.0, 26.0, .Plain, WHITE, room)
     c.cut(s, "Beatmap by ${song.mapper}", 6.0, 46.0, 20.5, .Plain, WHITE, room)
     c.cut(s, a.told_play(), 6.0, 69.0, 20.5, .Plain, WHITE, room)
     if title is .Some(p) { c.pin(p, s.at(s.w - 32.0, 0.0), P { x: 1.0 }, s.k, WHITE) }

@@ -7,7 +7,7 @@ namespace bloosu
 
 pub struct Loan { all: Vec<Lent> = [], shared: bool = false, ruled: bool = false }
 
-const MAKES: [(str, Gadget, Make); 27] = [
+const MAKES: [(str, Gadget, Make); 28] = [
     ("LegacyScoreCounter", .Score, .Old),
     ("DefaultScoreCounter", .Score, .Plain),
     ("ArgonScoreCounter", .Score, .Plain),
@@ -35,6 +35,7 @@ const MAKES: [(str, Gadget, Make); 27] = [
     ("LongestComboCounter", .Longest, .Plain),
     ("BPMCounter", .Tempo, .Plain),
     ("ClicksPerSecondCounter", .Taps, .Plain),
+    ("DrawableGameplayLeaderboard", .Rivals, .Plain),
 ]
 
 // Top, middle and bottom are the first three bits of an anchor, left, middle and right the next three.
@@ -77,7 +78,7 @@ pub fn Loan.told(text: str, mode: str) -> Loan fails { std.json.Bad } {
 fn Loan.hides(l: Loan, id: Gadget) -> bool {
     for one in l.all { if one.id == id { return false } }
     match id {
-        .Names => false,
+        .Names | .Rivals => false,
         .Combo | .Keys | .Errors => l.ruled,
         _ => l.shared,
     }
@@ -125,7 +126,7 @@ pub fn Play.borrow(p: Play, r: Room, look: Look, mut o: Settings, l: Loan) needs
     for one in l.all {
         for w in WIDGETS {
             if w.id != one.id { continue }
-            if !(w.id is .Keys) { o.put(w.shows, 1.0) }
+            if w.roams() { o.put(w.shows, 1.0) }
             let place = p.lend(r, look, o, one)
             o.set_place(w.key, .Some(place))
         }
