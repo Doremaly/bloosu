@@ -183,6 +183,23 @@ fn Replay.score(r: Replay, full: Score) -> Score {
     Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, lanes: full.lanes }
 }
 
+fn Replay.past(r: Replay, replay: str) -> Past {
+    let s = r.score(Score { lanes: r.mode == 3 })
+    let (a, t) = (s.accuracy(), s.tally.clone())
+    let p = Past { by: r.by.clone(), chart: r.map.clone(), total: r.total, best: r.best, accuracy: a, date: r.date, mods: "?", grade: s.grade(), replay: replay.clone(), old: r.total, mode: r.mode.to_u64() }
+    let .Some(m) = r.asked() else { return p }
+    p.mods = m.label()
+    p.rules = m.json()
+    if r.mode == 3 {
+        p.total = renewed_lanes(m, r.total, a)
+        return p
+    }
+    let chain = r.best.to_f64() / std.num.max(std.num.max(r.best, t.great + t.ok + t.meh + t.miss), 1).to_f64()
+    p.total = ((500000.0 * chain.pow(1.5) * a + 500000.0 * a.pow(5.0)) * m.worth(Level {})).to_u64()
+    p.lost = .Some(t.miss)
+    p
+}
+
 fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { path: at, .. } => {
         a.say("cannot read $at")

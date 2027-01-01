@@ -95,9 +95,33 @@ fn App.peek(mut a: App) needs { std.sys.Fs } {
     a.rules = a.mods.json()
     a.facts = if a.map is .Some(m) { m.facts() } else { Facts {} }
     let board = [i for i in 0..a.library.pasts.len() if a.library.pasts[i].mode == a.library.songs[a.song].charts[a.chart].mode() && a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
+    a.renew(board)
     let by = a.settings.order
     board.sort_by { x, y => order(a.library.pasts[y].weight(by), a.library.pasts[x].weight(by)) }
     a.board = move board
+}
+
+fn App.renew(mut a: App, board: Vec<u64>) needs { std.sys.Fs } {
+    let old = [i for i in board if a.library.pasts[i].lost.is_some()]
+    if old.is_empty() { return }
+    let m = a.read_map(Mods {}) catch { _ => return }
+    let w = m.old_total()
+    for i in old {
+        let p = a.library.pasts[i].clone()
+        a.library.pasts[i].total = w.renewed(p.played() ?? Mods {}, m.own, p.old, p.best, p.accuracy, p.lost ?? 0)
+        a.library.pasts[i].lost = .None
+    }
+    let c = a.library.songs[a.song].charts[a.chart].clone()
+    for hash in [c.hash.clone(), c.md5.clone()] { a.tops.remove("${c.mode()} $hash") }
+    for i in board { a.raise(i) }
+}
+
+fn App.raise(mut a: App, i: u64) {
+    let p = a.library.pasts[i].clone()
+    if p.is_brought() { return }
+    let hash = "${p.mode} ${p.chart}"
+    if a.tops.lookup(hash) is .Some(k) && a.library.pasts[k].total >= p.total { return }
+    a.tops.insert(hash, i)
 }
 
 fn Past.weight(p: Past, by: u64) -> f64 {
@@ -115,14 +139,17 @@ pub fn App.rank(mut a: App) needs { std.sys.Fs } {
     for i in 0..a.library.pasts.len() {
         if a.library.pasts[i].is_brought() { continue }
         let hash = "${a.library.pasts[i].mode} ${a.library.pasts[i].chart}"
-        let better = if a.tops.lookup(hash) is .Some(k) { a.library.pasts[k].total < a.library.pasts[i].total } else { true }
         a.lasts.insert(hash.clone(), std.num.max(a.lasts.lookup(hash) ?? 0, a.library.pasts[i].date))
-        if better { a.tops.insert(hash, i) }
+        a.raise(i)
     }
     a.peek()
 }
 
-fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup("${c.mode()} ${c.hash}") is .Some(i) { .Some(i) } else { a.tops.lookup("${c.mode()} ${c.md5}") } }
+fn App.top_of(a: App, c: Chart) -> Option<u64> {
+    let .Some(i) = a.tops.lookup("${c.mode()} ${c.hash}") else { return a.tops.lookup("${c.mode()} ${c.md5}") }
+    let .Some(k) = a.tops.lookup("${c.mode()} ${c.md5}") else { return .Some(i) }
+    .Some(if a.library.pasts[k].total > a.library.pasts[i].total { k } else { i })
+}
 
 fn Chart.mode(c: Chart) -> u64 { if c.lanes > 0 { MANIA } else { 0 } }
 

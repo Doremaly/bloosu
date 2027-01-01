@@ -8,7 +8,7 @@ pub struct Fresh { at: f64 = 0.0, known: str = "", seen: str = "", again: bool =
 pub fn stamp_of(roots: [str]) -> str needs { std.sys.Fs } {
     let out = ""
     for root in roots {
-        for name in ["client.realm", "osu!.db"] {
+        for name in ["client.realm", "osu!.db", "scores.db"] {
             let s = std.sys.Fs.stat("$root/$name") catch { std.sys.IoError { .. } => continue }
             out.push("$root/$name ${s.len} ${s.modified.ns}\n")
         }

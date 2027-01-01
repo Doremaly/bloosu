@@ -805,6 +805,7 @@ fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs }
             []
         }
     }
+    a.library.pasts = unlike(a.library.pasts, own)
     for p in own { a.library.pasts.push(p.clone()) }
     a.memos = read_memos(a.home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
