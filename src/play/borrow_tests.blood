@@ -1,0 +1,36 @@
+namespace bloosu
+
+const LENT_TEXT: str = "{\"Version\":1,\"DrawableInfo\":{\"global\":[{\"Type\":\"osu.Game.Skinning.LegacyScoreCounter, osu.Game, Version=1.0.0.0\",\"Position\":{\"x\":-3.0,\"y\":4.5},\"Rotation\":0.0,\"Scale\":{\"x\":0.96,\"y\":0.96},\"Anchor\":33,\"Origin\":33,\"Settings\":{},\"Children\":[]},{\"Type\":\"osu.Game.Screens.Play.HUD.HitErrorMeters.BarHitErrorMeter, osu.Game\",\"Position\":{\"x\":0,\"y\":0},\"Rotation\":-90.0,\"Scale\":{\"x\":2.0,\"y\":2.0},\"Anchor\":20,\"Origin\":10,\"Settings\":{},\"Children\":[]},{\"Type\":\"osu.Game.Something.Unknown, osu.Game\"}],\"osu\":[{\"Type\":\"osu.Game.Skinning.LegacyDefaultComboCounter, osu.Game\",\"Position\":{\"x\":0,\"y\":0},\"Rotation\":0,\"Scale\":{\"x\":1.28,\"y\":1.28},\"Anchor\":12,\"Origin\":12,\"Settings\":{},\"Children\":[]}]}}"
+
+test "the layout of osu!lazer is read piece by piece" {
+    let l = Loan.told(LENT_TEXT, "osu")?
+    assert l.shared && l.ruled && l.all.len() == 3
+    assert l.all[0].id is .Score && l.all[0].from == P { x: 1.0, y: 0.0 } && l.all[0].at == P { x: -3.0, y: 4.5 }
+    assert l.all[1].id is .Errors && l.all[1].turn == -1 && l.all[1].from == P { x: 0.5, y: 1.0 } && l.all[1].origin == P { x: 0.0, y: 0.5 }
+    assert l.all[2].id is .Combo && l.all[2].from == P { x: 0.0, y: 1.0 }
+}
+
+test "what the layout leaves out is hidden, and only where the layout says something" {
+    let l = Loan.told(LENT_TEXT, "osu")?
+    assert !l.hides(.Score) && !l.hides(.Errors) && !l.hides(.Combo) && !l.hides(.Names)
+    assert l.hides(.Pay) && l.hides(.Steady) && l.hides(.Keys)
+    let other = Loan.told(LENT_TEXT, "mania")?
+    assert !other.ruled && !other.hides(.Combo) && other.hides(.Pay)
+}
+
+test "a broken layout is refused" {
+    for text in ["", "{}", "{\"DrawableInfo\":{\"global\":[{\"Type\":\"a.LegacyScoreCounter, b\"}]}}"] {
+        let bad = false
+        let l = Loan.told(text, "osu") catch { std.json.Bad { .. } => {
+            bad = true
+            Loan {}
+        } }
+        assert bad && l.all.is_empty()
+    }
+}
+
+test "the year and the status of a map name its group" {
+    assert year_label(1709294400).name == "2024" && year_label(0).name == "Unranked"
+    assert year_label(1709294400).order < year_label(1609294400).order
+    assert status_label(2).name == "Ranked" && status_label(4).name == "Loved" && status_label(-4).name == "Local"
+}

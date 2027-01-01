@@ -1,0 +1,146 @@
+namespace bloosu
+
+// One piece of a layout made in osu!lazer: its anchor and origin from 0 to 1, and its turn in quarters.
+@derive(Copy) pub struct Lent { id: Gadget, from: P, origin: P, at: P, scale: f32, turn: i64, kind: Make, own: bool }
+
+@derive(Copy, Eq) pub enum Make { Plain, Old }
+
+pub struct Loan { all: Vec<Lent> = [], shared: bool = false, ruled: bool = false }
+
+const MAKES: [(str, Gadget, Make); 27] = [
+    ("LegacyScoreCounter", .Score, .Old),
+    ("DefaultScoreCounter", .Score, .Plain),
+    ("ArgonScoreCounter", .Score, .Plain),
+    ("LegacyAccuracyCounter", .Share, .Old),
+    ("DefaultAccuracyCounter", .Share, .Plain),
+    ("ArgonAccuracyCounter", .Share, .Plain),
+    ("LegacyDefaultComboCounter", .Combo, .Old),
+    ("LegacyComboCounter", .Combo, .Old),
+    ("DefaultComboCounter", .Combo, .Plain),
+    ("ArgonComboCounter", .Combo, .Plain),
+    ("PerformancePointsCounter", .Pay, .Plain),
+    ("ArgonPerformancePointsCounter", .Pay, .Plain),
+    ("UnstableRateCounter", .Steady, .Plain),
+    ("ArgonUnstableRateCounter", .Steady, .Plain),
+    ("LegacyHealthDisplay", .Life, .Old),
+    ("DefaultHealthDisplay", .Life, .Plain),
+    ("ArgonHealthDisplay", .Life, .Plain),
+    ("LegacySongProgress", .Pie, .Old),
+    ("DefaultSongProgress", .Progress, .Plain),
+    ("ArgonSongProgress", .Progress, .Plain),
+    ("BarHitErrorMeter", .Errors, .Plain),
+    ("LegacyBarHitErrorMeter", .Errors, .Old),
+    ("LegacyKeyCounterDisplay", .Keys, .Old),
+    ("JudgementCounterDisplay", .Counts, .Plain),
+    ("LongestComboCounter", .Longest, .Plain),
+    ("BPMCounter", .Tempo, .Plain),
+    ("ClicksPerSecondCounter", .Taps, .Plain),
+]
+
+// Top, middle and bottom are the first three bits of an anchor, left, middle and right the next three.
+fn anchored(bits: i64) -> P { P { x: if bits & 32 != 0 { 1.0 } else if bits & 16 != 0 { 0.5 } else { 0.0 }, y: if bits & 4 != 0 { 1.0 } else if bits & 2 != 0 { 0.5 } else { 0.0 } } }
+
+fn spot_of(c: std.json.Cursor) -> P fails { std.json.Bad } { P { x: c.field("x")?.as_f64()?.to_f32(), y: c.field("y")?.as_f64()?.to_f32() } }
+
+fn Loan.hear(mut l: Loan, list: std.json.Cursor, own: bool) fails { std.json.Bad } {
+    let left = list
+    while left.next_elem()? is .Some(one) {
+        let full = one.field("Type")?.as_str()?.split(",")[0]
+        let parts = full.split(".")
+        let name = parts[parts.len() - 1]
+        for (make, id, kind) in MAKES {
+            if make != name { continue }
+            let known = false
+            for had in l.all { known = known || had.id == id }
+            if known { continue }
+            let turn = (one.field("Rotation")?.as_f64()? / 90.0).round().clamp(-40.0, 40.0).to_i64()
+            l.all.push(Lent { id, from: anchored(one.field("Anchor")?.as_i64()?), origin: anchored(one.field("Origin")?.as_i64()?), at: spot_of(one.field("Position")?)?, scale: spot_of(one.field("Scale")?)?.x.abs(), turn, kind, own })
+        }
+    }
+}
+
+pub fn Loan.told(text: str, mode: str) -> Loan fails { std.json.Bad } {
+    let out = Loan {}
+    let info = std.json.Cursor.new(std.bytes.of_str(text)).field("DrawableInfo")?
+    if info.get_field("global")? is .Some(list) {
+        out.shared = true
+        out.hear(list, false)?
+    }
+    if info.get_field(mode)? is .Some(list) {
+        out.ruled = true
+        out.hear(list, true)?
+    }
+    out
+}
+
+// Without a piece in its part of the layout, osu!lazer does not show it.
+fn Loan.hides(l: Loan, id: Gadget) -> bool {
+    for one in l.all { if one.id == id { return false } }
+    match id {
+        .Names => false,
+        .Combo | .Keys | .Errors => l.ruled,
+        _ => l.shared,
+    }
+}
+
+// How big the piece is in Bloosu, next to the size it starts with, and the empty space around it in osu!lazer.
+fn Lent.measured(l: Lent, k: f32, skinned: bool) -> (f32, P) {
+    let old = l.kind is .Old
+    match l.id {
+        .Score if old => (l.scale / 0.96, P { x: 10.0 }),
+        .Share if old => (l.scale / 0.58, P { x: 17.0, y: 9.0 }),
+        .Combo if old => (l.scale / 1.28, P { x: 10.0, y: 10.0 }),
+        .Life => (l.scale, if skinned { P {} } else { P { x: 20.0, y: 20.0 } }),
+        .Pie => (l.scale * 33.0 / PIE_WIDE, P {}),
+        .Keys => (l.scale * 48.0 * k / 50.0, P {}),
+        .Errors => (l.scale * (if old { 1.0 } else { 200.0 * k / 260.0 }), P { x: 2.0, y: 2.0 }),
+        _ => (l.scale * k, P {}),
+    }
+}
+
+fn Play.lend(p: Play, r: Room, look: Look, o: Settings, l: Lent) -> Place needs { Mac } {
+    let k = (r.w / 1024.0).min(r.h / 768.0)
+    let (size, bare) = l.measured(k, look.has_life())
+    let size = size.clamp(LEAST_SIZE.to_f32(), MOST_SIZE.to_f32())
+    let box = p.part_area(r, look, o, l.id, size)
+    let room = P { x: bare.x * l.scale * k, y: bare.y * l.scale * k }
+    // The error bar of osu!lazer stands upright until it is turned.
+    let upright = l.id is .Errors && l.kind is .Plain
+    let turned = if l.id is .Errors { l.turn } else { 0 }
+    let (w, h) = (if upright { box.h } else { box.w } + room.x * 2.0, if upright { box.w } else { box.h } + room.y * 2.0)
+    let middle = P { x: (0.5 - l.origin.x) * w, y: (0.5 - l.origin.y) * h }.rotated(turned.to_f32() * std.f32.PI / 2.0)
+    let at = P { x: l.from.x * r.w + l.at.x * k + middle.x, y: l.from.y * r.h + l.at.y * k + middle.y }
+    let turn = if l.id is .Errors { (turned + 40 + (if upright { 1 } else { 0 })) % 4 } else { 0 }
+    let (wide, high) = if turn % 2 == 1 { (box.h, box.w) } else { (box.w, box.h) }
+    let inside = Area { x: (at.x - wide / 2.0).clamp(0.0, (r.w - wide).max(0.0)), y: (at.y - high / 2.0).clamp(0.0, (r.h - high).max(0.0)), w: wide, h: high }
+    let out = Place.of(r, inside, size)
+    out.turn = turn.to_u64()
+    out
+}
+
+pub fn Play.borrow(p: Play, r: Room, look: Look, mut o: Settings, l: Loan) needs { Mac } {
+    o.places = []
+    o.error_size = 1.0
+    for w in WIDGETS { if l.hides(w.id) { o.put(w.shows, 0.0) } }
+    for one in l.all {
+        for w in WIDGETS {
+            if w.id != one.id { continue }
+            if !(w.id is .Keys) { o.put(w.shows, 1.0) }
+            let place = p.lend(r, look, o, one)
+            o.set_place(w.key, .Some(place))
+        }
+    }
+}
+
+fn App.layout_file(a: App) -> Option<str> { a.skin_files().lookup("mainhudcomponents.json") }
+
+// Takes the layout that the skin has in osu!lazer.
+fn App.borrow_layout(mut a: App, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    let .Some(path) = a.layout_file() else { return false }
+    let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => return false }
+    let loan = Loan.told(text, if a.play.game.map.lanes > 0 { "mania" } else { "osu" }) catch { std.json.Bad { .. } => return false }
+    if loan.all.is_empty() { return false }
+    a.play.borrow(r, a.play.album.look, mut a.settings, loan)
+    a.keep()
+    true
+}

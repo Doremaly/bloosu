@@ -2,11 +2,13 @@ namespace bloosu
 
 test "the first start takes the settings of osu!lazer" {
     let s = Settings {}
-    s.adopt("DimLevel = 1\nBlurLevel = 0\nShowStoryboard = False\nBeatmapSkins = False\nMenuParallax = False\nMenuParallaxScale = 1\nKeyOverlay = True\nHitsoundVolume = 0.5\nHUDVisibilityMode = HideDuringGameplay\nGameplayCursorSize = oops\nModSelectHotkeyStyle = Classic\n", "VolumeUniversal = 0.58\nVolumeMusic = 0.46\nVolumeEffect = 0.6\nWindowMode = Borderless\n")
+    s.adopt("DimLevel = 1\nBlurLevel = 0\nShowStoryboard = False\nBeatmapSkins = False\nMenuParallax = False\nMenuParallaxScale = 1\nKeyOverlay = True\nHitsoundVolume = 0.5\nVolumeInactive = 0.4\nHUDVisibilityMode = HideDuringGameplay\nGameplayCursorSize = oops\nModSelectHotkeyStyle = Classic\nSongSelectSortingMode = DateRanked\nSongSelectGroupMode = RankedStatus\n", "VolumeUniversal = 0.58\nVolumeMusic = 0.46\nVolumeEffect = 0.6\nWindowMode = Borderless\n")
     assert s.light == 0.0 && s.blur == 0.0 && s.lean == 0.0 && s.cursor == 1.0
     assert !s.story && !s.video && !s.map_skin && s.keys && s.full && s.map_sounds
-    assert s.master == 0.58 && s.music == 0.46 && s.interface == 0.6 && s.effects == 0.3
+    assert s.master == 0.58 && s.behind == 0.4 && s.music == 0.46 && s.interface == 0.6 && s.effects == 0.3
     assert s.hud == 1 && s.mod_keys == 1
+    assert SORTS[s.sort] == "Date ranked" && GROUPS[s.group] == "Ranked status"
+    assert THEIR_SORTS.len() == SORTS.len() && THEIR_GROUPS.len() == GROUPS.len()
 }
 
 test "settings that osu!lazer does not name stay as they are" {

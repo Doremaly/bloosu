@@ -98,8 +98,15 @@ fn App.shoot_layout(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs 
     c.start()
     a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
     shoot(c, "$out/layout-play.png")?
-    a.settings.places = []
-    a.settings.keys = false
+    a.point(r, PRESSED, MOUSE, layout_button(r).corner(74.0, 19.0))
+    for i in 10..WIDGETS.len() { a.point(r, PRESSED, MOUSE, desk_line(r, i).corner(12.0, 12.0)) }
+    let box = a.box_of(r, 0)
+    a.point(r, PRESSED, MOUSE, box.corner(box.w / 2.0, box.h / 2.0))
+    a.point(r, RELEASED, MOUSE, box.corner(box.w / 2.0, box.h / 2.0))
+    a.point(r, PRESSED, KEY_T, P {})
+    a.shoot_desk(mut c, "$out/layout-more.png")?
+    a.point(r, PRESSED, ESCAPE, P {})
+    a.settings = Settings {}
 }
 
 fn Area.corner(a: Area, x: f32, y: f32) -> P { P { x: a.x + x, y: a.y + y } }
@@ -126,6 +133,13 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.shoot_lobby(mut c, "$out/details.png")?
     a.detailed = false
     a.fold = .None
+    a.settings.sort = 6
+    a.settings.group = GROUP_YEAR
+    a.resift()
+    a.shoot_lobby(mut c, "$out/ranked.png")?
+    a.settings.sort = 0
+    a.settings.group = 0
+    a.resift()
     for (panel, title) in [(Panel.Mods, "mods"), (Panel.Options, "options")] {
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?
@@ -158,6 +172,8 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
         a.wear()
         a.start()
         a.shoot_play(mut c, "$out/skin$i", times)?
+        if a.borrow_layout(c.room) { a.shoot_play(mut c, "$out/theirs$i", times)? }
+        a.settings = Settings {}
     }
 }
 

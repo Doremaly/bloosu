@@ -371,6 +371,9 @@ static struct {
     double mark_host, mark_ms, mark_speed;
     bool mark_rolling;
     _Atomic float music;
+    _Atomic bool behind;
+    _Atomic float calm;
+    float calm_now;
     float music_now;
     float *samples[SAMPLES];
     SDL_SpinLock shelf;
@@ -704,7 +707,11 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             g.flags |= CLOSED;
             break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            atomic_store(&a.behind, false);
+            break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            atomic_store(&a.behind, true);
             let_go();
             t.kind = LOST;
             push(t);
@@ -1553,6 +1560,16 @@ static void render(float *out, uint32_t n, double host) {
         sound(out, n, host);
         SDL_UnlockSpinlock(&a.shelf);
     }
+    // Quieter while the window is not the one in use; the way there takes a third of a second.
+    float calm = atomic_load_explicit(&a.behind, memory_order_relaxed) ? atomic_load_explicit(&a.calm, memory_order_relaxed) : 0.0f;
+    if (calm > 0.0f || a.calm_now > 0.0f) {
+        float step = (float)(3.0 / a.rate);
+        for (uint32_t i = 0; i < n; i++) {
+            a.calm_now += fmaxf(-step, fminf(step, calm - a.calm_now));
+            out[i * 2] *= 1.0f - a.calm_now;
+            out[i * 2 + 1] *= 1.0f - a.calm_now;
+        }
+    }
     for (uint32_t i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
 }
 
@@ -1970,6 +1987,8 @@ void bc_song_wave(float *out, size_t n) {
 }
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_behind_volume(float v) { atomic_store(&a.calm, 1.0f - v); }
 
 void bc_sample(uint32_t id, const float *data, size_t n) {
     if (id >= FILED || a.samples[id]) return;

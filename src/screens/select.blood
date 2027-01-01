@@ -12,7 +12,7 @@ const MOST: f64 = 10.0
 const CROWD: u64 = 64
 const DRAG_LOW: u64 = 100
 const DRAG_HIGH: u64 = 101
-const SORTS: [str; 6] = ["Title", "Artist", "Stars", "Length", "BPM", "Newest"]
+const SORTS: [str; 11] = ["Title", "Artist", "Stars", "Length", "BPM", "Newest", "Date ranked", "Date submitted", "Mapper", "Source", "Last played"]
 const ORDERS: [str; 4] = ["Score", "Accuracy", "Combo", "Newest"]
 const FEET: [(u32, str, u32); 3] = [(ICON_MODS, "mods", 0xFFB2FF66), (ICON_RANDOM, "random", 0xFF66CCFF), (ICON_SLIDERS, "options", 0xFFB98CFF)]
 

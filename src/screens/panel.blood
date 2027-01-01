@@ -133,6 +133,7 @@ fn App.rolls(a: App) -> bool {
 fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
     match id {
         .Master | .Music => Mac.song_volume(a.settings.loud()),
+        .Behind => Mac.behind_volume(a.settings.behind.to_f32()),
         .Effects => Mac.hit(a.kit.find(1, NAMES[0], 0, TAP), a.settings.level(), 0.0, 0.0),
         .Stereo | .FirstBreak => a.tune_kit(),
         .Small => Mac.zoom(a.settings.small.to_f32()),

@@ -12,8 +12,8 @@ const DYES: [Dye; 2] = [
 ]
 const TINTS: [u32; 6] = [0xFFE9388C, 0xFFF07A21, 0xFF0096EC, 0xFFFFFFFF, 0xFF2C4A7D, 0xFF6E9BEB]
 const TABS: [(str, u64); 5] = [("Collections", GROUP_PILES), ("Recently played", GROUP_LAST), ("By artist", 1), ("By difficulty", GROUP_STARS), ("No grouping", 0)]
-const OLD_GROUPS: [str; 12] = ["No grouping", "By artist", "By mapper", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank", "By title", "One collection…"]
-const OLD_SORTS: [str; 6] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added"]
+const OLD_GROUPS: [str; 15] = ["No grouping", "By artist", "By mapper", "By BPM", "Collections", "By date added", "By difficulty", "Recently played", "By length", "By rank", "By title", "By source", "By ranked status", "By year ranked", "One collection…"]
+const OLD_SORTS: [str; 11] = ["By title", "By artist", "By difficulty", "By length", "By BPM", "By date added", "By date ranked", "By date submitted", "By mapper", "By source", "Recently played"]
 const OLD_ORDERS: [str; 4] = ["Local ranking, by score", "Local ranking, by accuracy", "Local ranking, by combo", "Local ranking, newest first"]
 const PAGE: (f32, f32) = (1366.0, 768.0)
 const NARROWEST: f32 = 1024.0

@@ -1,10 +1,13 @@
 namespace bloosu
 
-const GROUPS: [str; 11] = ["None", "Artist", "Mapper", "BPM", "Collection", "Date added", "Stars", "Last played", "Length", "Rank", "Title"]
+const GROUPS: [str; 14] = ["None", "Artist", "Mapper", "BPM", "Collection", "Date added", "Stars", "Last played", "Length", "Rank", "Title", "Source", "Ranked status", "Year ranked"]
 const GROUP_PILES: u64 = 4
 const GROUP_STARS: u64 = 6
 const GROUP_LAST: u64 = 7
 const GROUP_RANK: u64 = 9
+const GROUP_SOURCE: u64 = 11
+const GROUP_STATUS: u64 = 12
+const GROUP_YEAR: u64 = 13
 const SORT_STARS: u64 = 2
 const NOWHERE: u64 = std.u64.MAX
 const HEAD_TALL: f32 = 48.0
@@ -63,6 +66,26 @@ pub fn rank_label(grade: str) -> Label {
     Label { order: LATER, name: "Unplayed" }
 }
 
+pub fn status_label(status: i64) -> Label {
+    let (order, name): (i64, str) = match status {
+        1 | 2 => (0, "Ranked"),
+        3 => (1, "Qualified"),
+        -1 => (2, "WIP"),
+        0 => (3, "Pending"),
+        -2 => (4, "Graveyard"),
+        -4 => (5, "Local"),
+        4 => (7, "Loved"),
+        _ => (6, "Unknown"),
+    }
+    Label { order, name }
+}
+
+pub fn year_label(date: i64) -> Label {
+    if date <= 0 { return Label { order: LATER, name: "Unranked" } }
+    let year = std.time.civil_from_days(date / 86400).year.to_i64()
+    Label { order: 10000 - year, name: "$year" }
+}
+
 fn App.last_of(a: App, c: Chart) -> i64 {
     let memo = if a.memos.get_view(c.hash) is .Some(m) { m.last } else { 0 }
     std.num.max(std.num.max(memo, c.played), std.num.max(a.lasts.lookup(c.hash) ?? 0, a.lasts.lookup(c.md5) ?? 0))
@@ -84,6 +107,9 @@ fn App.labels(a: App, song: u64, chart: u64) -> Vec<Label> {
         GROUP_LAST => [date_label(a.last_of(c), a.today)],
         8 => [length_label(c.length)],
         GROUP_RANK => [rank_label(if a.top_of(c) is .Some(i) { a.library.pasts[i].grade.clone() } else { "" })],
+        GROUP_SOURCE => [if s.source.trim().is_empty() { Label { order: LATER, name: "No source" } } else { Label { order: 0, name: s.source.trim() } }],
+        GROUP_STATUS => [status_label(c.status)],
+        GROUP_YEAR => [year_label(s.ranked)],
         _ => [initial(s.title)],
     }
 }
@@ -95,9 +121,18 @@ fn App.weight(a: App, e: Seat) -> f64 {
         SORT_STARS => c.stars,
         3 => c.length,
         4 => c.bpm,
+        6 => -s.ranked.to_f64(),
+        7 => -s.sent.to_f64(),
+        10 => {
+            let last: i64 = 0
+            for k in e.charts { last = std.num.max(last, a.last_of(s.charts[k])) }
+            -last.to_f64()
+        }
         _ => -s.added.to_f64(),
     }
 }
+
+fn App.sort_word(a: App, e: Seat) -> str { if a.settings.sort == 8 { a.library.songs[e.song].mapper.clone() } else { a.library.songs[e.song].source.clone() } }
 
 fn App.fits(a: App, c: Chart) -> bool {
     if c.stars < a.low || (a.high < MOST && c.stars > a.high) { return false }
@@ -116,6 +151,10 @@ fn App.matching(mut a: App) -> Vec<Seat> {
         if fit.is_empty() || a.library.songs[i].falls() != a.falls() { continue }
         a.found += 1
         if apart { for k in fit { rows.push(Seat { song: i, charts: [k], solo: true }) } } else { rows.push(Seat { song: i, charts: fit, solo: false }) }
+    }
+    if a.settings.sort == 8 || a.settings.sort == 9 {
+        rows.sort_by { x, y => std.text.ascii_lower_str(a.sort_word(x)).cmp(std.text.ascii_lower_str(a.sort_word(y))) }
+        return rows
     }
     if a.settings.sort == 1 { rows.sort_by { x, y => std.text.ascii_lower_str(a.library.songs[x.song].artist).cmp(std.text.ascii_lower_str(a.library.songs[y.song].artist)) } }
     if a.settings.sort > 1 { rows.sort_by { x, y => order(a.weight(x), a.weight(y)) } }

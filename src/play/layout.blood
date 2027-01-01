@@ -1,10 +1,10 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Gadget { Errors, Score, Share, Combo, Pay, Steady, Names, Life, Progress, Keys }
+@derive(Copy, Eq) pub enum Gadget { Errors, Score, Share, Combo, Pay, Steady, Names, Life, Progress, Keys, Counts, Longest, Tempo, Taps, Pie }
 
 pub struct Widget { id: Gadget, key: str, name: str, shows: Tweak }
 
-const WIDGETS: [Widget; 10] = [
+const WIDGETS: [Widget; 15] = [
     Widget { id: .Errors, key: "errors", name: "Hit error bar", shows: .Errors },
     Widget { id: .Score, key: "score", name: "Score", shows: .Total },
     Widget { id: .Share, key: "accuracy", name: "Accuracy", shows: .Share },
@@ -15,12 +15,21 @@ const WIDGETS: [Widget; 10] = [
     Widget { id: .Life, key: "health", name: "Health", shows: .HealthBar },
     Widget { id: .Progress, key: "progress", name: "Progress", shows: .Progress },
     Widget { id: .Keys, key: "keys", name: "Pressed keys", shows: .Keys },
+    Widget { id: .Counts, key: "counts", name: "Hit counts", shows: .Counts },
+    Widget { id: .Longest, key: "longest", name: "Longest combo", shows: .Longest },
+    Widget { id: .Tempo, key: "tempo", name: "Beats per minute", shows: .Tempo },
+    Widget { id: .Taps, key: "taps", name: "Clicks per second", shows: .Taps },
+    Widget { id: .Pie, key: "pie", name: "Progress as a circle", shows: .Pie },
 ]
 const LEAST_SIZE: f64 = 0.5
 const MOST_SIZE: f64 = 3.0
+const PIE_WIDE: f32 = 32.0
+const COUNT_STEP: f32 = 20.0
+const COUNT_WIDE: f32 = 76.0
 
 // The point of the widget at (ax, ay), from 0 to 1 in each direction, is kept (x, y) away from the same point of the screen.
-@derive(Copy, Eq, std.Json) pub struct Place { ax: f64 = 0.0, ay: f64 = 0.0, x: f64 = 0.0, y: f64 = 0.0, size: f64 = 1.0 }
+// The hit error bar can be turned by quarters.
+@derive(Copy, Eq, std.Json) pub struct Place { ax: f64 = 0.0, ay: f64 = 0.0, x: f64 = 0.0, y: f64 = 0.0, size: f64 = 1.0, turn: u64 = 0 }
 
 @derive(std.Json) pub struct Placed { key: str = "", place: Place = Place {} }
 
@@ -38,6 +47,8 @@ fn Settings.size_of(s: Settings, key: str) -> f32 { if s.place_of(key) is .Some(
 
 fn third(part: f32) -> f32 { if part < 1.0 / 3.0 { 0.0 } else if part > 2.0 / 3.0 { 1.0 } else { 0.5 } }
 
+fn Settings.stands(s: Settings, key: str) -> bool { if s.place_of(key) is .Some(p) { p.turn % 2 == 1 } else { false } }
+
 pub fn Place.of(r: Room, a: Area, size: f32) -> Place {
     let (ax, ay) = (third((a.x + a.w / 2.0) / r.w), third((a.y + a.h / 2.0) / r.h))
     Place { ax: ax.to_f64(), ay: ay.to_f64(), x: (a.x + a.w * ax - r.w * ax).to_f64(), y: (a.y + a.h * ay - r.h * ay).to_f64(), size: size.to_f64() }
@@ -53,7 +64,7 @@ fn Play.has_part(p: Play, o: Settings, w: Widget) -> bool {
     if o.value(w.shows) == 0.0 { return false }
     let falls = p.game.map.lanes > 0
     match w.id {
-        .Errors | .Keys => !falls,
+        .Errors | .Keys | .Taps => !falls,
         .Combo => !falls && (p.posing || p.combo_seen.round() > 0.0),
         .Pay => p.game.map.whole is .None,
         .Names => p.posing || p.game.map.mods.bits != 0,
@@ -68,6 +79,9 @@ fn Play.part_text(p: Play, id: Gadget, skinned: bool) -> str {
         .Share => "${fixed(p.share_seen * 100.0, 2)}%",
         .Combo => "${if p.posing { p.combo_seen.round().max(1.0).to_u64() } else { p.combo_seen.round().to_u64() }}${if skinned { "x" } else { "×" }}",
         .Pay => "${fixed(p.pp_seen, 0)} pp",
+        .Longest => "${p.game.score.best}× best",
+        .Tempo => "${fixed(60000.0 / p.game.map.beat_of(p.game.now).length.max(1.0) * p.game.rate, 0)} BPM",
+        .Taps => "${p.quickness()} per second",
         .Steady => "${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR",
         .Names => if p.game.map.mods.bits == 0 { "mods" } else { p.game.map.mods.names() },
         _ => "",
@@ -87,6 +101,9 @@ fn Play.part_script(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f3
         .Score => if l.score.is_empty() { Script { at: P { x: right, y: 40.0 }, size: 32.0 * size, weight: .Bold, much: 1.0, align: 1.0 } } else { Script { at: P { x: right, y: 36.0 }, size: k * 0.96 * size, weight: .Bold, much: 1.0, align: 1.0 } },
         .Share => if l.score.is_empty() { Script { at: P { x: right, y: 70.0 }, size: 17.0 * size, weight: .Bold, much: 0.6, align: 1.0 } } else { Script { at: P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, size: k * 0.58 * size, weight: .Bold, much: 1.0, align: 1.0 } },
         .Combo => if l.combo.is_empty() { Script { at: P { x: 28.0, y: r.h - 44.0 }, size: 44.0 * pop * size, weight: .Round, much: 1.0, align: 0.0 } } else { Script { at: P { x: 24.0, y: r.h - 14.0 - l.combo[0].h * k * 0.64 * size }, size: k * 1.28 * pop * size, weight: .Round, much: 1.0, align: 0.0 } },
+        .Longest => Script { at: P { x: 28.0, y: r.h - 84.0 }, size: 15.0 * size, weight: .Bold, much: 0.6, align: 0.0 },
+        .Tempo => Script { at: P { x: 28.0, y: 58.0 }, size: 15.0 * size, weight: .Bold, much: 0.6, align: 0.0 },
+        .Taps => Script { at: P { x: 28.0, y: 82.0 }, size: 15.0 * size, weight: .Bold, much: 0.6, align: 0.0 },
         .Names => Script { at: P { x: right, y: below }, size: 14.0 * size, weight: .Bold, much: 0.75, align: 1.0 },
         _ => Script { at: P { x: right, y: below }, size: 15.0 * size, weight: .Bold, much: 0.6, align: 1.0 },
     }
@@ -98,6 +115,65 @@ fn Look.font_of(l: Look, id: Gadget) -> Vec<Pic> {
         .Combo => l.combo,
         _ => [],
     }
+}
+
+// Presses in the last second, as the player hears it.
+fn Play.quickness(p: Play) -> u64 {
+    let n: u64 = 0
+    for t in p.taps { if t.at <= p.game.now && t.at > p.game.now - 1000.0 * p.game.rate { n += 1 } }
+    n
+}
+
+fn Play.count_rows(p: Play) -> Vec<(str, u64, u32)> {
+    let t = p.game.score.tally
+    if p.game.map.lanes == 0 { return [("300", t.great, 0xFF66CCFF), ("100", t.ok, GOOD), ("50", t.meh, WARN), ("miss", t.miss, BAD)] }
+    [("max", t.perfect, 0xFF99EEFF), ("300", t.great, 0xFF66CCFF), ("200", t.good, GOOD), ("100", t.ok, 0xFF8FD11E), ("50", t.meh, WARN), ("miss", t.miss, BAD)]
+}
+
+fn Play.counts_area(p: Play, r: Room, size: f32) -> Area {
+    let tall = p.count_rows().len().to_f32() * COUNT_STEP * size
+    Area { x: 28.0, y: (r.h - tall) / 2.0, w: COUNT_WIDE * size, h: tall }
+}
+
+fn Play.draw_counts(p: Play, mut c: Paint, box: Area, size: f32) needs { Mac } {
+    let rows = p.count_rows()
+    for i in 0..rows.len() {
+        let (name, n, tone) = rows[i]
+        let y = box.y + (i.to_f32() + 0.5) * COUNT_STEP * size
+        c.write(name, P { x: box.x, y }, 13.0 * size, .Bold, tone, 0.0)
+        c.write("$n", P { x: box.x + box.w, y }, 15.0 * size, .Bold, WHITE, 1.0)
+    }
+}
+
+fn pie_area(r: Room, size: f32) -> Area {
+    let wide = PIE_WIDE * r.h / 768.0 * size
+    Area { x: 28.0, y: 104.0, w: wide, h: wide }
+}
+
+fn Play.draw_circle_of_time(p: Play, mut c: Paint, box: Area, at: f64) {
+    let map = p.game.map
+    let (first, last, r) = (map.objects[0].start, map.last_end(), box.w / 2.0)
+    let middle = P { x: box.x + r, y: box.y + r }
+    let wait = first - map.objects[0].preempt
+    let (part, tone) = if at < first { (1.0 - part_of(at, wait - 1200.0, first - wait + 1200.0), 0xFFC7FF2Fu32) } else { (part_of(at, first, (last - first).max(1.0)), WHITE) }
+    if part > 0.0 { c.arc(middle, r * 0.875, r * 0.875, 0.0, part, faded(tone, 0.6)) }
+    c.ring(middle, r, r * 0.125, WHITE)
+    c.disc(middle, r * 0.125, WHITE)
+}
+
+fn Look.has_life(l: Look) -> bool { !l.life_back.is_empty() && !l.life_fill.is_empty() }
+
+fn Play.draw_skinned_life(p: Play, mut c: Paint, l: Look, box: Area, k: f32, at: f64) {
+    let life = p.life
+    let (back, fill) = (l.life_back[0], l.frame(l.life_fill, at))
+    c.picture(back, P { x: box.x + back.w * k / 2.0, y: box.y + back.h * k / 2.0 }, k, 0.0, WHITE, false)
+    let fresh = !l.life_mark.is_empty()
+    let from = if fresh { P { x: 12.0, y: 12.48 } } else { P { x: 4.8, y: 16.0 } }
+    let end = from.x + fill.w * life
+    let tone = if !fresh || life >= 0.5 { WHITE } else if life < LOW_LIFE { mixed(0xFFFF0000, 0xFF000000, life / LOW_LIFE) } else { mixed(0xFF000000, WHITE, (life - LOW_LIFE) / (0.5 - LOW_LIFE)) }
+    c.sprite(fill.id, P { x: box.x + (from.x + fill.w / 2.0) * k, y: box.y + (from.y + fill.h / 2.0) * k }, P { x: fill.w * k, y: fill.h * k }, 0.0, tone, false, 0.0, c.slide.x + box.x + end * k)
+    let mark = if fresh { l.life_mark } else if life < LOW_LIFE { l.life_worst } else if life < 0.5 { l.life_worse } else { l.life_good }
+    if !mark.is_empty() { c.picture(mark[0], P { x: box.x + end * k, y: box.y + (from.y + (if fresh { fill.h / 2.0 } else { 0.0 })) * k }, k, 0.0, tone, fresh && life >= 0.5) }
 }
 
 fn life_area(r: Room, size: f32) -> Area { Area { x: 28.0, y: 28.0, w: (r.w * 0.24).clamp(180.0, 340.0) * size, h: 7.0 * size } }
@@ -116,9 +192,13 @@ fn Play.part_area(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f32)
         .Errors => {
             let k = o.error_size.to_f32() * size
             let middle = errors_at(r, k)
-            Area { x: middle.x - 130.0 * k, y: middle.y - 21.0 * k, w: 260.0 * k, h: 33.0 * k }
+            let box = Area { x: middle.x - 130.0 * k, y: middle.y - 21.0 * k, w: 260.0 * k, h: 33.0 * k }
+            if !o.stands("errors") { return box }
+            Area { x: box.x + (box.w - box.h) / 2.0, y: box.y + (box.h - box.w) / 2.0, w: box.h, h: box.w }
         }
-        .Life => life_area(r, size),
+        .Life => if l.has_life() { Area { x: 0.0, y: 0.0, w: l.life_back[0].w * r.h / 768.0 * size, h: l.life_back[0].h * r.h / 768.0 * size } } else { life_area(r, size) },
+        .Counts => p.counts_area(r, size),
+        .Pie => pie_area(r, size),
         .Progress => Area { x: 0.0, y: 0.0, w: r.w, h: 2.5 * size },
         .Keys => p.keys_area(r, size),
         _ => {
@@ -145,8 +225,19 @@ fn Play.draw_part(p: Play, mut c: Paint, l: Look, o: Settings, w: Widget, at: f6
         c.slide = P { x: entry.x + c.room.snap(to.x - own.x), y: entry.y + c.room.snap(to.y - own.y) }
     }
     match w.id {
-        .Errors => p.draw_errors(mut c, at, o.error_size.to_f32() * size),
-        .Life => p.draw_life(mut c, life_area(c.room, size)),
+        .Errors => {
+            let k = o.error_size.to_f32() * size
+            let turn = if o.place_of(w.key) is .Some(place) { place.turn % 4 } else { 0 }
+            if turn > 0 {
+                let middle = errors_at(c.room, k)
+                c.warp = .Some(Stance { at: P { x: middle.x + c.slide.x, y: middle.y - 4.5 * k + c.slide.y }, turn: turn.to_f32() * std.f32.PI / 2.0 })
+            }
+            p.draw_errors(mut c, at, k)
+            c.warp = .None
+        }
+        .Life => if l.has_life() { p.draw_skinned_life(mut c, l, p.part_area(c.room, l, o, .Life, size), c.room.h / 768.0 * size, at) } else { p.draw_life(mut c, life_area(c.room, size)) },
+        .Counts => p.draw_counts(mut c, p.counts_area(c.room, size), size),
+        .Pie => p.draw_circle_of_time(mut c, pie_area(c.room, size), at),
         .Progress => {
             let first = p.game.map.objects[0].start
             let last = p.game.map.objects[p.game.map.objects.len() - 1].end

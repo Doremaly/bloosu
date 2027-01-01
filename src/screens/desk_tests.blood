@@ -64,6 +64,6 @@ test "the list of widgets fits the smallest window and no row overlaps another" 
     let box = desk_area(LEAST_ROOM)
     assert box.y >= 0.0 && box.y + box.h <= LEAST_ROOM.h
     let last = desk_line(LEAST_ROOM, WIDGETS.len() - 1)
-    assert last.y + last.h <= desk_button(LEAST_ROOM, true).y
+    assert last.y + last.h <= desk_button(LEAST_ROOM, 0).y
     for i in 0..WIDGETS.len() { for k in 0..i { assert WIDGETS[i].key != WIDGETS[k].key && WIDGETS[i].id != WIDGETS[k].id } }
 }

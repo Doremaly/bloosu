@@ -76,7 +76,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 79 settings with a search and a way back to the default for each one
+- 85 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -85,8 +85,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - mod presets: keep the mods you use together, with their settings, under a name and put them on with one click; the
   presets of osu!lazer are there too
 - a layout of your own during play: move, resize or hide the score, accuracy, combo, pp, unstable rate, mods, health,
-  progress, hit errors and pressed keys. Pause and choose edit layout. It is for the lazer look; the hit errors and the
-  combo of mania stay with the lanes
+  progress as a line or a circle, hit errors, pressed keys, hit counts, longest combo, beats per minute and clicks per
+  second. Pause and choose edit layout. It is for the lazer look; the hit errors and the combo of mania stay with the lanes
+- the layout your skin has in osu!lazer: taken on the first start, and again whenever you press From skin in the layout
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
@@ -96,8 +97,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - skins from `.osk` files, and a list of skins with a search in the settings
 - the skin that comes with a map, over yours; it can be turned off
 - hit sounds from the map
-- search with the filters of osu!lazer, sorting, a star range and a random song
-- songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection and more
+- search with the filters of osu!lazer, the same 11 ways to sort, a star range and a random song
+- songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection, source, ranked status and more
 - your collections from osu!, and your own: make, rename and delete them, add and remove maps
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
@@ -165,7 +166,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
 | when paused: E | edit the layout |
-| in the layout: arrows, − and =, H, R | move by 1 point, resize, hide, put back |
+| in the layout: arrows, − and =, H, R, T | move by 1 point, resize, hide, put back, turn the hit errors |
 | on the results: F2 | save the replay as an `.osr` file |
 | on the results: S, or click the grade | the statistics |
 

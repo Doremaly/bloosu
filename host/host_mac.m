@@ -261,6 +261,9 @@ static struct {
     double mark_host, mark_ms, mark_speed;
     bool mark_rolling;
     _Atomic float music;
+    _Atomic bool behind;
+    _Atomic float calm;
+    float calm_now;
     float music_now;
     float *samples[SAMPLES];
     os_unfair_lock shelf;
@@ -428,7 +431,9 @@ static void keep_up(void) {
 }
 - (void)windowDidEnterFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = YES; }
 - (void)windowWillExitFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = NO; }
+- (void)windowDidBecomeKey:(NSNotification *)n { atomic_store(&a.behind, false); }
 - (void)windowDidResignKey:(NSNotification *)n {
+    atomic_store(&a.behind, true);
     g.buttons = 0;
     let_go();
     push((Touch){ .at = bc_now(), .kind = LOST });
@@ -1308,6 +1313,16 @@ static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags, const Audio
         sound(out, n, host);
         os_unfair_lock_unlock(&a.shelf);
     }
+    // Quieter while the window is not the one in use; the way there takes a third of a second.
+    float calm = atomic_load_explicit(&a.behind, memory_order_relaxed) ? atomic_load_explicit(&a.calm, memory_order_relaxed) : 0.0f;
+    if (calm > 0.0f || a.calm_now > 0.0f) {
+        float step = (float)(3.0 / a.rate);
+        for (UInt32 i = 0; i < n; i++) {
+            a.calm_now += fmaxf(-step, fminf(step, calm - a.calm_now));
+            out[i * 2] *= 1.0f - a.calm_now;
+            out[i * 2 + 1] *= 1.0f - a.calm_now;
+        }
+    }
     for (UInt32 i = 0; i < n * 2; i++) out[i] = fmaxf(-1.0f, fminf(1.0f, out[i]));
     return noErr;
 }
@@ -1728,6 +1743,8 @@ void bc_song_wave(float *out, size_t n) {
 }
 
 void bc_song_volume(float v) { atomic_store(&a.music, v); }
+
+void bc_behind_volume(float v) { atomic_store(&a.calm, 1.0f - v); }
 
 void bc_sample(uint32_t id, const float *data, size_t n) {
     if (id >= FILED || a.samples[id]) return;

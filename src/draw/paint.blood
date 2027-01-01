@@ -78,6 +78,7 @@ extern service Mac {
     fn song_over() -> u32 = "bc_song_over";
     fn song_at(host: f64) -> f64 = "bc_song_at";
     fn song_volume(v: f32) = "bc_song_volume";
+    fn behind_volume(v: f32) = "bc_behind_volume";
     fn song_wave(mut out: [f32]) = "bc_song_wave";
     fn sample(id: u32, data: [f32]) = "bc_sample";
     fn sample_file(path: [u8]) -> u32 = "bc_sample_file";

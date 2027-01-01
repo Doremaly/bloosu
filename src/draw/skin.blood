@@ -34,6 +34,12 @@ pub struct Look {
     digits: Vec<Pic> = []
     score: Vec<Pic> = []
     combo: Vec<Pic> = []
+    life_back: Vec<Pic> = []
+    life_fill: Vec<Pic> = []
+    life_mark: Vec<Pic> = []
+    life_good: Vec<Pic> = []
+    life_worse: Vec<Pic> = []
+    life_worst: Vec<Pic> = []
     digits_lap: f32 = -2.0
     score_lap: f32 = 0.0
     combo_lap: f32 = 0.0
@@ -180,6 +186,12 @@ fn Look.dress_from(mut k: Look, mut s: Shelf) needs { Mac } {
     k.spin_glow = s.one("spinner-glow", LARGE)
     k.spin_ring = s.one("spinner-approachcircle", LARGE)
     k.spin_clear = s.one("spinner-clear", LARGE)
+    k.life_back = s.one("scorebar-bg", WIDEST)
+    k.life_fill = s.reel("scorebar-colour", "-", WIDEST)
+    k.life_mark = s.one("scorebar-marker", SMALL)
+    k.life_good = s.one("scorebar-ki", SMALL)
+    k.life_worse = s.one("scorebar-kidanger", SMALL)
+    k.life_worst = s.one("scorebar-kidanger2", SMALL)
     k.digits = s.font(k.fonts[0], [])
     k.score = s.font(k.fonts[1], ["dot", "percent"])
     k.combo = s.font(k.fonts[2], ["x"])
@@ -226,6 +238,14 @@ pub fn Look.under(k: Look, top: Look) -> Look {
     out.digits = either(top.digits, k.digits)
     out.score = either(top.score, k.score)
     out.combo = either(top.combo, k.combo)
+    if !top.life_back.is_empty() {
+        out.life_back = top.life_back.clone()
+        out.life_fill = either(top.life_fill, k.life_fill)
+        out.life_mark = top.life_mark.clone()
+        out.life_good = either(top.life_good, k.life_good)
+        out.life_worse = either(top.life_worse, k.life_worse)
+        out.life_worst = either(top.life_worst, k.life_worst)
+    }
     if !top.cursor.is_empty() {
         out.cursor = top.cursor.clone()
         out.middle = top.middle.clone()

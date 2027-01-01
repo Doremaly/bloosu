@@ -21,6 +21,15 @@ fn key_from(keys: str) -> Option<u32> {
     if n >= INPUT_KEYS.len() || INPUT_KEYS[n] == NO_KEY { .None } else { .Some(INPUT_KEYS[n]) }
 }
 
+// What osu!lazer calls the ways to sort and to group, in the order of SORTS and GROUPS.
+const THEIR_SORTS: [str; 11] = ["Title", "Artist", "Difficulty", "Length", "BPM", "DateAdded", "DateRanked", "DateSubmitted", "Author", "Source", "LastPlayed"]
+const THEIR_GROUPS: [str; 14] = ["None", "Artist", "Author", "BPM", "Collections", "DateAdded", "Difficulty", "LastPlayed", "Length", "RankAchieved", "Title", "Source", "RankedStatus", "DateRanked"]
+
+fn place_in(names: [str], name: str, or: u64) -> u64 {
+    for i in 0..names.len() { if names[i] == name { return i } }
+    or
+}
+
 fn take_flag(text: str, key: str, mut to: bool) { if set_in(text, key) is .Some(v) { to = v == "True" } }
 
 fn take_share(text: str, key: str, low: f64, high: f64, mut to: f64) {
@@ -30,6 +39,7 @@ fn take_share(text: str, key: str, low: f64, high: f64, mut to: f64) {
 // The settings of osu!lazer that Bloosu has too, from its game.ini and framework.ini.
 pub fn Settings.adopt(mut s: Settings, game: str, frame: str) {
     take_share(frame, "VolumeUniversal", 0.0, 1.0, mut s.master)
+    take_share(game, "VolumeInactive", 0.0, 1.0, mut s.behind)
     take_share(frame, "VolumeMusic", 0.0, 1.0, mut s.music)
     take_share(frame, "VolumeEffect", 0.0, 1.0, mut s.interface)
     if set_in(frame, "VolumeEffect").is_some() {
@@ -64,6 +74,8 @@ pub fn Settings.adopt(mut s: Settings, game: str, frame: str) {
     take_flag(game, "ShowFpsDisplay", mut s.fps)
     if set_in(game, "MouseDisableButtons") == .Some("True") { s.clicks = false }
     if set_in(game, "ModSelectHotkeyStyle") is .Some(v) { s.mod_keys = if v == "Classic" { 1 } else { 0 } }
+    if set_in(game, "SongSelectSortingMode") is .Some(v) { s.sort = place_in(THEIR_SORTS, v, s.sort) }
+    if set_in(game, "SongSelectGroupMode") is .Some(v) { s.group = place_in(THEIR_GROUPS, v, s.group) }
     if set_in(game, "HUDVisibilityMode") is .Some(v) { s.hud = if v == "Never" { 2 } else if v == "HideDuringGameplay" { 1 } else { 0 } }
 }
 
@@ -139,6 +151,7 @@ fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {
         s.adopt_keys(db)?
         s.adopt_mode(db)?
         s.adopt_skin(db, game)?
+        s.borrows = !s.skin.is_empty()
     } catch { realm.Error.NotRealm | realm.Error.Damaged { .. } | realm.Error.NoTable | realm.Error.NoColumn => {} }
     s
 }

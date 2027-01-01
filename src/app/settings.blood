@@ -3,6 +3,7 @@ namespace bloosu
 @derive(std.Json) pub struct Settings {
     offset: f64 = 0.0
     master: f64 = 1.0
+    behind: f64 = 0.25
     music: f64 = 0.5
     effects: f64 = 0.5
     interface: f64 = 0.7
@@ -52,6 +53,12 @@ namespace bloosu
     fps: bool = false
     unstable: bool = true
     names: bool = true
+    counts: bool = false
+    longest: bool = false
+    tempo: bool = false
+    taps: bool = false
+    pie: bool = false
+    borrows: bool = false
     places: Vec<Placed> = []
     snake_in: bool = true
     snake_out: bool = true
@@ -82,7 +89,7 @@ namespace bloosu
     lane_keys: Vec<Vec<u32>> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -93,13 +100,14 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 79] = [
+const KNOBS: [Knob; 85] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
     Knob { part: 0, id: .Cursor, name: "Cursor size", dial: .Slide(0.1, 2.0, 0.01, .Times) },
     Knob { part: 0, id: .FitCursor, name: "Cursor size follows the circle size", dial: .Flag },
     Knob { part: 1, id: .Master, name: "Overall volume", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
+    Knob { part: 1, id: .Behind, name: "Volume when another window is in front", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Music, name: "Music", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Effects, name: "Hit sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 1, id: .Interface, name: "Interface sounds", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
@@ -130,6 +138,11 @@ const KNOBS: [Knob; 79] = [
     Knob { part: 3, id: .ErrorSize, name: "Hit error bar size", dial: .Slide(0.5, 2.0, 0.05, .Times) },
     Knob { part: 3, id: .Unstable, name: "Unstable rate", dial: .Flag },
     Knob { part: 3, id: .ModNames, name: "Mods", dial: .Flag },
+    Knob { part: 3, id: .Counts, name: "Hit counts", dial: .Flag },
+    Knob { part: 3, id: .Longest, name: "Longest combo", dial: .Flag },
+    Knob { part: 3, id: .Tempo, name: "Beats per minute", dial: .Flag },
+    Knob { part: 3, id: .Taps, name: "Clicks per second", dial: .Flag },
+    Knob { part: 3, id: .Pie, name: "Progress of the song as a circle", dial: .Flag },
     Knob { part: 3, id: .Fps, name: "Frames per second and latency", dial: .Flag },
     Knob { part: 4, id: .SnakeIn, name: "Sliders grow in", dial: .Flag },
     Knob { part: 4, id: .SnakeOut, name: "Sliders shrink behind the ball", dial: .Flag },
@@ -216,6 +229,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Cursor => s.cursor,
         .FitCursor => bit(s.fit_cursor),
         .Master => s.master,
+        .Behind => s.behind,
         .Music => s.music,
         .Effects => s.effects,
         .Interface => s.interface,
@@ -246,6 +260,11 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Fps => bit(s.fps),
         .Unstable => bit(s.unstable),
         .ModNames => bit(s.names),
+        .Counts => bit(s.counts),
+        .Longest => bit(s.longest),
+        .Tempo => bit(s.tempo),
+        .Taps => bit(s.taps),
+        .Pie => bit(s.pie),
         .Rivals => bit(s.rivals),
         .SnakeIn => bit(s.snake_in),
         .SnakeOut => bit(s.snake_out),
@@ -293,6 +312,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Cursor => { s.cursor = v }
         .FitCursor => { s.fit_cursor = on }
         .Master => { s.master = v }
+        .Behind => { s.behind = v }
         .Music => { s.music = v }
         .Effects => { s.effects = v }
         .Interface => { s.interface = v }
@@ -323,6 +343,11 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Fps => { s.fps = on }
         .Unstable => { s.unstable = on }
         .ModNames => { s.names = on }
+        .Counts => { s.counts = on }
+        .Longest => { s.longest = on }
+        .Tempo => { s.tempo = on }
+        .Taps => { s.taps = on }
+        .Pie => { s.pie = on }
         .Rivals => { s.rivals = on }
         .SnakeIn => { s.snake_in = on }
         .SnakeOut => { s.snake_out = on }
