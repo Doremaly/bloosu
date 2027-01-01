@@ -144,12 +144,12 @@ fn App.draw_badge(a: App, mut c: Paint, i: u64, at: P, k: f32, warm: f32, on_it:
     let (w, h) = (CHARM.0 * k, CHARM.1 * k)
     c.frame(Area { x: at.x - w / 2.0, y: at.y - h / 2.0, w, h }, 5.0 * k, lit(ground, warm), faded(WHITE, 0.95 * on_it), 2.5 * k)
     let (whole, size) = (if name.is_empty() { m.title.clone() } else { name }, 10.5 * k)
-    let lines = whole.split(if measure(whole, size, .Bold) <= w - 6.0 * k { "|" } else { " " })
+    let lines = whole.split(if measure(as_is(whole), size, .Bold) <= w - 6.0 * k { "|" } else { " " })
     let more = (lines.len() - 1).to_f32()
     c.write(m.short, P { x: at.x, y: at.y - (7.0 + 5.0 * more) * k }, 27.0 * k, .Round, WHITE, 0.5)
     for n in 0..lines.len() {
         let one = size * ((w - 6.0 * k) / measure(lines[n], size, .Bold)).min(1.0)
-        c.write(lines[n], P { x: at.x, y: at.y + (20.0 - (more - n.to_f32()) * 11.0 + 2.0 * more) * k }, one, .Bold, faded(WHITE, 0.9), 0.5)
+        c.write(as_is(lines[n]), P { x: at.x, y: at.y + (20.0 - (more - n.to_f32()) * 11.0 + 2.0 * more) * k }, one, .Bold, faded(WHITE, 0.9), 0.5)
     }
 }
 

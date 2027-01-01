@@ -111,6 +111,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - hit sounds from the map
 - search with the filters of osu!lazer, the same 11 ways to sort, a star range and a random song
 - songs in groups: by artist, mapper, stars, BPM, length, rank, last play, collection, source, ranked status and more
+- the interface in English, Simplified Chinese (简体中文) or Traditional Chinese (繁體中文): Settings → Menus → Language. Names of
+  mods stay English. Words for another language go into one text file, `host/tongues`. Chinese is for the Mac only, because the
+  fonts of the PC build have no Chinese letters
 - titles and artists in their own language, if you want them so: Settings → Menus
 - volume meters that come up when the wheel turns
 - screenshots, in the folder `screenshots` next to your settings; on Mac they are copied to the clipboard too

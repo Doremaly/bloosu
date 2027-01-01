@@ -1,0 +1,1090 @@
+cannot save settings in *	无法把设置保存到 *
+Audio offset (this beatmap): *	音频偏移（此谱面）：*
+music #%	音乐 #%
+cannot read *	无法读取 *
+this file is not a map	这个文件不是谱面
+this map is damaged at line #	这张谱面的第 # 行已损坏
+scroll speed #	滚动速度 #
+interface: *	界面：*
+practice, # – #	练习，# – #
+cannot make the folder *	无法创建文件夹 *
+screenshot saved	截图已保存
+the screenshot could not be saved	截图保存失败
+replay	回放
+replay by *	* 的回放
+cannot save the score in *	无法把成绩保存到 *
+your saved scores cannot be read	无法读取已保存的成绩
+your play counts cannot be read	无法读取游玩次数
+cannot read the osu! library	无法读取 osu! 曲库
+# songs	# 首歌曲
+this is not an .osz, .osk or .osr file or an osu! folder	这不是 .osz、.osk、.osr 文件，也不是 osu! 文件夹
+cannot unpack the map: *	无法解压谱面：*
+this .osz file cannot be read: *	无法读取这个 .osz 文件：*
+there are no maps in this file	这个文件里没有谱面
+you already have *	你已经有 * 了
+added *	已添加 *
+cannot remove *	无法移除 *
+this score has no replay	这个成绩没有回放
+this replay cannot be read	无法读取这个回放
+this replay uses mods that are not here: *	这个回放用了这里没有的模组：*
+no sound device, playing without sound	没有音频设备，将无声游玩
+MASTER	主音量
+MUSIC	音乐
+HITS	打击音
+INTERFACE	界面
+today	今天
+yesterday	昨天
+# days ago	# 天前
+# months ago	# 个月前
+# years ago	# 年前
+cannot save in *	无法保存到 *
+Draw	绘制
+Press to screen	按键到画面
+Blood (built in)	Blood（内置）
+Audio	音频
+Gameplay	游戏
+On the screen	画面显示
+Notes and cursor	物件与光标
+Input	输入
+Other modes	其他模式
+Graphics	图像
+Menus	菜单
+Maps	谱面
+Skin	皮肤
+Language	语言
+Skin from the map	使用谱面的皮肤
+Colours from the map	使用谱面的颜色
+Cursor size	光标大小
+Cursor size follows the circle size	光标大小随圆圈大小变化
+Overall volume	总音量
+Volume when another window is in front	窗口在后台时的音量
+Music	音乐
+Hit sounds	打击音效
+Interface sounds	界面音效
+Kind of interface sounds	界面音效类型
+wood	木头
+water	水滴
+Audio offset	音频偏移
+Fit the offset of a map after each play	每次游玩后校准谱面偏移
+Hit sounds in stereo	立体声打击音效
+Hit sounds from the map	使用谱面的打击音效
+Always play the first combo break	第一次断连总是播放音效
+Music in the menu	主菜单音乐
+Interface voices	界面语音
+Speed mods change the music in song select	选歌时音乐随变速模组变化
+Background dim	背景暗化
+Background blur	背景模糊
+Video	视频
+Storyboard	故事板
+Lighter background in breaks	休息时调亮背景
+Red edges when health is low	血量低时边缘变红
+Show the interface	显示界面
+always	始终
+in breaks	仅休息时
+never	从不
+Health	血量
+Score	分数
+Accuracy	准确率
+Combo	连击
+Performance points	表现分（pp）
+Progress of the song	歌曲进度
+Pressed keys	按键显示
+Leaderboard while playing	游玩时显示排行榜
+Hit error bar	打击误差条
+Hit error bar size	打击误差条大小
+Unstable rate	不稳定率（UR）
+Mods	模组
+Hit counts	判定计数
+Longest combo	最大连击
+Beats per minute	每分钟节拍数
+Clicks per second	每秒点击数
+Progress of the song as a circle	圆形歌曲进度
+Frames per second and latency	帧率与延迟
+Sliders grow in	滑条渐渐伸出
+Sliders shrink behind the ball	滑条在滑球后收回
+Bursts when hit	击中时的爆发效果
+Dots between the notes	物件之间的引导点
+Hidden shows the first approach circle	隐藏模组下显示第一个缩圈
+Cursor trail	光标拖尾
+Cursor ripples	光标涟漪
+Border of the field	游戏区边框
+none	无
+corners	四角
+full	完整
+Replays show the presses	回放显示按键位置
+Replays show the recorded frames	回放显示记录的帧
+Replays show the way of the cursor	回放显示光标路径
+Replays hide the cursor	回放隐藏光标
+How long a replay shows them	回放中的显示时长
+Raw mouse	鼠标原始输入
+Mouse sensitivity	鼠标灵敏度
+Tablet	数位板
+Tablet area, width	数位板区域：宽度
+Tablet area, height	数位板区域：高度
+Tablet area, shape	数位板区域：比例
+free	自由
+kept	保持
+as the window	与窗口相同
+Tablet area, middle from the left	数位板区域：中心的横向位置
+Tablet area, middle from the top	数位板区域：中心的纵向位置
+Tablet area, turned	数位板区域：旋转
+Pen pressure for a press	算作按下的笔压
+Hit with mouse buttons	用鼠标按键打击
+The wheel changes the volume while playing	游玩时滚轮可调音量
+Left key	左键
+Right key	右键
+Second left key	第二左键
+Second right key	第二右键
+Quick retry	快速重试
+Skip the start	跳过前奏
+Pause, besides Esc	暂停（Esc 之外）
+Show or hide the interface	显示或隐藏界面
+Keys on the mod screen	模组界面的按键
+by place	按位置
+as in osu!stable	与 osu!stable 相同
+Scroll speed	滚动速度
+Notes move	物件移动方向
+down	向下
+up	向上
+Keys for taiko	太鼓按键
+Keys for catch: left, right, dash, and again	接水果按键：左、右、冲刺，以及第二组
+Keys for #K	#K 按键
+Keys for #K + #K	#K + #K 按键
+Full screen	全屏
+Interface size	界面大小
+Frame limit	帧率限制
+the screen	与屏幕相同
+# a second	每秒 # 帧
+Look, as in osu!	界面风格
+stable in red	stable（红色）
+Titles in their own language	以原语言显示标题
+Background parallax	背景视差
+Direction of the parallax	视差方向
+against the mouse	与鼠标相反
+with the mouse	与鼠标相同
+Blurred background in song select, lazer look	选歌时模糊背景（lazer 风格）
+Standard maps in the other modes too	其他模式也显示标准谱面
+osu! folder	osu! 文件夹
+autoplay has no replay to export	自动游玩没有可导出的回放
+replay saved in *	回放已保存到 *
+cannot save the replay: *	无法保存回放：*
+this replay is for a mode that is not here	这个回放属于这里没有的模式
+this replay uses mods that are not here	这个回放用了这里没有的模组
+you do not have the map of this replay	你没有这个回放的谱面
+this replay plays the map in another mode	这个回放以另一种模式游玩该谱面
+cannot save the score: *	无法保存成绩：*
+cannot read the maps in *	无法读取 * 中的谱面
+cannot unpack the skin: *	无法解压皮肤：*
+this .osk file cannot be read: *	无法读取这个 .osk 文件：*
+there is no skin in this file	这个文件里没有皮肤
+added the skin *	已添加皮肤 *
+standard	标准
+early	早
+late	晚
+pause to choose the part	暂停以选择片段
+Play this part	游玩这一段
+Continue	继续
+Start the part again	重新开始这一段
+Retry	重试
+Watch again	再看一次
+Try again	再试一次
+Practice this part	练习这一段
+Practice from here	从这里开始练习
+Play the whole map	游玩整张谱面
+Watch it	观看
+Play	开始
+Quit	退出
+# – #, # objects. Drag the ends to choose the part	# – #，# 个物件。拖动两端来选择片段
+Progress	进度
+Progress as a circle	圆形进度
+Leaderboard	排行榜
+# per second	每秒 # 次
+SKIP	跳过
+CURRENT PROGRESS	当前进度
+Grade	评级
+Stars	星级
+Most pp	最高 pp
+Player	玩家
+Date	日期
+Perfect	完美
+Great	很好
+Good	好
+Meh	一般
+Miss	失误
+Misses	失误
+You	你
+no picture	没有图片
+missing	缺失
+Title	标题
+Artist	艺术家
+Difficulty	难度
+Creator	谱师
+Source	来源
+Length	时长
+Status	状态
+bigger, slower, extra lives	更大更慢，还有额外生命
+you cannot fail	不会失败
+the song is slower	歌曲变慢
+slower and lower	变慢且变调更低
+harder and upside down	更难，且上下颠倒
+one miss and it is over	失误一次就结束
+only 300 counts	只有 300 才算数
+the song is faster	歌曲变快
+faster, higher, with a beat	更快更高，还带节拍
+notes fade out early	物件会提前消失
+only approach circles	只显示缩圈
+a light at the cursor	只有光标周围有光
+shutters over the field	游戏区有百叶窗遮挡
+leave a slider, lose it	离开滑条就断
+keep your accuracy up	保持你的准确率
+circles on every beat	每一拍都有圆圈
+set CS, AR, OD and HP	自定义 CS、AR、OD 和 HP
+the rules of osu!stable	采用 osu!stable 的规则
+notes in other places	物件换了位置
+the map is flipped	谱面翻转
+never one key twice	不能连续按同一个键
+only one key	只用一个键
+watch a perfect play	观看一次完美的游玩
+only the video	只看视频
+aim only, no keys	只瞄准，不按键
+keys only, no aim	只按键，不瞄准
+spinners spin themselves	转盘自动旋转
+notes fly in on arcs	物件沿弧线飞入
+notes will not stay still	物件不会老实待着
+notes spin in	物件旋转出现
+notes grow to their size	物件由小变大
+notes shrink to their size	物件由大变小
+faster and faster	越来越快
+slower and slower	越来越慢
+the field turns	游戏区会旋转
+strange approach circles	奇怪的缩圈
+the song goes silent	歌曲逐渐无声
+the cursor disappears	光标会消失
+notes come to the cursor	物件被光标吸引
+notes run away	物件会逃开
+the song follows you	歌曲速度跟随你
+a combo appears at once	一组连击同时出现
+hits leave bubbles	击中会留下泡泡
+colours show the rhythm	用颜色表示节奏
+3D, almost	差不多是 3D
+the cursor grows	光标越来越大
+play with this many keys	用这么多键来玩
+twice as many keys	键数翻倍
+notes appear late	物件很晚才出现
+a cover over the lanes	轨道上有遮挡
+no more speed changes	不再有变速
+long notes become short	长条变成单点
+short notes become long	单点变成长条
+no need to let go in time	不必准时松开
+dons are kats, kats are dons	咚变咔，咔变咚
+simpler patterns	更简单的节奏
+the fruits are... floating?	水果……飘起来了？
+always dashing, slow down	一直冲刺，请慢一点
+Extra lives	额外生命
+Speed	速度
+Lower the pitch too	同时降低音调
+Slider ends count too	滑条尾也算
+Start again on a fail	失败后重新开始
+Raise the pitch too	同时升高音调
+Hide only approach circles	只隐藏缩圈
+Size	大小
+Smaller with combo	随连击变小
+Delay behind the cursor	落后光标的延迟
+Lowest accuracy	最低准确率
+Counted from	计算依据
+the best possible	可能的最高值
+the current	当前值
+Seed	种子
+Metronome	节拍器
+Circle size	圆圈大小
+Health drain	掉血速度
+Approach rate	缩圈速度
+Wider limits	放宽范围
+Slider starts need no accuracy	滑条头不计准确率
+Old note lock	旧版物件锁定
+Slider ends always sound	滑条尾总是发声
+Circles fade out earlier	圆圈更早消失
+Old health drain	旧版掉血
+Sharpness of the angles	角度的尖锐程度
+Flipped	翻转
+left to right	左右
+upside down	上下
+both	左右和上下
+Hit exactly on time	必须完全准时
+Strength	强度
+Size at the start	开始时的大小
+Speed at the start	开始时的速度
+Speed at the end	结束时的速度
+Change the pitch too	同时改变音调
+Turns a minute	每分钟圈数
+Direction	方向
+clockwise	顺时针
+counterclockwise	逆时针
+Movement	运动方式
+linear	匀速
+gravity	重力
+in and out #	缓入缓出 #
+accelerate #	加速 #
+decelerate #	减速 #
+Silent at first, loud with combo	开始无声，随连击变响
+Done at combo	达到此连击时完成
+Hit sounds too	也影响打击音效
+Gone at combo	达到此连击时消失
+Approach circles	缩圈
+Full size at combo	达到此连击时最大
+Full size	最大尺寸
+Side	位置
+where notes appear	物件出现的一侧
+where you hit them	打击的一侧
+Only the best hits count	只有最佳判定才算
+1/3 becomes 1/2	1/3 变成 1/2
+1/6 becomes 1/4	1/6 变成 1/4
+1/8 becomes 1/4	1/8 变成 1/4
+Spicy patterns	更刺激的排列
+bigger fruit, extra lives	水果更大，还有额外生命
+smaller, faster, spread out	更小、更快、更分散
+fruit fades on its way	水果在途中消失
+a light around the catcher	只有接盘周围有光
+the mouse moves the catcher	用鼠标移动接盘
+left and right change places	左右互换
+the catcher goes out of sight	接盘会隐形
+slower, more time to hit	更慢，打击时间更宽
+every key is right	按哪个键都对
+a light at the drum	只有鼓附近有光
+set scroll speed, OD and HP	自定义滚动速度、OD 和 HP
+faster and stricter	更快更严格
+dons and kats at random	随机的咚和咔
+more time to hit, extra lives	打击时间更宽，还有额外生命
+less time to hit	打击时间更窄
+set OD and HP	自定义 OD 和 HP
+a strip of light	只有一条光带
+Beatmap skins	谱面皮肤
+Beatmap colours	谱面颜色
+Beatmap hitsounds	谱面打击音效
+Hitsound volume	打击音效音量
+Storyboard / video	故事板 / 视频
+Disable clicks during gameplay	游玩时禁用鼠标点击
+Audio offset (this beatmap)	音频偏移（此谱面）
+Previous play:	上次游玩：
+Calibrate using last play	用上次游玩校准
+Playback speed	播放速度
+VISUAL SETTINGS	视觉设置
+AUDIO SETTINGS	音频设置
+INPUT SETTINGS	输入设置
+PLAYBACK	播放
+too far	太远
+too short	太短
+Aim	瞄准
+Performance	表现
+Reading	读谱
+edit layout	编辑布局
+the layout of this skin cannot be read	无法读取这个皮肤的布局
+Layout	布局
+Drag to move. Scroll to resize. T turns it. Tab hides this	拖动可移动，滚轮可缩放，T 旋转，Tab 隐藏此面板
+Drag to move. Scroll, or drag the dot, to resize. Tab hides this	拖动可移动，滚轮或拖动圆点可缩放，Tab 隐藏此面板
+Done	完成
+Sure?	确定吗？
+Reset all	全部重置
+Add…	添加…
+From skin	取自皮肤
+built in	内置
+random skin	随机皮肤
+Nothing found	没有找到
+by itself	自动
+top left	左上
+top	上
+top right	右上
+left	左
+middle	中间
+right	右
+bottom left	左下
+bottom	下
+bottom right	右下
+Text	文字
+Text about the map	谱面信息文字
+Text about the score	成绩信息文字
+Box	方框
+Picture	图片
+Weight	粗细
+Width	宽度
+Height	高度
+Corners (%)	圆角（%）
+Size (%)	大小（%）
+Turn (°)	旋转（°）
+Opacity (%)	不透明度（%）
+Colour	颜色
+Kept at	固定于
+Layer	图层
+Mirrored	左右镜像
+Upside down	上下颠倒
+plain	常规
+bold	粗体
+round	圆体
+playfield	游戏区
+screen	屏幕
+yes	是
+no	否
+Undo	撤销
+Redo	重做
+Export skin	导出皮肤
+Show files	显示文件
+Rename skin	重命名皮肤
+Delete skin	删除皮肤
+Widgets	组件
+To front	移到最前
+To back	移到最后
+Delete	删除
+this skin has no pictures. Drop one on the window	这个皮肤没有图片。可以把图片拖到窗口上
+this is not a value for *	这不是有效的值：*
+the layout is saved	布局已保存
+this is not a picture	这不是图片
+the name of this file cannot be used	这个文件名无法使用
+cannot write *	无法写入 *
+Skin editor	皮肤编辑器
+no skin	无皮肤
+A widget once more	再添加一个组件
+Widget	组件
+Put in a fact	插入信息
+cannot use *	无法使用 *
+this skin is too large for an .osk file	这个皮肤太大，无法做成 .osk 文件
+exported to *	已导出到 *
+made a copy to change: *	已创建可修改的副本：*
+there is a skin with this name	已经有同名的皮肤
+cannot delete *	无法删除 *
+deleted *	已删除 *
+ranked	上架
+loved	社区喜爱
+qualified	过审
+pending	待定
+graveyard	坟场
+any	任意
+best match	最匹配
+newest	最新
+played	游玩次数
+favourites	收藏数
+The list could not be asked for	无法请求列表
+The mirror asks to wait a minute	镜像站要求稍等一分钟
+The mirror turned Bloosu away. Maps are at osu.ppy.sh/beatmapsets	镜像站拒绝了 Bloosu。谱面在 osu.ppy.sh/beatmapsets
+The mirror does not have this map	镜像站没有这张谱面
+The mirror does not answer	镜像站没有响应
+The answer of the mirror cannot be read	无法读取镜像站的回复
+wait for the other maps first	请先等其他谱面下载完
+the map could not be asked for	无法请求这张谱面
+this map cannot be heard	无法试听这张谱面
+the map came broken: *	下载的谱面已损坏：*
+there are no osu! standard or mania maps in this file	这个文件里没有标准或 mania 谱面
+from a file	从文件添加
+mapped by *	谱师：*
+Find maps	查找谱面
+from catboy.best, a mirror of the maps on osu.ppy.sh	来自 catboy.best，osu.ppy.sh 谱面的镜像站
+type to search	输入以搜索
+Looking for maps	正在查找谱面
+All maps	所有谱面
+Manage collections	管理收藏夹
+Sort	排序
+Group	分组
+this map may have flashing lights	这张谱面可能含有闪光画面
+random	随机
+add map	添加谱面
+exit	退出
+settings	设置
+play	开始游戏
+add a map first	请先添加谱面
+Quit Bloosu?	要退出 Bloosu 吗？
+Enter to quit, Esc to stay	按 Enter 退出，按 Esc 留下
+Stay	留下
+running *	已运行 *
+No maps yet	还没有谱面
+Press add map to look for some, or drop an .osz file here	点“添加谱面”来查找，或把 .osz 文件拖到这里
+If you have osu!, drop its folder here or choose it in the settings	如果你有 osu!，把它的文件夹拖到这里，或在设置中选择
+the whole tablet	整个数位板
+the middle	中间
+from the system	来自系统
+press a key	请按一个键
+press key # of #	请按第 # 个键，共 # 个
+found by itself	自动找到
+Change the way Bloosu behaves	更改 Bloosu 的各种行为
+Unnamed	未命名
+your collections cannot be read	无法读取你的收藏夹
+there is already a collection named *	已经有名为 * 的收藏夹
+New collection	新建收藏夹
+delete?	删除？
+Click a name to change it. Your osu! folder stays as it is	点名称可以修改。你的 osu! 文件夹不会改变
+your mod presets cannot be read	无法读取你的模组预设
+Save * as a preset	把 * 保存为预设
+Choose some mods to save them as a preset	先选择一些模组，再保存为预设
+Name, or Enter for *	输入名称，或按 Enter 使用 *
+click here to continue	点击这里继续
+failed	失败
+practice	练习
+paused	已暂停
+SLIDER TICKS	滑条点
+SLIDER ENDS	滑条尾
+DRUM TICKS	连打点
+BONUS	奖励
+FRUIT	水果
+DROPS	果滴
+DROPLETS	小果滴
+BANANAS	香蕉
+click or S for the grade	点击或按 S 查看评级
+click or S for the statistics	点击或按 S 查看统计
+new best	新纪录
+ACCURACY	准确率
+MAX COMBO	最大连击
+Timing	时间
+watch	观看
+retry	重试
+export	导出
+Newest	最新
+Date ranked	上架日期
+Date submitted	提交日期
+Mapper	谱师
+Last played	最近游玩
+options	选项
+no * maps here	这里没有 * 谱面
+Scores	成绩
+Details	详情
+Guest	访客
+COMBO	连击
+No scores yet	还没有成绩
+Notes per second	每秒物件数
+most #	最多 #
+Objects	物件
+On average	平均
+Most combo	最大连击
+A perfect play	完美游玩
+Mapped by	谱师
+Added	添加于
+F6 looks for maps online	按 F6 在线查找谱面
+back	返回
+edit	编辑
+Collection	收藏夹
+Date added	添加日期
+Ranked status	上架状态
+Year ranked	上架年份
+Other	其他
+Under # BPM	低于 # BPM
+Over # BPM	高于 # BPM
+Below # star	低于 # 星
+# star	# 星
+Over # stars	高于 # 星
+# stars	# 星
+# minute or less	不超过 # 分钟
+# minutes or less	不超过 # 分钟
+Over # minutes	超过 # 分钟
+Today	今天
+Yesterday	昨天
+Last week	上周
+Last month	上个月
+# month ago	# 个月前
+Over # months ago	超过 # 个月前
+Unplayed	未玩过
+Ranked	已上架
+Approved	已批准
+Qualified	已过审
+WIP	制作中
+Pending	待定
+Graveyard	坟场
+Local	本地
+Loved	社区喜爱
+Unknown	未知
+Unranked	未上架
+Not in a collection	不在收藏夹中
+No source	无来源
+Results and replay	结算与回放
+Press again to delete it	再按一次以删除
+Delete this score	删除这个成绩
+Edit	编辑
+Mark as played	标记为已玩过
+Export as .osz	导出为 .osz
+Hide this difficulty	隐藏这个难度
+Hide the song	隐藏这首歌
+Show # hidden again	重新显示 # 个隐藏项
+Press again to delete them	再按一次以删除它们
+Delete my scores on it	删除我在此谱面的成绩
+Delete the song	删除这首歌
+marked as played	已标记为玩过
+hidden. The right button on any song shows it again	已隐藏。右键点任意歌曲可重新显示
+deleted. It leaves the list when Bloosu starts again	已删除。下次启动 Bloosu 时会从列表消失
+this map is too large for an .osz file	这张谱面太大，无法做成 .osz 文件
+*, as in the map	*，与谱面相同
+type a number	输入数字
+Difficulty reduction	降低难度
+Difficulty increase	提高难度
+Conversion	转换
+Automation	自动
+Fun	娱乐
+clear all	全部清除
+customise	自定义
+presets	预设
+score ×#	分数 ×#
+Change how a map plays. Some raise the score, some lower it	改变谱面的玩法。有的会提高分数，有的会降低分数
+Yes	是
+No	否
+Manage Collections	管理收藏夹
+Show One Collection	显示一个收藏夹
+Show All Beatmaps	显示所有谱面
+Edit Beatmap	编辑谱面
+Options	选项
+Cancel	取消
+Are you sure you want to exit bloosu?	确定要退出 bloosu 吗？
+What do you want to do with this beatmap?	你想对这张谱面做什么？
+Difficulty Reduction	降低难度
+Difficulty Increase	提高难度
+Reset All Mods	重置所有模组
+Main Mods	主要模组
+More Mods	更多模组
+Mod Settings	模组设置
+Mods provide different ways to enjoy gameplay. Some have an effect on the score	模组提供不同的游玩方式。有些会影响你能得到的分数，
+you can achieve. Others are just for fun.	有些只是为了好玩。
+Score Multiplier: #x	分数倍率：#x
+Skip	跳过
+Visual	视觉
+Disable storyboard	关闭故事板
+Disable video	关闭视频
+Ignore beatmap skin	忽略谱面皮肤
+Ignore beatmap hitsounds	忽略谱面打击音效
+Background dim:	背景暗化：
+Toggles	开关
+End Replay	结束回放
+#x Playback	#x 播放
+Collections	收藏夹
+Beatmap by *	谱师：*
+Star Rating: #	星级：#
+This beatmap may contain flashing lights.	这张谱面可能含有闪光画面。
+Delete?	删除？
+Add map	添加谱面
+Exit	退出
+Solo	单人
+Back	返回
+Drop an .osz file on this window to add a map.	把 .osz 文件拖到窗口上即可添加谱面。
+Press F1 in song select to choose mods.	选歌时按 F1 选择模组。
+Press F2 in song select to pick a random song.	选歌时按 F2 随机选一首歌。
+Press F5 in song select to change between osu! and osu!mania.	选歌时按 F5 在 osu! 与 osu!mania 之间切换。
+Type in song select to search. stars>5, ar=9 and length<120 work too.	选歌时直接输入即可搜索，也可以用 stars>5、ar=9、length<120。
+Click a score in song select to see its results and watch the replay.	选歌时点成绩可查看结算和回放。
+Press + and - while playing to change the offset of this beatmap.	游玩时按 + 和 - 调整这张谱面的偏移。
+Pause and choose Practice from here to repeat one part of a map.	暂停后选“从这里开始练习”，可反复练习谱面的一段。
+Click the line on the left of a changed option to bring it back.	点改过的选项左边的线可以恢复默认。
+Plays:#	游玩次数：#
+Accuracy:#%	准确率：#%
+You have no beatmaps yet.	你还没有谱面。
+You have # beatmaps available!	你有 # 张谱面！
+You have # beatmap available!	你有 # 张谱面！
+bloosu has been running for *.	bloosu 已运行 *。
+It is currently #.	现在是 #。
+Now	正在
+Playing	播放
+Press Add map or drop an .osz file here. If you have osu!, choose its folder in Options.	点“添加谱面”或把 .osz 文件拖到这里。如果你有 osu!，请在选项中选择它的文件夹。
+General	常规
+Interface	界面
+Look	风格
+Show metadata in original language	以原语言显示歌曲信息
+Renderer	渲染器
+Frame limiter	帧率限制
+Show FPS counter	显示帧率
+Fullscreen mode	全屏模式
+Detail settings	细节设置
+Snaking sliders	滑条伸展动画
+Background video	背景视频
+Storyboards	故事板
+Follow points	引导点
+Playfield border	游戏区边框
+Replays	回放
+Show the presses	显示按键位置
+Show the recorded frames	显示记录的帧
+Show the cursor path	显示光标路径
+Hide the cursor	隐藏光标
+Time shown	显示时长
+Main menu	主菜单
+Parallax	视差
+Parallax direction	视差方向
+Don't change dim level during breaks	休息时不改变暗化程度
+Progress display	进度显示
+Score meter	误差条
+Score meter size	误差条大小
+Always show key overlay	始终显示按键
+Show approach circle on first "Hidden" object	隐藏模组下显示第一个物件的缩圈
+Scoreboard	计分板
+Scroll direction	滚动方向
+Volume	音量
+Master	主音量
+Master when another window is in front	后台时的主音量
+Effect	音效
+Offset adjustment	偏移调整
+Universal offset	全局偏移
+Fit the offset of a beatmap after each play	每次游玩后校准谱面偏移
+Sounds	声音
+Hitsounds in stereo	立体声打击音效
+Music in the main menu	主菜单音乐
+Current skin	当前皮肤
+Ignore all beatmap skins	忽略所有谱面皮肤
+Use beatmap combo colours	使用谱面的连击颜色
+Automatic cursor size	自动光标大小
+Mouse	鼠标
+Raw input	原始输入
+Disable mouse buttons in play mode	游玩时禁用鼠标按键
+Disable mouse wheel in play mode	游玩时禁用鼠标滚轮
+Use the tablet without a driver	不用驱动直接使用数位板
+Width of the area	区域宽度
+Height of the area	区域高度
+Shape of the area	区域比例
+Middle from the left	中心的横向位置
+Middle from the top	中心的纵向位置
+Turn of the area	区域旋转
+Pressure for a press	算作按下的笔压
+Keyboard	键盘
+Left click	左键点击
+Right click	右键点击
+Left click, second key	左键点击，第二个键
+Right click, second key	右键点击，第二个键
+Skip cutscene	跳过过场
+Toggle interface	切换界面显示
+Show standard maps in the other modes	其他模式也显示标准谱面
+osu!taiko layout	osu!taiko 键位
+osu!catch layout	osu!catch 键位
+osu!mania layout	osu!mania 键位
+Type to search!	输入以搜索！
+Change the way bloosu behaves	更改 bloosu 的各种行为
+Back to Menu	返回菜单
+bonus	奖励
+lost	丢失
+Full combo	全连
+Ranking	结算
+Watch Replay	观看回放
+Recently played	最近游玩
+By artist	按艺术家
+By difficulty	按难度
+No grouping	不分组
+By mapper	按谱师
+By BPM	按 BPM
+By date added	按添加日期
+By length	按时长
+By rank	按评级
+By title	按标题
+By source	按来源
+By ranked status	按上架状态
+By year ranked	按上架年份
+One collection…	一个收藏夹…
+By date ranked	按上架日期
+By date submitted	按提交日期
+Local ranking, by score	本地排行，按分数
+Local ranking, by accuracy	本地排行，按准确率
+Local ranking, by combo	本地排行，按连击
+Local ranking, newest first	本地排行，最新优先
+Mapped by *	谱师：*
+Length: # BPM: # Objects: #	时长：# BPM：# 物件：#
+Circles: # Sliders: # Spinners: #	圆圈：# 滑条：# 转盘：#
+Search:	搜索：
+type to search!	输入以搜索！
+no mods	无模组
+Score: # (#x)	分数：#（#x）
+No maps found	没有找到谱面
+The changes are not saved. Press again to lose them	更改尚未保存。再按一次则放弃更改
+Editor	编辑器
+copied #	已复制 #
+This polygon does not fit into the playfield	这个多边形超出了游戏区
+the preview starts here	预览从这里开始
+there is no room for a break here	这里放不下休息段
+there is no break of your own here	这里没有你添加的休息段
+Romanised artist	罗马化艺术家
+Romanised title	罗马化标题
+Difficulty name	难度名
+Tags	标签
+Audio track	音频文件
+Background	背景
+Preview time (ms)	预览时间（毫秒）
+HP drain rate	掉血速度（HP）
+Overall difficulty	整体难度
+Base velocity	基础滑条速度
+Tick rate	滑条点频率
+Stacking	堆叠
+Countdown	倒计时
+normal	普通
+half speed	半速
+double speed	倍速
+Countdown offset (beats)	倒计时偏移（拍）
+Audio lead-in (ms)	音频前置时间（毫秒）
+Widescreen support	宽屏支持
+Epilepsy warning	闪光警告
+Letterbox during breaks	休息时显示黑边
+Samples match playback rate	音效随播放速度变化
+Usual hitsounds	默认打击音效
+Left lane is special (7K+1)	左轨为特殊轨（7K+1）
+Time (ms)	时间（毫秒）
+Beats in a bar	每小节拍数
+Volume (%)	音量（%）
+Hitsounds	打击音效
+Hitsounds of the map	谱面的打击音效
+Hide the first bar line	隐藏第一条小节线
+Time	时间
+Repeats	折返次数
+Velocity	速度
+Sample set	音效组
+saved as a map of your own. The one in osu! stays as it was	已另存为你自己的谱面。osu! 中的原谱面保持不变
+saved	已保存
+* (unsaved)	*（未保存）
+this is the only difficulty	这是唯一的难度
+New difficulty	新难度
+name it and save it	请命名并保存
+only the maps in Bloosu's own folder can be deleted here	这里只能删除 Bloosu 自己文件夹里的谱面
+Press again to delete * for good	再按一次将永久删除 *
+a new map. Set the tempo on the timing page	新谱面。请在“时间”页设置节奏
+The changes are not saved. Bring the song again to lose them	更改尚未保存。再次拖入歌曲则放弃更改
+this is not a song or a picture	这不是歌曲或图片
+the name of this file cannot be used in a map	这个文件名无法用于谱面
+there is nothing to play yet	还没有可以游玩的内容
+this map cannot be played	无法游玩这张谱面
+Setup	设置
+Compose	编排
+Verify	检查
+Circle	圆圈
+Slider	滑条
+Spinner	转盘
+Hit	打击
+Drum roll	连打
+Swell	大连打
+Fruit	水果
+Juice stream	果汁流
+Banana shower	香蕉雨
+Note	单点
+Hold note	长条
+Save	保存
+Save *	保存 *
+Export	导出
+New map	新谱面
+Copy	复制
+Next	下一个
+Test	试玩
+Check again	重新检查
+1  Select	1  选择
+Q  New combo	Q  新连击
+Make a polygon	生成多边形
+Clone	克隆
+Flip ↔	左右翻转
+Flip ↕	上下翻转
+Reverse	反转
+Merge	合并
+To stream	转为串
+Add tempo	添加节奏线
+Add speed	添加变速线
+−# ms	−# 毫秒
+To now	移到当前
++# ms	+# 毫秒
+Move the objects along	物件随之移动
+Tap the beat here or with T	在这里或按 T 跟着节拍敲
+Tap  # BPM	敲击  # BPM
+Preview here	从这里预览
+Add break	添加休息段
+Delete break	删除休息段
+Add a combo colour	添加连击颜色
+Remove the last one	移除最后一个
+TOOLS	工具
+PICKED	已选
+NEXT OBJECT	下一个物件
+NORMAL BANK	普通音效组
+ADDITION BANK	附加音效组
+Beat snap	节拍吸附
+Distance	间距
+Grid	网格
+POLYGON	多边形
+Rounds	圈数
+Angle	角度
+# objects, the first:	# 个物件，第一个：
+Click for every point, twice for a	每点一下放一个点，双击为
+corner. Right click ends it.	拐角。右键结束。
+Click to start it, move on in time,	点击开始，再移动时间，
+right click to end it.	右键结束。
+Click for every turn. Right click	每次转向点一下。右键
+ends it.	结束。
+Left click puts a centre hit, right	左键放鼓面，
+click a rim hit.	右键放鼓边。
+Click to put it down. Right click	点击放置。右键
+deletes an object.	删除物件。
+Press and drag to where it ends.	按住并拖到结束的位置。
+Drag to pick several objects.	拖动可选择多个物件。
+Ctrl+click adds a slider point,	Ctrl+点击添加滑条点，
+right click changes its curve,	右键改变曲线类型，
+Shift+right click removes it.	Shift+右键将其移除。
+Right click deletes an object.	右键删除物件。
+Shift+wheel: four steps at once.	Shift+滚轮：一次四步。
+Alt+wheel: timeline zoom.	Alt+滚轮：缩放时间轴。
+click, or drop a file here	点击，或把文件拖到这里
+Resources	资源
+Combo colours	连击颜色
+Design	设计
+Metadata	歌曲信息
+Add a tempo to start. Click a line to change it	先添加一条节奏线。点一行可修改
+Problem	问题
+Warning	警告
+Negligible	可忽略
+Nothing is wrong with this map	这张谱面没有问题
+this map cannot be read	无法读取这张谱面
+Left arrow	左方向键
+Right arrow	右方向键
+Down arrow	下方向键
+Up arrow	上方向键
+Space	空格
+No audio has been set	没有设置音频
+The audio file is missing	音频文件缺失
+No background has been set	没有设置背景
+The background file is missing	背景文件缺失
+The background is small: *	背景偏小：*
+The background is too small: *	背景太小：*
+The background is too large: #x#, at most # x #	背景太大：#x#，最多 # x #
+The background is too large: # x #, at most # x #	背景太大：# x #，最多 # x #
+The background file is too big: # MB, at most # MB	背景文件太大：# MB，最多 # MB
+The audio has a bitrate of about # kbps, at most # are allowed	音频码率约 # kbps，最多允许 #
+The audio has a low bitrate of about # kbps	音频码率较低，约 # kbps
+The file * is empty	文件 * 是空的
+No preview time has been set	没有设置预览时间
+The map has fewer than # keys	谱面少于 # 键
+There are no hitsounds	没有打击音效
+# seconds without hitsounds	连续 # 秒没有打击音效
+The break is shorter than # ms	休息段短于 # 毫秒
+The break starts # ms too early	休息段早了 # 毫秒开始
+The break ends # ms too late	休息段晚了 # 毫秒结束
+The map is # seconds long without the breaks, at least # are needed	除去休息段谱面长 # 秒，至少需要 # 秒
+The spinner is too short. Auto cannot score # points on it	转盘太短，自动游玩拿不到 # 分
+The spinner may be too short. Make sure that auto scores # points on it	转盘可能太短。请确认自动游玩能拿到 # 分
+The slider is too short for an easy map	对简单谱面来说这个滑条太短
+# ms apart, so the two objects should overlap	相隔 # 毫秒，两个物件应当重叠
+# ms apart, so the two objects should probably overlap	相隔 # 毫秒，两个物件大概应当重叠
+# ms apart, so the two objects should not overlap	相隔 # 毫秒，两个物件不应重叠
+The distance is # px where # px are expected	间距为 # px，预期为 # px
+Only # ms before the banana shower, at least # are needed	香蕉雨前只有 # 毫秒，至少需要 #
+Only # ms after the banana shower, at least # are needed	香蕉雨后只有 # 毫秒，至少需要 #
+The audio is not the same as in *	音频与 * 不同
+The preview time is not the same as in *	预览时间与 * 不同
+The tempo is not the same as in *	节奏与 * 不同
+The time signature is not the same as in *	拍号与 * 不同
+This tempo line is missing in *	* 中缺少这条节奏线
+There is no tempo line here, but there is one in *	这里没有节奏线，但 * 中有一条
+# play	已玩 # 次
+# plays	已玩 # 次
+1 problem, # warnings. Click a line to go there	1 个问题，# 个警告。点击一行即可跳转
+# problem, # warnings. Click a line to go there	# 个问题，# 个警告。点击一行即可跳转
+# problems, # warnings. Click a line to go there	# 个问题，# 个警告。点击一行即可跳转
+# problem, # warning. Click a line to go there	# 个问题，# 个警告。点击一行即可跳转
+# problems, # warning. Click a line to go there	# 个问题，# 个警告。点击一行即可跳转
+#. ~	#. ~
+#  ~	#  ~
+*  ~	*  ~
+~, #%	~，#%
+None	无
+none found	没有找到
+Settings	设置
+Auto	自动
+Corners	四角
+Muted	已静音
+Mode	模式
+Kiai	Kiai 时间
+Rank	评级
+Special	特殊
+Simplified	简化
+Combo #	连击颜色 #
+Disable clicks during	禁用点击时段
+Search: 	搜索：
+Strong	大音符
+Rim	鼓边
+Clap	拍手
+Finish	结束音
+Whistle	口哨
+Grid snap	网格吸附
+Distance snap	间距吸附
+next	下一步
+Hold	长按
+circle	圆圈
+slider	滑条
+slider head	滑条头
+slider end	滑条尾
+slider repeat	滑条折返
+spinner	转盘
+spinner end	转盘末尾
+hit	打击
+drum roll	连打
+drum roll head	连打开头
+drum roll end	连打末尾
+drum roll repeat	连打折返
+swell	拨浪鼓
+swell end	拨浪鼓末尾
+fruit	水果
+juice stream	果汁流
+juice stream head	果汁流开头
+juice stream end	果汁流末尾
+juice stream repeat	果汁流折返
+banana shower	香蕉雨
+banana shower end	香蕉雨末尾
+note	音符
+hold note	长按音符
+hold note head	长按开头
+hold note end	长按末尾
+The ~ is unsnapped by # ms	~未对齐节拍，偏差 # 毫秒
+The ~ has no length	~没有长度
+The ~ and the ~ are at the same time	~与~在同一时间
+The ~ and the ~ are less than # ms apart	~与~相隔不到 # 毫秒
+The ~ has a volume of #%	~的音量为 #%
+The ~ is not the same as in *	~与 * 不同
+slider tick rate	滑条点频率
+hidden bar line	小节线的隐藏设置
+romanised artist	罗马化艺术家
+romanised title	罗马化标题
+artist	艺术家
+title	标题
+creator	作者
+source	来源
+tags	标签
+widescreen support	宽屏支持
+Played by you on # #, # pp	由你游玩于 # #，# pp
+Played by * on # #, # pp	由 * 游玩于 # #，# pp
+Played by you on # #, # pp, new best	由你游玩于 # #，# pp，新纪录
+Played by * on # #, # pp, new best	由 * 游玩于 # #，# pp，新纪录
+# ms late, UR #	晚 # 毫秒，UR #
+# ms early, UR #	早 # 毫秒，UR #
+# ms late, ±#	晚 # 毫秒，±#
+# ms early, ±#	早 # 毫秒，±#
+#× best	最佳 #×
+stars	星级
+gameplay	游戏
+objects	物件
+timing	时间
+tablet	数位板
+mods	模组
+soft	柔和
+drum	鼓
+catch	接水果
+mania	键盘
+taiko	太鼓
+# Jan, #	1月#日 #
+# Jan #	#2年1月#1日
+# Feb, #	2月#日 #
+# Feb #	#2年2月#1日
+# Mar, #	3月#日 #
+# Mar #	#2年3月#1日
+# Apr, #	4月#日 #
+# Apr #	#2年4月#1日
+# May, #	5月#日 #
+# May #	#2年5月#1日
+# Jun, #	6月#日 #
+# Jun #	#2年6月#1日
+# Jul, #	7月#日 #
+# Jul #	#2年7月#1日
+# Aug, #	8月#日 #
+# Aug #	#2年8月#1日
+# Sep, #	9月#日 #
+# Sep #	#2年9月#1日
+# Oct, #	10月#日 #
+# Oct #	#2年10月#1日
+# Nov, #	11月#日 #
+# Nov #	#2年11月#1日
+# Dec, #	12月#日 #
+# Dec #	#2年12月#1日
+Random	随机
+GREAT	GREAT
+PERFECT	PERFECT
+GOOD	GOOD
+FRUIT	FRUIT
+*: ~	*：~
+*: ~ (*)	*：~（*2）
+Presets	预设
+Close	关闭

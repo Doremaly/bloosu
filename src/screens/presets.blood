@@ -245,7 +245,7 @@ fn App.draw_preset(a: App, mut c: Paint, line: Area, i: u64) needs { Mac } {
     let doom = doom_area(line, sure)
     let (room, much) = (doom.x - line.x - 26.0, if fits { 1.0f32 } else { 0.4 })
     let (label, plain_name) = (m.label(), p.name == m.label())
-    c.write(fitted(p.name, 14.5, .Bold, room), P { x: line.x + 16.0, y: if plain_name { y } else { y - 9.0 } }, 14.5, .Bold, faded(WHITE, much), 0.0)
+    c.write(fitted(as_is(p.name), 14.5, .Bold, room), P { x: line.x + 16.0, y: if plain_name { y } else { y - 9.0 } }, 14.5, .Bold, faded(WHITE, much), 0.0)
     if !plain_name { c.write(fitted(label, 12.0, .Plain, room), P { x: line.x + 16.0, y: y + 10.0 }, 12.0, .Plain, faded(WHITE, 0.7 * much), 0.0) }
     let hot = doom.holds(a.pointer)
     if sure {

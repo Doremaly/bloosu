@@ -207,9 +207,9 @@ fn App.draw_tuner(a: App, mut c: Paint) needs { Mac } {
         if t.opens && area.y - TUNER_HEAD >= box.y - 4.0 && area.y - 10.0 < box.y + box.h {
             let card = MODS[twist.of.place()]
             let y = area.y - TUNER_HEAD / 2.0
-            if a.retro() { c.write(std.text.ascii_upper_str(card.title), P { x: area.x, y }, c.room.sheet().letter(14.5), .Bold, WHITE, 0.0) } else {
+            if a.retro() { c.write(as_is(std.text.ascii_upper_str(card.title)), P { x: area.x, y }, c.room.sheet().letter(14.5), .Bold, WHITE, 0.0) } else {
                 c.write(card.short, P { x: area.x + 14.0, y }, 14.0, .Round, PACKS[pack_of(twist.of.place())].tone, 0.0)
-                c.write(card.title, P { x: area.x + 46.0, y }, 16.0, .Bold, WHITE, 0.0)
+                c.write(as_is(card.title), P { x: area.x + 46.0, y }, 16.0, .Bold, WHITE, 0.0)
             }
         }
         let over = (box.y + 4.0 - area.y).max(area.y + area.h - box.y - box.h + 4.0)

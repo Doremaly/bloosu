@@ -43,6 +43,7 @@ pub struct App {
     doomed: Option<u64> = .None
     lasts: Map<str, i64> = Map.new()
     board: Vec<u64> = []
+    own_names: Vec<str> = []
     tops: Map<str, u64> = Map.new()
     record: bool = false
     waiting: Option<Tweak> = .None
@@ -1129,6 +1130,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     a.born = Mac.now()
     a.held = !a.settings.menu_music
     a.tune_kit()
+    a.speak()
     Mac.zoom(a.settings.small.to_f32())
     Mac.frames(a.settings.rush())
     a.set_tablet()

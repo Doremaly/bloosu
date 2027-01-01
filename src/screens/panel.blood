@@ -95,6 +95,14 @@ fn nickname(id: Tweak) -> str {
 
 fn App.hunted(a: App) -> Vec<str> { [w.clone() for w in std.text.ascii_lower_str(a.hunt).split(" ") if !w.is_empty()] }
 
+// Takes the language of the interface, and the names of the settings in it to search for.
+fn App.speak(mut a: App) needs { Mac } {
+    a.own_names = []
+    if Mac.tongue(a.settings.tongue.to_u32()) != 0 { for k in KNOBS { a.own_names.push(spoken(k.name) ?? "") } }
+}
+
+fn App.own_name(a: App, i: u64) -> str { if i < a.own_names.len() { a.own_names[i].clone() } else { "" } }
+
 fn told_by(text: str, words: Vec<str>) -> bool {
     let low = std.text.ascii_lower_str(text)
     for w in words { if !low.contains(w) { return false } }
@@ -109,7 +117,7 @@ fn App.lines(a: App) -> Vec<Line> {
     let words = a.hunted()
     for i in 0..KNOBS.len() {
         let k = KNOBS[i]
-        if !words.is_empty() && !told_by("${k.name} ${PARTS[k.part].0} ${old_name(k.id)} ${nickname(k.id)}", words) { continue }
+        if !words.is_empty() && !told_by("${k.name} ${PARTS[k.part].0} ${old_name(k.id)} ${nickname(k.id)} ${a.own_name(i)}", words) { continue }
         let opens = k.part != part
         part = k.part
         if opens { y += 54.0 }
@@ -162,6 +170,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
         .Style => a.restyle(),
+        .Tongue => a.speak(),
         .Converts => a.turn_stars(),
         .PenShape => {
             a.shape_pen(id)

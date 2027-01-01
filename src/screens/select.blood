@@ -149,7 +149,7 @@ pub fn App.rank(mut a: App) needs { std.sys.Fs } {
 
 fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup("${a.settings.rules} ${c.hash}") is .Some(i) { .Some(i) } else { a.tops.lookup("${a.settings.rules} ${c.md5}") } }
 
-pub fn Chart.title(c: Chart) -> str { if c.lanes > 0 && !c.name.contains("${c.lanes}K") { "[${c.lanes}K] ${c.name}" } else { c.name.clone() } }
+pub fn Chart.title(c: Chart) -> str { if c.lanes > 0 && !c.name.contains("${c.lanes}K") { "[${c.lanes}K] ${c.name}" } else { as_is(c.name) } }
 
 fn Chart.level(c: Chart) -> str { if c.stars > 0.0 { fixed(c.stars, 2) } else { "–" } }
 
@@ -680,7 +680,7 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, e: Seat, open: bool, h: Heat)
         let at = x
         if a.top_of(chart) is .Some(n) { at += c.badge(P { x, y: area.y + 57.0 }, a.library.pasts[n].grade, 1.0) + 7.0 }
         at += c.stars_tag(P { x: at, y: area.y + 57.0 }, stars, 11.0) + 9.0
-        c.print(fitted(chart.name, 13.0, .Bold, x + room - at), P { x: at, y: area.y + 57.0 }, 13.0, .Bold, WHITE, 0.0)
+        c.print(fitted(as_is(chart.name), 13.0, .Bold, x + room - at), P { x: at, y: area.y + 57.0 }, 13.0, .Bold, WHITE, 0.0)
     } else {
         for k in 0..std.num.min(e.charts.len(), 24) {
             let dot = Area { x: x + k.to_f32() * 10.0, y: area.y + 50.0, w: 7.0, h: 14.0 }

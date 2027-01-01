@@ -191,7 +191,7 @@ test "a set with osu! and mania maps becomes two songs" {
     let parts = halved([s])
     assert parts.len() == 2 && parts[0].mode() == 0 && parts[1].mode() == MANIA
     assert parts[0].charts.len() == 1 && parts[0].charts[0].hash == "a" && parts[1].charts[0].hash == "b"
-    assert parts[1].charts[0].title() == "[7K] Hard" && parts[0].charts[0].title() == "Insane"
+    assert parts[1].charts[0].title() == "[7K] Hard" && parts[0].charts[0].title() == as_is("Insane")
 }
 
 test "a score saved before mania is an osu! score" {

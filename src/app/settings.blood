@@ -94,6 +94,7 @@ namespace bloosu
     lean_to: u64 = 0
     soft: bool = true
     style: u64 = 0
+    tongue: u64 = 0
     folder: str = ""
     sort: u64 = 0
     group: u64 = 0
@@ -109,7 +110,7 @@ namespace bloosu
     way_keys: Vec<u32> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Ways, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenShape, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Converts, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Ways, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenShape, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Tongue, Lean, LeanTo, Soft, Converts, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Size, Middle, Degrees }
 
@@ -120,7 +121,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Other modes", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 104] = [
+const KNOBS: [Knob; 105] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -219,6 +220,7 @@ const KNOBS: [Knob; 104] = [
     Knob { part: 7, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x|1000 a second") },
     Knob { part: 8, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
+    Knob { part: 8, id: .Tongue, name: "Language", dial: .Words("English|简体中文|繁體中文") },
     Knob { part: 8, id: .Native, name: "Titles in their own language", dial: .Flag },
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },
@@ -379,6 +381,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Soft => bit(s.soft),
         .Converts => bit(s.converts),
         .Style => s.style.to_f64(),
+        .Tongue => s.tongue.to_f64(),
     }
 }
 
@@ -474,6 +477,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Soft => { s.soft = on }
         .Converts => { s.converts = on }
         .Style => { s.style = v.to_u64() }
+        .Tongue => { s.tongue = v.to_u64() }
     }
 }
 

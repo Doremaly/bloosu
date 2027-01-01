@@ -40,6 +40,7 @@
 #include "tablet.c"
 #include "fetch.h"
 #include "sounds/clips.h"
+#include "tongue.h"
 
 enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
 static const float HAZE = 1.7f;
@@ -1473,6 +1474,12 @@ void bc_browse(const uint8_t *url, size_t len) {
 }
 
 // Opens a folder in the file manager of the system.
+// The fonts here have no Chinese letters, so the interface stays English in place of Chinese.
+uint32_t bc_tongue(uint32_t which) {
+    learn(which > TRADITIONAL ? list_of(which) : NULL);
+    return tongue.list ? which : ENGLISH;
+}
+
 void bc_reveal(const uint8_t *path, size_t len) {
     char *to = calloc(len * 3 + 9, 1), *at = to + sprintf(to, path[0] == '/' ? "file://" : "file:///");
     for (size_t i = 0; i < len; i++) {

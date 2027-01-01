@@ -67,6 +67,8 @@ extern service Mac {
     fn frames(times: u32) = "bc_frames";
     fn thumb(path: [u8], mut out: Room) -> u32 = "bc_thumb";
     fn stable(mut out: [u8]) -> u64 = "bc_stable";
+    fn tongue(which: u32) -> u32 = "bc_tongue";
+    fn spoken(text: [u8], mut out: [u8]) -> u64 = "bc_spoken";
     fn glyph(code: u32, weight: u32, size: f32, mut out: Slot) = "bc_glyph";
     fn picture_later(path: [u8], most: u32) -> u32 = "bc_picture_later";
     fn picture_ready(id: u32, mut out: Room) -> u32 = "bc_picture_ready";
@@ -281,10 +283,31 @@ pub fn Paint.tube(mut p: Paint, points: Vec<P>, r: f32, fill: u32, edge: u32, wi
     p.items.push(Inst { x: lo.x - pad + p.slide.x, y: lo.y - pad + p.slide.y, w: hi.x - lo.x + pad * 2.0, h: hi.y - lo.y + pad * 2.0, a: r, b: width, fill, edge, kind: BODY, q: alpha * p.veil })
 }
 
+// A text that begins with this is not looked up in the words of the interface: the title of a song may be one of them.
+const AS_IS: u32 = 0x2060
+
+pub fn as_is(text: str) -> str { "\u{2060}$text" }
+
+// The text in the language of the interface, if it is not English and has the words.
+pub fn spoken(text: str) -> Option<str> needs { Mac } {
+    let none: [u8; 1] = [0]
+    let n = Mac.spoken(text, mut none)
+    if n == 0 { return .None }
+    let out: Vec<u8> = Vec.filled(n, 0)
+    Mac.spoken(text, mut out)
+    .Some((out[..].to_str() ?? "").clone())
+}
+
 pub fn measure(text: str, size: f32, weight: Weight) -> f32 needs { Mac } {
+    if spoken(text) is .Some(other) { return long(other, size, weight) }
+    long(text, size, weight)
+}
+
+fn long(text: str, size: f32, weight: Weight) -> f32 needs { Mac } {
     let slot = Slot {}
     let w: f32 = 0.0
     for code in text.chars() {
+        if code == AS_IS { continue }
         Mac.glyph(code, weight.number(), size, mut slot)
         w += slot.step
     }
@@ -301,10 +324,12 @@ fn Weight.number(w: Weight) -> u32 {
 }
 
 pub fn fitted(text: str, size: f32, weight: Weight, wide: f32) -> str needs { Mac } {
-    if measure(text, size, weight) <= wide { return text.clone() }
+    if spoken(text) is .Some(other) { return fitted(as_is(other), size, weight, wide) }
+    if long(text, size, weight) <= wide { return text.clone() }
     let left = wide - measure("…", size, weight)
     let slot = Slot {}
     for (at, code) in text.char_indices() {
+        if code == AS_IS { continue }
         Mac.glyph(code, weight.number(), size, mut slot)
         left -= slot.step
         if left < 0.0 { return "${text[..at].trim()}…" }
@@ -313,11 +338,13 @@ pub fn fitted(text: str, size: f32, weight: Weight, wide: f32) -> str needs { Ma
 }
 
 pub fn Paint.write(mut p: Paint, text: str, at: P, size: f32, weight: Weight, fill: u32, align: f32) needs { Mac } {
+    if spoken(text) is .Some(other) { return p.write(as_is(other), at, size, weight, fill, align) }
     let s = p.room.scale
-    let pen = ((at.x - (if align > 0.0 { measure(text, size, weight) * align } else { 0.0 })) * s).round() / s
+    let pen = ((at.x - (if align > 0.0 { long(text, size, weight) * align } else { 0.0 })) * s).round() / s
     let base = ((at.y + size * CAP) * s).round() / s
     let slot = Slot {}
     for code in text.chars() {
+        if code == AS_IS { continue }
         Mac.glyph(code, weight.number(), size, mut slot)
         if slot.w > 0.0 { p.put(Inst { x: (pen * s).round() / s + slot.dx - p.tilt * (slot.dy + slot.h / s / 2.0), y: base + slot.dy, w: slot.w / s, h: slot.h / s, a: slot.u, b: slot.v, c: slot.w, d: slot.h, fill, kind: GLYPH, q: p.tilt }) }
         pen += slot.step

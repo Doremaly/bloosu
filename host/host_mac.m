@@ -30,6 +30,7 @@
 #include "tablet.c"
 #include "fetch.h"
 #include "sounds/clips.h"
+#include "tongue.h"
 
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384, CELLS = 24, TRIM_FROM = 128 };
 enum { HANGS, HUNG, TORN };
@@ -1667,6 +1668,24 @@ static CTFontRef font_of(uint32_t weight, double px) {
     return CFDictionaryGetValue(fonts, key);
 }
 
+static const CFStringRef spoken_in[] = { [SIMPLIFIED] = CFSTR("zh-Hans"), [TRADITIONAL] = CFSTR("zh-Hant") };
+
+// Chooses the language of the interface. The list for Traditional Chinese is the one for Simplified Chinese, turned over.
+uint32_t bc_tongue(uint32_t which) {
+    char *list = list_of(which);
+    if (list && which == TRADITIONAL) @autoreleasepool {
+        NSMutableString *text = [NSMutableString stringWithUTF8String:list];
+        if (CFStringTransform((__bridge CFMutableStringRef)text, NULL, CFSTR("Hans-Hant"), false)) {
+            free(list);
+            list = strdup(text.UTF8String);
+        }
+    }
+    learn(list);
+    tongue.language = list ? which : ENGLISH;
+    forget_glyphs();
+    return tongue.language;
+}
+
 static Slot carve_glyph(uint32_t code, uint32_t weight, float px) {
     CTFontRef base = CFRetain(font_of(weight, px));
     UniChar pair[2];
@@ -1675,7 +1694,7 @@ static Slot carve_glyph(uint32_t code, uint32_t weight, float px) {
     CGGlyph glyph[2] = { 0 };
     if (!CTFontGetGlyphsForCharacters(base, pair, glyph, units)) {
         CFStringRef text = CFStringCreateWithCharacters(NULL, pair, units);
-        CTFontRef other = CTFontCreateForString(base, text, CFRangeMake(0, units));
+        CTFontRef other = CTFontCreateForStringWithLanguage(base, text, CFRangeMake(0, units), tongue.language < sizeof spoken_in / sizeof *spoken_in ? spoken_in[tongue.language] : NULL);
         CFRelease(text);
         CFRelease(base);
         base = other;

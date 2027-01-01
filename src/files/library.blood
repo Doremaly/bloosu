@@ -24,9 +24,9 @@ pub struct Skin { name: str, maker: str, files: Map<str, str> }
 
 @derive(std.Json) pub struct Past { by: str = "", chart: str = "", total: u64 = 0, best: u64 = 0, accuracy: f64 = 0.0, date: i64 = 0, mods: str = "", rules: str = "", grade: str = "", replay: str = "", old: u64 = 0, own: bool = false, mode: u64 = 0 }
 
-pub fn Song.called(s: Song, native: bool) -> str { if native && !s.own_title.is_empty() { s.own_title.clone() } else { s.title.clone() } }
+pub fn Song.called(s: Song, native: bool) -> str { if native && !s.own_title.is_empty() { as_is(s.own_title) } else { as_is(s.title) } }
 
-pub fn Song.sung_by(s: Song, native: bool) -> str { if native && !s.own_artist.is_empty() { s.own_artist.clone() } else { s.artist.clone() } }
+pub fn Song.sung_by(s: Song, native: bool) -> str { if native && !s.own_artist.is_empty() { as_is(s.own_artist) } else { as_is(s.artist) } }
 
 pub struct Library { root: str = "", songs: Vec<Song> = [], skins: Vec<Skin> = [], pasts: Vec<Past> = [], piles: Vec<Pile> = [], presets: Vec<Preset> = [], trouble: str = "" }
 
