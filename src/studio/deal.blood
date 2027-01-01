@@ -1,0 +1,386 @@
+namespace bloosu
+
+// What every button and key of the editor does.
+
+fn App.do_feat(mut a: App, f: Feat) needs { Mac, std.sys.Fs } {
+    if !(a.studio.sure == .Some(f)) { a.studio.sure = .None }
+    let now = a.studio_time(a.now)
+    let parts = a.studio.parts
+    match f {
+        .Leave => if !a.studio.dirty || a.is_sure(f, "The changes are not saved. Press again to lose them") { a.leave_studio() },
+        .Save => { let _ = a.save_studio() }
+        .Export => a.export_studio(),
+        .NewMap => {
+            a.studio.wants = false
+            Mac.pick(2)
+        }
+        .NewChart => if !a.studio.dirty || a.is_sure(f, "The changes are not saved. Press again to lose them") { a.new_chart(false) },
+        .Double => if !a.studio.dirty || a.is_sure(f, "The changes are not saved. Press again to lose them") { a.new_chart(true) },
+        .Doom => a.doom_chart(),
+        .NextChart => if !a.studio.dirty || a.is_sure(f, "The changes are not saved. Press again to lose them") { a.next_draft() },
+        .Undo => a.studio.undo(),
+        .Redo => a.studio.redo(),
+        .Show(w) => a.show_ward(w),
+        .Take(tool) => {
+            a.drop_making()
+            a.studio.tool = tool
+            if tool is .Some(_) { a.studio.draft.pick_none() }
+        }
+        .Combo => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            a.studio.draft.flip_fresh()
+        } else { a.studio.fresh = !a.studio.fresh },
+        .Cry(bit) => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            a.studio.draft.flip_sound(bit)
+        } else { a.studio.sound = a.studio.sound ^ bit },
+        .Bank(more, bank) => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            a.studio.draft.set_bank(more, bank)
+        } else if more { a.studio.bank.more = bank } else { a.studio.bank.hit = bank },
+        .Spaced => { a.studio.spaced = !a.studio.spaced }
+        .Gridded => { a.studio.gridded = !a.studio.gridded }
+        .Grid => {
+            let at: u64 = 0
+            for i in 0..GRIDS.len() { if GRIDS[i] == a.studio.grid { at = i } }
+            a.studio.grid = GRIDS[(at + GRIDS.len() - 1) % GRIDS.len()]
+            a.studio.gridded = true
+            a.studio.draft.put("Editor", "GridSize", told_number(a.studio.grid))
+        }
+        .Part(up) => a.step_part(up),
+        .Apart(up) => {
+            a.studio.apart = ((a.studio.apart + (if up { 0.1 } else { -0.1 })) * 10.0).round() / 10.0
+            a.studio.apart = a.studio.apart.clamp(0.1, 6.0)
+            a.studio.draft.put("Editor", "DistanceSpacing", told_number(a.studio.apart))
+        }
+        .Cut => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            a.studio.draft.cut_picked()
+        },
+        .Copy => {
+            let all = a.studio.draft.copied()
+            if !all.is_empty() {
+                a.studio.clip = all
+                a.say("copied ${tally_of(a.studio.clip.len(), "object")}")
+            }
+        }
+        .Paste => if !a.studio.clip.is_empty() && a.studio.clip_fits() {
+            a.studio.edits()
+            let all = a.studio.clip.clone()
+            a.studio.draft.paste(all, now.round())
+        },
+        .Clone => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            let all = a.studio.draft.copied()
+            a.studio.draft.paste(all, now.round())
+        },
+        .Reverse => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            a.studio.draft.reverse()
+        },
+        .Flip(across) => if a.studio.first_picked() is .Some(_) {
+            a.studio.edits()
+            a.studio.draft.flip(across, !a.studio.held(SHIFT_BIT))
+        },
+        .Quarter(right) => if a.studio.draft.mode == 0 && a.studio.draft.middle() is .Some(hub) {
+            a.studio.edits()
+            a.studio.draft.turn(hub, if right { std.f64.PI / 2.0 } else { -std.f64.PI / 2.0 })
+            a.studio.draft.hold_in()
+        },
+        .Merge => if a.studio.draft.can_merge() {
+            a.studio.edits()
+            a.studio.draft.merge()
+        },
+        .Stream => if a.has_slides() {
+            a.studio.edits()
+            a.studio.draft.stream(parts)
+        },
+        .Polygon => if a.studio.draft.mode == 0 {
+            a.studio.edits()
+            let (n, times, lean, apart) = (a.studio.corners, a.studio.rounds, a.studio.lean, a.studio.apart)
+            if !a.studio.draft.polygon(now, n, times, lean, apart, parts) {
+                a.studio.undo()
+                a.studio.later = []
+                a.say("This polygon does not fit into the playfield")
+            }
+        },
+        .Corners(up) => { a.studio.corners = if up { std.num.min(a.studio.corners + 1, MOST_VERTICES) } else { std.num.max(a.studio.corners - 1, 3) } }
+        .Rounds(up) => { a.studio.rounds = if up { std.num.min(a.studio.rounds + 1, 10) } else { std.num.max(a.studio.rounds - 1, 1) } }
+        .Lean(up) => { a.studio.lean = (a.studio.lean + (if up { 15.0 } else { 345.0 })) % 360.0 }
+        .Roll => a.flip_roll(),
+        .Pace(i) => {
+            a.studio.speed = PACES[i]
+            if a.studio.rolling {
+                a.studio.now = now
+                a.roll_song()
+            }
+        }
+        .Test => a.test_studio(),
+        .AddRed | .AddGreen => a.add_line(f is .AddRed),
+        .CutLine => if a.studio.line_ok() {
+            a.studio.edits()
+            let at = a.studio.line
+            a.studio.draft.pins = [a.studio.draft.pins[i] for i in 0..a.studio.draft.pins.len() if i != at]
+            if at > 0 { a.studio.line = at - 1 }
+        },
+        .LineHere => { let _ = a.studio.writes(.LineAt, told_number(now.round())) }
+        .Nudge(by) => if a.studio.line_ok() {
+            let at = a.studio.draft.pins[a.studio.line].at
+            let _ = a.studio.writes(.LineAt, told_number(at + by.to_f64()))
+        },
+        .Tap => a.tap_beat(),
+        .Ticks => { a.studio.ticks = !a.studio.ticks }
+        .Along => { a.studio.along = !a.studio.along }
+        .Bookmark(adds) => a.bookmark(adds),
+        .Preview => {
+            let _ = a.studio.writes(keyhole("PreviewTime"), told_number(now.round()))
+            a.say("the preview starts here")
+        }
+        .AddRest => a.add_rest(now),
+        .CutRest => a.cut_rest(now),
+        .AddColour => {
+            a.studio.edits()
+            let all = a.studio.draft.colours()
+            let n = all.len()
+            if n < 8 { all.push(0xFF000000 | COLOURS[n % COLOURS.len()]) }
+            a.studio.draft.dye(all)
+        }
+        .CutColour => {
+            a.studio.edits()
+            let all = a.studio.draft.colours()
+            if !all.is_empty() { all = all.slice(0, all.len() - 1) }
+            a.studio.draft.dye(all)
+        }
+        .Check => a.check_studio(),
+        .Row(i) => if a.studio.ward is .Timing {
+            a.studio.line = i
+            a.studio.taps = []
+            if i < a.studio.draft.pins.len() { let at = a.studio.draft.pins[i].at; a.seek_to(at) }
+        } else if i < a.studio.faults.len() {
+            if a.studio.faults[i].at is .Some(at) {
+                a.studio.ward = .Compose
+                a.studio.draft.pick_none()
+                for s in mut a.studio.draft.stones { if (s.start - at).abs() < 1.0 { s.picked = true } }
+                a.seek_to(at)
+            }
+        },
+    }
+}
+
+fn tally_of(n: u64, what: str) -> str { if n == 1 { "1 $what" } else { "$n ${what}s" } }
+
+fn Studio.clip_fits(s: Studio) -> bool {
+    for o in s.clip { if (s.draft.mode == MANIA && o.make is .Slide | .Spin) || (s.draft.mode != MANIA && o.make is .Long) { return false } }
+    true
+}
+
+fn App.show_ward(mut a: App, w: Ward) needs { Mac, std.sys.Fs } {
+    a.drop_making()
+    a.studio.ward = w
+    a.studio.slid = 0.0
+    a.studio.typing = .None
+    if w is .Timing && !a.studio.line_ok() {
+        let now = a.studio.now
+        a.studio.line = 0
+        for i in 0..a.studio.draft.pins.len() { if a.studio.draft.pins[i].at <= now + 1.0 { a.studio.line = i } }
+    }
+    if w is .Verify { a.check_studio() }
+}
+
+fn App.add_line(mut a: App, red: bool) needs { Mac } {
+    let now = a.studio_time(a.now)
+    a.studio.edits()
+    let at = if red { now.round() } else { a.studio.draft.snapped(now, a.studio.parts).round() }
+    let p = a.studio.draft.pin_at(at)
+    p.beat = if red { a.studio.draft.tempo_at(at).beat } else { -100.0 / p.speed() }
+    p.meter = a.studio.draft.tempo_at(at).meter
+    p.at = at
+    p.red = red
+    p.broken = false
+    p.marks = p.marks & 1
+    a.studio.draft.pins = [q for q in a.studio.draft.pins if (q.at - at).abs() > 0.5 || q.red != red]
+    a.studio.draft.pins.push(p)
+    a.studio.draft.put_in_line()
+    for i in 0..a.studio.draft.pins.len() { if a.studio.draft.pins[i].at == at && a.studio.draft.pins[i].red == red { a.studio.line = i } }
+}
+
+fn App.tap_beat(mut a: App) needs { Mac } {
+    if !a.studio.line_ok() || !a.studio.draft.pins[a.studio.line].red { return }
+    let at = Mac.now() * 1000.0
+    let n = a.studio.taps.len()
+    if n > 0 && at - a.studio.taps[n - 1] > 2000.0 { a.studio.taps = [] }
+    a.studio.taps.push(at)
+    if a.studio.taps.len() > 32 { a.studio.taps = a.studio.taps.slice(1, 33) }
+    // The first taps are only a guess, so they change nothing yet.
+    if a.studio.taps.len() >= 5 {
+        let bpm = (a.studio.tapped() * a.studio.speed * 10.0).round() / 10.0
+        let _ = a.studio.writes(.Bpm, "$bpm")
+    }
+}
+
+// A break between the two objects around the time, as long as it can be.
+fn App.add_rest(mut a: App, now: f64) needs { Mac } {
+    let (from, to) = (-1.0f64, -1.0f64)
+    let d = a.studio.draft
+    for s in d.stones {
+        let end = d.end_of(s)
+        if end <= now { from = from.max(end) }
+        if s.start >= now && to < 0.0 { to = s.start }
+    }
+    if from < 0.0 || to < 0.0 || to - from < REST_GAP + REST_AFTER + REST_SHORT {
+        a.say("there is no room for a break here")
+        return
+    }
+    let one = Rest { from: (from + REST_GAP).round(), to: (to - REST_AFTER.max(d.preempt())).max(from + REST_GAP + REST_SHORT).round() }
+    a.studio.edits()
+    a.studio.rests = [r for r in a.studio.rests if !r.meets(one)]
+    a.studio.rests.push(one)
+}
+
+fn App.cut_rest(mut a: App, now: f64) needs { Mac } {
+    let kept = [r for r in a.studio.rests if r.from > now || r.to < now]
+    if kept.len() == a.studio.rests.len() {
+        a.say("there is no break of your own here")
+        return
+    }
+    a.studio.edits()
+    a.studio.rests = kept
+}
+
+// Keys
+
+const KEY_A: u32 = 0
+const KEY_D: u32 = 2
+const KEY_G: u32 = 5
+const KEY_Z: u32 = 6
+const KEY_X: u32 = 7
+const KEY_C: u32 = 8
+const KEY_V: u32 = 9
+const KEY_B: u32 = 11
+const KEY_Y: u32 = 16
+const KEY_J: u32 = 38
+const KEY_K: u32 = 40
+const KEY_N: u32 = 45
+const KEY_M: u32 = 46
+const DELETE: u32 = 117
+const HOME_KEY: u32 = 115
+const END_KEY: u32 = 119
+const NUMBER_KEYS: [u32; 4] = [18, 19, 20, 21]
+
+fn App.key_studio(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    let bits = t.y.max(0.0).to_u32()
+    let (shift, control) = (bits & SHIFT_BIT != 0, bits & CONTROL_BIT != 0)
+    let command = bits & COMMAND_BIT != 0
+    if control {
+        let f: Option<Feat> = match t.code {
+            KEY_Z => if shift { .Some(.Redo) } else { .Some(.Undo) },
+            KEY_Y => .Some(.Redo),
+            KEY_S => .Some(.Save),
+            KEY_X => .Some(.Cut),
+            KEY_C => .Some(.Copy),
+            KEY_V => .Some(.Paste),
+            KEY_E => .Some(.Export),
+            KEY_D => if shift { .Some(.Polygon) } else { .Some(.Clone) },
+            KEY_G => .Some(.Reverse),
+            KEY_H => .Some(.Flip(true)),
+            KEY_J => .Some(.Flip(false)),
+            COMMA => .Some(.Quarter(false)),
+            DOT => .Some(.Quarter(true)),
+            KEY_F => if shift { .Some(.Stream) } else { .None },
+            KEY_M => if shift { .Some(.Merge) } else { .None },
+            KEY_B => .Some(.Bookmark(!shift)),
+            KEY_N => .Some(.NewChart),
+            _ => .None,
+        }
+        if t.code == KEY_X && f is .Some(_) { a.do_feat(.Copy) }
+        if f is .Some(one) {
+            a.do_feat(one)
+            return
+        }
+        match t.code {
+            KEY_A => {
+                a.do_feat(.Take(.None))
+                a.studio.draft.pick_all()
+            }
+            LEFT_ARROW | RIGHT_ARROW => if a.studio.first_picked() is .Some(_) && !shift && !command { a.nudge_spot(if t.code == LEFT_ARROW { P { x: -1.0 } } else { P { x: 1.0 } }) } else { a.next_bookmark(t.code == RIGHT_ARROW) },
+            UP => a.nudge_spot(P { y: -1.0 }),
+            DOWN => a.nudge_spot(P { y: 1.0 }),
+            _ => {}
+        }
+        return
+    }
+    match t.code {
+        ESCAPE => if a.studio.making is .Some(_) { a.drop_making() } else if a.studio.first_picked() is .Some(_) { a.studio.draft.pick_none() } else if a.studio.tool is .Some(_) { a.studio.tool = .None } else { a.do_feat(.Leave) },
+        SPACE => a.do_feat(.Roll),
+        LEFT_ARROW => if a.studio.ward is .Compose && a.studio.draft.mode == MANIA && a.studio.first_picked() is .Some(_) && shift { a.nudge_spot(P { x: -1.0 }) } else { a.step_time(false, if shift { 4 } else { 1 }) },
+        RIGHT_ARROW => if a.studio.ward is .Compose && a.studio.draft.mode == MANIA && a.studio.first_picked() is .Some(_) && shift { a.nudge_spot(P { x: 1.0 }) } else { a.step_time(true, if shift { 4 } else { 1 }) },
+        UP => a.step_line(false),
+        DOWN => a.step_line(true),
+        HOME_KEY => a.seek_to(0.0),
+        KEY_Z => if !a.studio.draft.stones.is_empty() { let at = a.studio.draft.stones[0].start; a.seek_to(at) },
+        END_KEY => a.seek_to(std.f64.INFINITY),
+        F1 => a.do_feat(.Show(.Compose)),
+        F2 => a.do_feat(.Show(.Setup)),
+        F3 => a.do_feat(.Show(.Timing)),
+        F4 => a.do_feat(.Show(.Verify)),
+        F5 => a.do_feat(.Test),
+        DELETE | BACKSPACE => if a.studio.ward is .Timing { a.do_feat(.CutLine) } else { a.do_feat(.Cut) },
+        KEY_T => if a.studio.ward is .Timing { a.do_feat(.Tap) } else { a.do_feat(.Gridded) },
+        _ => if a.studio.ward is .Compose { a.key_compose(t.code, shift) },
+    }
+}
+
+fn App.key_compose(mut a: App, code: u32, shift: bool) needs { Mac, std.sys.Fs } {
+    for i in 0..NUMBER_KEYS.len() {
+        if NUMBER_KEYS[i] != code { continue }
+        let crafts = a.studio.crafts()
+        if i == 0 { a.do_feat(.Take(.None)) } else if i <= crafts.len() { a.do_feat(.Take(.Some(crafts[i - 1]))) }
+        return
+    }
+    if shift {
+        for (key, bank) in [(KEY_Q, 0u8), (KEY_W, 1), (KEY_E, 2), (KEY_R, 3)] { if key == code { a.do_feat(.Bank(false, bank)) } }
+        return
+    }
+    match code {
+        KEY_Q => a.do_feat(.Combo),
+        KEY_W => a.do_feat(.Cry(2)),
+        KEY_E => a.do_feat(.Cry(4)),
+        KEY_R => if a.studio.draft.mode != TAIKO { a.do_feat(.Cry(8)) },
+        KEY_Y => a.do_feat(.Spaced),
+        KEY_G => a.do_feat(.Grid),
+        KEY_J | KEY_K => if a.studio.first_picked() is .Some(i) {
+            // One step of the beat grid earlier or later.
+            let start = a.studio.draft.stones[i].start
+            let to = a.studio.draft.stepped(start, a.studio.parts, code == KEY_K)
+            a.studio.edits()
+            a.studio.draft.delay_picked(to - start)
+        },
+        _ => {}
+    }
+}
+
+fn App.nudge_spot(mut a: App, by: P) {
+    if a.studio.first_picked() is .None || a.studio.draft.mode == TAIKO { return }
+    a.studio.edits()
+    if a.studio.draft.mode == MANIA { a.studio.draft.change_lanes(by.x.to_i64()) } else { a.studio.draft.move_picked(by) }
+}
+
+fn App.step_line(mut a: App, down: bool) needs { Mac } {
+    if a.studio.ward is .Timing {
+        let n = a.studio.draft.pins.len()
+        if n == 0 { return }
+        let to = if !a.studio.line_ok() { 0 } else if down { std.num.min(a.studio.line + 1, n - 1) } else if a.studio.line > 0 { a.studio.line - 1 } else { 0 }
+        a.studio.line = to
+        let at = a.studio.draft.pins[to].at
+        a.seek_to(at)
+        return
+    }
+    // The next or the last timing line.
+    let now = a.studio_time(a.now)
+    let to: Option<f64> = .None
+    for p in a.studio.draft.pins {
+        if down && p.at > now + 1.0 && to is .None { to = .Some(p.at) }
+        if !down && p.at < now - 1.0 { to = .Some(p.at) }
+    }
+    if to is .Some(at) { a.seek_to(at) }
+}

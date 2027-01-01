@@ -1,0 +1,593 @@
+namespace bloosu
+
+// How the editor looks.
+
+const RIM_TONE: u32 = 0xFF17191E
+const PLANK: u32 = 0xFF20232A
+const ROADWAY: u32 = 0xFF15171B
+const WAVE: u32 = 0xFF3E4754
+const CHOSEN: u32 = 0xFFFFD24A
+const TICK_TONES: [(u64, u32); 11] = [(1, 0xFFFFFFFF), (2, 0xFFED1121), (4, 0xFF66CCFF), (8, 0xFFFFCC22), (16, 0xFF6644CC), (3, 0xFF9B7BEF), (6, 0xFFCCA633), (12, 0xFFCCA633), (5, 0xFFB3D944), (7, 0xFFB3D944), (9, 0xFFB3D944)]
+
+pub fn tick_tone(part: u64) -> u32 {
+    for (n, tone) in TICK_TONES { if n == part { return tone } }
+    0xFFAAAAAA
+}
+
+// Which part of a beat a line of the grid is: the 2nd of 4 is a half.
+pub fn part_named(i: i64, parts: u64) -> u64 {
+    let k = ((i % parts.to_i64()) + parts.to_i64()).to_u64() % parts
+    if k == 0 { return 1 }
+    let (a, b) = (k, parts)
+    while b != 0 {
+        let c = a % b
+        a = b
+        b = c
+    }
+    parts / a
+}
+
+pub fn clock_ms(ms: f64) -> str {
+    let all = ms.max(0.0).round().to_u64()
+    let (m, s, rest) = (all / 60000, all / 1000 % 60, all % 1000)
+    "${if m < 10 { "0" } else { "" }}$m:${if s < 10 { "0" } else { "" }}$s:${if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }}$rest"
+}
+
+fn Paint.peg(mut c: Paint, p: Peg, near: bool) needs { Mac } {
+    let base = if p.on { ROSE } else { p.tone }
+    c.plate(p.area, 6.0, faded(lit(base, if near && !p.off { 0.9 } else { 0.0 }), if p.off { 0.45 } else { 1.0 }))
+    let ink = faded(WHITE, if p.off { 0.35 } else { 0.95 })
+    let y = p.area.y + p.area.h / 2.0
+    if p.text.is_empty() {
+        if p.icon != 0 { c.icon(p.icon, P { x: p.area.x + p.area.w / 2.0, y }, p.area.h * 0.5, ink) }
+        return
+    }
+    let side: f32 = if p.icon != 0 { 20.0 } else { 0.0 }
+    let size = if p.area.h > 50.0 { 16.0 } else { (12.5f32).min(12.5 * (p.area.w - 8.0 - side) / measure(p.text, 12.5, .Bold).max(1.0)) }
+    if p.icon != 0 { c.icon(p.icon, P { x: p.area.x + 20.0, y }, 14.0, ink) }
+    c.write(p.text, P { x: p.area.x + p.area.w / 2.0 + side / 2.0, y }, size, .Bold, ink, 0.5)
+}
+
+fn App.draw_studio(mut a: App, mut c: Paint, at: f64) needs { Mac } {
+    let r = c.room
+    let s = a.studio.spot(r)
+    let was = a.studio.now
+    // While the song plays the picture is a little ahead of what has been judged.
+    a.studio.now = at
+    if a.studio.ward is .Compose {
+        let set = a.studio_settings()
+        c.room = a.studio_room(r)
+        c.slide = P { x: s.x, y: s.y }
+        a.play.shade_by = .Some((0.0, 0.2))
+        a.play.back_at = .Some(Area { x: 0.0, y: 0.0, w: s.w, h: s.h })
+        if a.studio.full.len() > 0 { a.play.draw(mut c, a.play.album.look, set, at) }
+        c.slide = P { x: s.x, y: s.y }
+        a.draw_over(mut c, r)
+        c.slide = P {}
+        c.veil = 1.0
+        c.room = r
+    } else {
+        c.cover(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0.06, 0.12)
+    }
+    match a.studio.ward {
+        .Compose => a.draw_sides(mut c),
+        .Timing => a.draw_pins(mut c),
+        .Setup => a.draw_setup(mut c),
+        .Verify => a.draw_faults(mut c),
+    }
+    if !(a.studio.ward is .Setup | .Verify) { a.draw_blanks(mut c) }
+    if a.studio.has_road() { a.draw_road(mut c) }
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: HEAD_BAR }, 0.0, RIM_TONE)
+    a.draw_foot(mut c)
+    for p in a.pegs(r) { if !(p.feat is .Row(_)) { c.peg(p, p.area.holds(a.pointer)) } }
+    a.studio.now = was
+}
+
+// What lies over the field: the grid, what is picked, and the next object.
+fn App.draw_over(a: App, mut c: Paint, r: Room) needs { Mac } {
+    let s = a.studio
+    let (room, now) = (c.room, s.now)
+    let mode = s.draft.mode
+    let f = a.play.field(room, now)
+    if mode == 0 {
+        if s.gridded {
+            let x: f64 = 256.0 % s.grid
+            while x <= 512.0 {
+                c.plate(Area { x: f.x + x.to_f32() * f.k, y: f.y, w: 1.0, h: 384.0 * f.k }, 0.0, faded(WHITE, if x == 256.0 { 0.35 } else { 0.1 }))
+                x += s.grid
+            }
+            let y: f64 = 192.0 % s.grid
+            while y <= 384.0 {
+                c.plate(Area { x: f.x, y: f.y + y.to_f32() * f.k, w: 512.0 * f.k, h: 1.0 }, 0.0, faded(WHITE, if y == 192.0 { 0.35 } else { 0.1 }))
+                y += s.grid
+            }
+        }
+        c.frame(Area { x: f.x - 1.0, y: f.y - 1.0, w: 512.0 * f.k + 2.0, h: 384.0 * f.k + 2.0 }, 2.0, 0, faded(WHITE, 0.3), 1.0)
+    } else { a.draw_beat_lines(mut c, r) }
+    let reach = a.stone_reach(r)
+    for i in 0..s.draft.stones.len() {
+        let o = s.draft.stones[i]
+        let seen = a.is_seen(o)
+        let end = s.draft.end_of(o)
+        if !seen && !(o.picked && mode == 0) { continue }
+        let at = a.ground_at(r, o.start, o.at.plus(a.stacked(i)))
+        if mode == 0 && !o.picked {
+            // What has just passed stays for a moment, so that the next object can follow it.
+            let gone = part_of(now, end, STAYS)
+            if now > end && gone < 1.0 && !(o.make is .Spin) {
+                c.ring(at, reach, 2.0, faded(WHITE, 0.45 * (1.0 - gone)))
+                if o.make is .Slide { c.thread(a.path_line(r, i), 1.5, faded(WHITE, 0.3 * (1.0 - gone))) }
+            }
+            continue
+        }
+        if !o.picked { continue }
+        if mode == MANIA {
+            let to = a.ground_at(r, end, o.at)
+            c.frame(Area { x: at.x - reach, y: to.y - 20.0, w: reach * 2.0, h: at.y - to.y + 24.0 }, 5.0, faded(CHOSEN, 0.15), CHOSEN, 2.0)
+        } else if mode == TAIKO {
+            let to = a.ground_at(r, end, o.at)
+            c.frame(Area { x: at.x - reach, y: at.y - reach, w: to.x - at.x + reach * 2.0, h: reach * 2.0 }, reach, faded(CHOSEN, 0.12), CHOSEN, 3.0)
+        } else if o.make is .Spin {
+            if mode == CATCH {
+                let to = a.ground_at(r, end, o.at)
+                c.frame(Area { x: f.x, y: to.y, w: 512.0 * f.k, h: at.y - to.y }, 4.0, faded(CHOSEN, 0.08), CHOSEN, 2.0)
+            } else { c.ring(f.on(CENTRE), 60.0 * f.k, 3.0, CHOSEN) }
+        } else {
+            c.ring(at, reach, 3.0, CHOSEN)
+            if o.make is .Slide {
+                let line = a.path_line(r, i)
+                c.thread(line, 2.0, CHOSEN)
+                if !line.is_empty() { c.ring(line[line.len() - 1], reach, 1.5, faded(CHOSEN, 0.7)) }
+            }
+        }
+    }
+    a.draw_knots(mut c, r)
+    if a.frame_shown(r) is .Some(box) {
+        c.frame(box, 2.0, 0, faded(CHOSEN, 0.6), 1.0)
+        c.plate(Area { x: box.x + box.w / 2.0 - 0.5, y: box.y - 22.0, w: 1.0, h: 22.0 }, 0.0, faded(CHOSEN, 0.6))
+        c.disc(turn_knob(box), 6.0, CHOSEN)
+        for p in corners_of(box) { c.plate(Area { x: p.x - 5.0, y: p.y - 5.0, w: 10.0, h: 10.0 }, 2.0, CHOSEN) }
+    }
+    if s.grasp is .Frame(from) {
+        let p = P { x: a.pointer.x - c.slide.x, y: a.pointer.y - c.slide.y }
+        c.frame(Area { x: p.x.min(from.x), y: p.y.min(from.y), w: (p.x - from.x).abs(), h: (p.y - from.y).abs() }, 2.0, faded(WHITE, 0.1), faded(WHITE, 0.7), 1.0)
+    }
+    a.draw_making(mut c, r, reach)
+}
+
+fn Paint.thread(mut c: Paint, line: Vec<P>, width: f32, tone: u32) {
+    for i in 1..line.len() {
+        let (p, q) = (line[i - 1], line[i])
+        let v = q.minus(p)
+        let long = v.length()
+        if long > 0.01 { c.bar(p, v.y.to_f64().atan2(v.x.to_f64()).to_f32(), 0.0, long, width, tone) }
+    }
+}
+
+// The beat grid over the modes where time is a direction.
+fn App.draw_beat_lines(a: App, mut c: Paint, r: Room) needs { Mac } {
+    let s = a.studio
+    let room = c.room
+    let at = s.draft.snapped(s.now - 400.0, s.parts)
+    let end = s.now + (if s.draft.mode == TAIKO { 4000.0 } else if s.draft.mode == CATCH { a.fruit_range() * 1.3 } else { 6000.0 })
+    let f = a.play.field(room, s.now)
+    let n = 0u64
+    while at < end && n < 400 {
+        n += 1
+        let p = s.draft.tempo_at(at)
+        let step = p.length() / s.parts.to_f64()
+        let tone = tick_tone(part_named(((at - p.at) / step).round().to_i64(), s.parts))
+        let q = a.ground_at(r, at, P { x: 0.0, y: 192.0 })
+        if s.draft.mode == TAIKO {
+            let half = a.stone_reach(r) * 1.25
+            if q.x > 0.0 && q.x < room.w { c.plate(Area { x: q.x - 0.5, y: q.y - half, w: 1.0, h: half * 2.0 }, 0.0, faded(tone, 0.35)) }
+        } else {
+            let (x, w) = if s.draft.mode == MANIA { let d = a.ground_deck(r); (d.x, d.w) } else { (f.x, 512.0 * f.k) }
+            if q.y > 0.0 && q.y < room.h { c.plate(Area { x, y: q.y - 0.5, w, h: 1.0 }, 0.0, faded(tone, 0.35)) }
+        }
+        at = s.draft.stepped(at, s.parts, true)
+    }
+}
+
+fn App.draw_knots(a: App, mut c: Paint, r: Room) {
+    let all = a.knots_shown(r)
+    if all.is_empty() { return }
+    let .Some(i) = a.studio.lone_slide() else { return }
+    let o = a.studio.draft.stones[i]
+    c.thread(all, 1.0, faded(WHITE, 0.45))
+    let p = P { x: a.pointer.x - c.slide.x, y: a.pointer.y - c.slide.y }
+    for k in 0..all.len() {
+        let shape: Option<Shape> = if a.studio.draft.mode == CATCH { .Some(Shape.Linear) } else if k == 0 { .Some(o.shape) } else { o.path[k - 1].shape }
+        let tone = shape_tone(shape)
+        let near = all[k].far(p) <= 9.0
+        c.disc(all[k], if near { 8.0 } else { 6.5 }, WHITE)
+        c.disc(all[k], if near { 6.0 } else { 4.5 }, tone)
+    }
+}
+
+fn shape_tone(s: Option<Shape>) -> u32 {
+    match s {
+        .None => 0xFF8A8F99,
+        .Some(.Linear) => 0xFFED4B5A,
+        .Some(.Arc) => 0xFF3FB7FF,
+        .Some(.Bezier) => 0xFFFF5FA8,
+        .Some(.Catmull) => 0xFF63D471,
+    }
+}
+
+fn App.draw_making(a: App, mut c: Paint, r: Room, reach: f32) needs { Mac } {
+    let s = a.studio
+    let tool = s.tool ?? return
+    if !s.spot(r).holds(a.pointer) && s.making is .None { return }
+    let g = a.ghost(r, tool)
+    let mode = s.draft.mode
+    let f = a.play.field(c.room, s.now)
+    let tone = faded(CHOSEN, 0.9)
+    let now = s.making
+    let from = if now is .Some(one) { one.clone() } else { g.clone() }
+    let at = a.ground_at(r, from.start, from.at)
+    if mode == 0 {
+        if tool is .Spin {
+            c.ring(f.on(CENTRE), 60.0 * f.k, 3.0, faded(tone, if now is .Some(_) { 1.0 } else { 0.4 }))
+            if now is .Some(one) { c.write("Move on in time and right click to end the spinner, ${clock_ms(s.now - one.start)}", P { x: c.room.w / 2.0, y: f.y - 14.0 }, 13.0, .Bold, WHITE, 0.5) }
+            return
+        }
+        c.ring(at, reach, 3.0, tone)
+        if now is .Some(one) {
+            let next = one.clone()
+            let n = next.path.len()
+            if n == 0 || next.path[n - 1].at.far(g.at) >= 3.0 {
+                next.path.push(Bent { at: g.at })
+                next.guess_shape()
+            }
+            let line = [f.on(p.plus(next.at)) for p in next.curve(true).points]
+            c.tube(line, reach, faded(CHOSEN, 0.25), tone, 2.0, 0.5)
+            c.ring(at, reach, 3.0, tone)
+            for b in one.path { c.disc(f.on(b.at), 5.0, if b.shape is .Some(_) { 0xFFED4B5A } else { WHITE }) }
+        } else if s.spaced && s.draft.stones.len() > 0 { c.write("${told_number(s.apart)}x", P { x: at.x, y: at.y + reach + 12.0 }, 11.0, .Bold, faded(WHITE, 0.8), 0.5) }
+        return
+    }
+    let to = a.ground_at(r, g.start, g.at)
+    if mode == MANIA {
+        let low = if now is .Some(_) { at } else { to }
+        c.frame(Area { x: at.x - reach, y: to.y.min(low.y) - 16.0, w: reach * 2.0, h: (low.y - to.y).abs() + 18.0 }, 4.0, faded(tone, 0.3), tone, 2.0)
+    } else if mode == TAIKO {
+        let size = reach * (if s.sound & 4 != 0 { 1.0 } else { 0.66 })
+        let low = if now is .Some(_) { at } else { to }
+        c.frame(Area { x: low.x.min(to.x) - size, y: at.y - size, w: (to.x - low.x).abs() + size * 2.0, h: size * 2.0 }, size, faded(if tool is .Tap { if s.sound & 10 != 0 { 0xFF448DAB } else { 0xFFEB452C } } else { CHOSEN }, 0.5), tone, 2.0)
+    } else if tool is .Spin {
+        let low = if now is .Some(_) { at } else { to }
+        c.frame(Area { x: f.x, y: to.y.min(low.y), w: 512.0 * f.k, h: (low.y - to.y).abs().max(3.0) }, 3.0, faded(tone, 0.15), tone, 2.0)
+    } else {
+        c.ring(if now is .Some(_) { at } else { to }, reach, 3.0, tone)
+        if now is .Some(_) {
+            let line = [a.ground_at(r, t.at, P { x: t.x, y: 192.0 }) for t in s.made]
+            line.push(to)
+            c.thread(line, 3.0, tone)
+            for p in line { c.disc(p, 5.0, WHITE) }
+        }
+    }
+}
+
+fn App.draw_sides(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let s = a.studio
+    let top = HEAD_BAR + ROAD
+    let tall = r.h - top - FOOT_BAR
+    c.plate(Area { x: 0.0, y: top, w: LEFT_BAR, h: tall }, 0.0, PLANK)
+    c.plate(Area { x: r.w - RIGHT_BAR, y: top, w: RIGHT_BAR, h: tall }, 0.0, PLANK)
+    let soft = faded(WHITE, 0.55)
+    let y = top + 13.0
+    c.write("TOOLS", P { x: 10.0, y }, 9.5, .Bold, soft, 0.0)
+    y += 53.0 + 31.0 * s.crafts().len().to_f32()
+    c.write(if s.first_picked() is .Some(_) { "PICKED" } else { "NEXT OBJECT" }, P { x: 10.0, y }, 9.5, .Bold, soft, 0.0)
+    y += 11.0 + (if s.draft.mode == 0 || s.draft.mode == CATCH { 29.0 } else { 0.0 }) + (if s.draft.mode == TAIKO { 58.0 } else { 87.0 })
+    c.write("NORMAL BANK", P { x: 10.0, y: y + 6.0 }, 9.5, .Bold, soft, 0.0)
+    c.write("ADDITION BANK", P { x: 10.0, y: y + 50.0 }, 9.5, .Bold, soft, 0.0)
+    let x = r.w - RIGHT_BAR + 12.0
+    y = top + 22.0
+    c.write("Beat snap", P { x, y }, 12.5, .Plain, soft, 0.0)
+    c.write("1/${s.parts}", P { x: r.w - 84.0, y }, 14.0, .Bold, tick_tone(s.parts), 0.5)
+    y += 28.0
+    if s.draft.mode == 0 || s.draft.mode == CATCH {
+        c.write("Distance", P { x, y }, 12.5, .Plain, soft, 0.0)
+        c.write("${fixed(s.apart, 1)}x", P { x: r.w - 84.0, y }, 13.0, .Bold, WHITE, 0.5)
+        y += 28.0
+    }
+    if s.draft.mode == 0 {
+        c.write("Grid", P { x, y }, 12.5, .Plain, soft, 0.0)
+        c.write(told_number(s.grid), P { x: r.w - 84.0, y }, 13.0, .Bold, WHITE, 0.5)
+    }
+    let n = s.draft.picked().len()
+    if n == 0 {
+        if s.draft.mode == 0 {
+            y = top + 114.0
+            c.write("POLYGON", P { x, y }, 9.5, .Bold, soft, 0.0)
+            for (i, name, v) in [(0u64, "Corners", "${s.corners}"), (1, "Rounds", "${s.rounds}"), (2, "Angle", "${told_number(s.lean)}°")] {
+                c.write(name, P { x, y: y + 26.0 + i.to_f32() * 28.0 }, 12.5, .Plain, soft, 0.0)
+                c.write(v, P { x: r.w - 84.0, y: y + 26.0 + i.to_f32() * 28.0 }, 13.0, .Bold, WHITE, 0.5)
+            }
+            y += 150.0
+        } else { y = top + 120.0 }
+        for line in a.hints() {
+            y += 17.0
+            c.write(line, P { x, y }, 11.0, .Plain, faded(WHITE, 0.5), 0.0)
+        }
+        return
+    }
+    if s.first_picked() is .Some(i) { c.write(if n > 1 { "$n objects, the first:" } else { "1 ${s.draft.word_for(s.draft.stones[i])}" }, P { x, y: top + 228.0 }, 12.0, .Bold, WHITE, 0.0) }
+}
+
+fn App.hints(a: App) -> Vec<str> {
+    if a.studio.tool is .Some(tool) {
+        return match (a.studio.draft.mode, tool) {
+            (0, .Slide) => ["Click for every point, twice for a", "corner. Right click ends it."],
+            (0, .Spin) => ["Click to start it, move on in time,", "right click to end it."],
+            (2, .Slide) => ["Click for every turn. Right click", "ends it."],
+            (1, .Tap) => ["Left click puts a centre hit, right", "click a rim hit."],
+            (_, .Tap) => ["Click to put it down. Right click", "deletes an object."],
+            _ => ["Press and drag to where it ends."],
+        }
+    }
+    if a.studio.draft.mode == 0 { ["Drag to pick several objects.", "Ctrl+click adds a slider point,", "right click changes its curve,", "Shift+right click removes it.", "Right click deletes an object.", "Shift+wheel: four steps at once.", "Alt+wheel: timeline zoom."] } else { ["Drag to pick several objects.", "Right click deletes an object.", "Shift+wheel: four steps at once.", "Alt+wheel: timeline zoom."] }
+}
+
+// The fields of a page
+
+fn App.draw_blanks(a: App, mut c: Paint) needs { Mac } {
+    let all = a.blanks(c.room)
+    for i in 0..all.len() { a.draw_blank(mut c, all[i], a.studio.typing == .Some(i)) }
+}
+
+fn App.draw_blank(a: App, mut c: Paint, b: Blank, typed: bool) needs { Mac } {
+    let area = b.area
+    if area.y > c.room.h || area.y + area.h < 0.0 { return }
+    let near = area.holds(a.pointer)
+    c.plate(area, 6.0, if near || typed { BRIGHT } else { RAISED })
+    let y = area.y + area.h / 2.0
+    let value = a.studio.reads(b.hole)
+    c.write(fitted(b.name, 12.5, .Plain, area.w - 60.0), P { x: area.x + 10.0, y }, 12.5, .Plain, faded(WHITE, 0.75), 0.0)
+    let end = area.x + area.w - 10.0
+    if b.mold is .Flag {
+        let on = value == "1"
+        let pill = Area { x: end - 38.0, y: y - 9.0, w: 38.0, h: 18.0 }
+        c.frame(pill, 9.0, if on { ROSE } else { DEEP }, ROSE, 1.5)
+        c.disc(P { x: if on { pill.x + 29.0 } else { pill.x + 9.0 }, y }, 5.0, WHITE)
+        return
+    }
+    if b.hole is .Combo(_) && !typed {
+        let tone = hex_colour(value) ?? WHITE
+        c.plate(Area { x: end - 34.0, y: y - 9.0, w: 34.0, h: 18.0 }, 9.0, tone)
+        end -= 42.0
+    }
+    if b.slides() && b.mold is .Number(low, high, _) {
+        let t = b.track()
+        let part = (((real(value) ?? low) - low) / (high - low)).clamp(0.0, 1.0).to_f32()
+        c.plate(Area { x: t.x, y: y - 2.5, w: t.w, h: 5.0 }, 2.5, DEEP)
+        c.plate(Area { x: t.x, y: y - 2.5, w: t.w * part, h: 5.0 }, 2.5, ROSE)
+        c.disc(P { x: t.x + t.w * part, y }, 7.0, WHITE)
+    }
+    let shown = if typed { a.studio.text.clone() } else if b.mold is .Choice(words) { choice_word(words, std.num.parse_u64(value) ?? 0) } else if b.mold is .File { if value.is_empty() { "click, or drop a file here" } else { value } } else { value }
+    let room = (area.w - measure(b.name, 12.5, .Plain) - 34.0).max(40.0)
+    let text = fitted(shown, 13.0, .Bold, room)
+    if typed {
+        let from = end - measure(text, 13.0, .Bold)
+        c.plate(Area { x: from - 6.0, y: y - 11.0, w: end - from + 12.0, h: 22.0 }, 4.0, DEEP)
+        if (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: end + 1.0, y: y - 8.0, w: 1.5, h: 16.0 }, 0.0, WHITE) }
+    }
+    c.write(text, P { x: end, y }, 13.0, .Bold, WHITE, 1.0)
+}
+
+fn App.draw_setup(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let w = setup_column(r)
+    let (left, right) = (r.w / 2.0 - w - 12.0, r.w / 2.0 + 12.0)
+    let top = HEAD_BAR + 30.0 - a.studio.slid
+    let hard = match a.studio.draft.mode { 0 => 7.0f32, 1 => 4.0, 2 => 5.0, _ => 3.0 }
+    for (word, x, y) in [("Metadata", left, top), ("Resources", left, top + 8.0 * BLANK_TALL + 40.0), ("Combo colours", left, top + 11.0 * BLANK_TALL + 80.0), ("Difficulty", right, top), ("Design", right, top + hard * BLANK_TALL + 40.0)] { c.write(word, P { x, y }, 15.0, .Bold, WHITE, 0.0) }
+    a.draw_blanks(mut c)
+}
+
+fn App.draw_pins(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let s = a.studio
+    let list = pins_area(r)
+    c.plate(list.inset(-6.0), 8.0, faded(DEEP, 0.9))
+    for p in a.pegs(r) {
+        let .Row(i) = p.feat else { continue }
+        let pin = s.draft.pins[i]
+        let y = p.area.y + p.area.h / 2.0
+        if p.area.y + p.area.h > list.y + list.h + 4.0 { continue }
+        c.plate(p.area, 5.0, if p.on { mixed(RAISED, ROSE, 0.55) } else if p.area.holds(a.pointer) { BRIGHT } else { RAISED })
+        c.disc(P { x: p.area.x + 12.0, y }, 4.5, if pin.red { RED } else { LIME })
+        c.write(clock_ms(pin.at), P { x: p.area.x + 26.0, y }, 12.5, .Bold, WHITE, 0.0)
+        c.write(if pin.red { "${told_number(60000.0 / pin.beat)} BPM  ${pin.meter}/4" } else { "${fixed(pin.speed(), 2)}x" }, P { x: p.area.x + 130.0, y }, 12.5, .Plain, WHITE, 0.0)
+        c.write("${choice_word("A|N|S|D", pin.bank)}${if pin.custom > 0 { "${pin.custom}" } else { "" }}  ${told_number(pin.volume)}%${if pin.marks & 1 != 0 { "  kiai" } else { "" }}", P { x: p.area.x + p.area.w - 10.0, y }, 12.0, .Plain, faded(WHITE, 0.75), 1.0)
+    }
+    if !s.line_ok() { c.write("Add a tempo to start. Click a line to change it", P { x: list.x + list.w + 24.0, y: list.y + 14.0 }, 13.0, .Plain, faded(WHITE, 0.7), 0.0) }
+}
+
+fn App.draw_faults(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let s = a.studio
+    let (bad, warn): (u64, u64) = (0, 0)
+    for f in s.faults {
+        if f.weighs is .Problem { bad += 1 }
+        if f.weighs is .Warning { warn += 1 }
+    }
+    for p in a.pegs(r) {
+        let .Row(i) = p.feat else { continue }
+        let f = s.faults[i]
+        let y = p.area.y + p.area.h / 2.0
+        c.plate(p.area, 5.0, if p.area.holds(a.pointer) && f.at is .Some(_) { BRIGHT } else { RAISED })
+        let (word, tone): (str, u32) = match f.weighs { .Problem => ("Problem", BAD), .Warning => ("Warning", WARN), .Trifle => ("Negligible", 0xFF9AA3B0) }
+        c.write(word, P { x: p.area.x + 12.0, y }, 12.0, .Bold, tone, 0.0)
+        c.write(f.part, P { x: p.area.x + 100.0, y }, 12.0, .Plain, faded(WHITE, 0.6), 0.0)
+        if f.at is .Some(at) { c.write(clock_ms(at), P { x: p.area.x + 190.0, y }, 12.0, .Bold, WHITE, 0.0) }
+        c.write(fitted(f.text, 12.5, .Plain, p.area.w - 290.0), P { x: p.area.x + 276.0, y }, 12.5, .Plain, WHITE, 0.0)
+    }
+    c.plate(Area { x: 0.0, y: HEAD_BAR, w: r.w, h: 52.0 }, 0.0, faded(DEEP, 0.95))
+    c.write(if s.faults.is_empty() { "Nothing is wrong with this map" } else { "${tally_of(bad, "problem")}, ${tally_of(warn, "warning")}. Click a line to go there" }, P { x: 160.0, y: HEAD_BAR + 26.0 }, 13.5, .Bold, WHITE, 0.0)
+}
+
+// The timeline
+
+fn App.draw_road(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let s = a.studio
+    let box = road_area(r)
+    let y = s.road_y()
+    c.plate(box, 0.0, ROADWAY)
+    let (from, to) = (s.road_time(r, 0.0), s.road_time(r, r.w))
+    for p in kiais(s.draft, s.end()) { if p.1 > from && p.0 < to { c.plate(Area { x: s.road_x(r, p.0).max(0.0), y: box.y, w: s.road_x(r, p.1).min(r.w) - s.road_x(r, p.0).max(0.0), h: box.h }, 0.0, 0x30FFA640) } }
+    for q in s.draft.rests { if q.to > from && q.from < to { c.plate(Area { x: s.road_x(r, q.from).max(0.0), y: box.y, w: s.road_x(r, q.to).min(r.w) - s.road_x(r, q.from).max(0.0), h: box.h }, 0.0, 0x38A0B4C8) } }
+    // One bar for every two points of the screen.
+    let n = (r.w / 2.0).to_u64()
+    let first = (from.max(0.0) / 5.0).floor()
+    let count = ((to - first * 5.0) / 5.0).max(0.0).to_u64() + 2
+    let peaks: Vec<f32> = Vec.filled(count, 0.0)
+    let _ = Mac.peaks(first.to_u32(), mut peaks)
+    // Loud songs are near the top all the time, so the louder half gets most of the height.
+    let top: f32 = 0.05
+    for v in peaks { top = top.max(v) }
+    for i in 0..n {
+        let (t, u) = (s.road_time(r, i.to_f32() * 2.0), s.road_time(r, i.to_f32() * 2.0 + 2.0))
+        if t < 0.0 { continue }
+        let most: f32 = 0.0
+        let k = (t / 5.0 - first).max(0.0).to_u64()
+        loop {
+            if k >= peaks.len() { break }
+            most = most.max(peaks[k])
+            k += 1
+            if (first + k.to_f64()) * 5.0 >= u { break }
+        }
+        let part = most / top
+        let tall = (part * part * part * 36.0).clamp(0.5, 36.0)
+        c.plate(Area { x: i.to_f32() * 2.0, y: y - tall, w: 1.5, h: tall * 2.0 }, 0.0, WAVE)
+    }
+    let at = s.draft.snapped(from, s.parts)
+    let lines: u64 = 0
+    while at < to && lines < 900 {
+        lines += 1
+        let p = s.draft.tempo_at(at)
+        let step = p.length() / s.parts.to_f64()
+        let i = ((at - p.at) / step).round().to_i64()
+        let part = part_named(i, s.parts)
+        let bar = part == 1 && (i / s.parts.to_i64()) % p.meter.to_i64() == 0
+        let tall: f32 = if bar { 22.0 } else if part == 1 { 15.0 } else if part == 2 { 11.0 } else { 7.0 }
+        if step * s.zoom > 3.0 || part == 1 { c.plate(Area { x: s.road_x(r, at) - 0.75, y: box.y + box.h - tall, w: 1.5, h: tall }, 0.0, faded(tick_tone(part), if bar { 1.0 } else { 0.75 })) }
+        at = s.draft.stepped(at, s.parts, true)
+    }
+    let (free, free_low): (f32, f32) = (-1000.0, -1000.0)
+    for p in s.draft.pins {
+        if p.at < from - 2000.0 || p.at > to { continue }
+        let x = s.road_x(r, p.at)
+        c.plate(Area { x: x - 1.0, y: box.y, w: 2.0, h: box.h }, 0.0, faded(if p.red { RED } else { LIME }, 0.75))
+        let word = if p.red { "${told_number(60000.0 / p.beat)} BPM" } else { "${fixed(p.speed(), 2)}x" }
+        // Tempos stand above speeds, and a word that has no room is left out.
+        if x > (if p.red { free } else { free_low }) {
+            let end = x + measure(word, 9.5, .Bold) + 10.0
+            if p.red { free = end } else { free_low = end }
+            c.write(word, P { x: x + 4.0, y: box.y + (if p.red { 8.0 } else { 19.0 }) }, 9.5, .Bold, if p.red { 0xFFFF8890 } else { 0xFFC6E36A }, 0.0)
+        }
+    }
+    if s.ward is .Compose { a.draw_road_stones(mut c, from, to) }
+    for at in s.draft.bookmarks() { if at > from && at < to { c.triangle(P { x: s.road_x(r, at), y: box.y + 6.0 }, 10.0, 2.0, 0xFF5FB8FF) } }
+    if s.grasp is .Span(start) {
+        let x = s.road_x(r, start)
+        c.frame(Area { x: x.min(a.pointer.x), y: box.y + 2.0, w: (x - a.pointer.x).abs(), h: box.h - 4.0 }, 2.0, faded(WHITE, 0.12), faded(WHITE, 0.7), 1.0)
+    }
+    let mid = r.w / 2.0
+    c.plate(Area { x: mid - 1.0, y: box.y, w: 2.0, h: box.h }, 0.0, WHITE)
+    c.plate(Area { x: 0.0, y: box.y + box.h - 1.0, w: r.w, h: 1.0 }, 0.0, 0xFF000000)
+}
+
+fn App.draw_road_stones(a: App, mut c: Paint, from: f64, to: f64) needs { Mac } {
+    let r = c.room
+    let s = a.studio
+    let y = s.road_y()
+    let n = s.draft.stones.len()
+    let whole = s.full.len() == n
+    let dots = a.play.game.map.colours
+    let i = n
+    while i > 0 {
+        i -= 1
+        let o = s.draft.stones[i]
+        if o.start > to + 200.0 { continue }
+        let end = s.draft.end_of(o)
+        if end < from - 200.0 { continue }
+        let (x, tail) = (s.road_x(r, o.start), s.road_x(r, end))
+        let tone = a.road_tone(o, i, whole, dots)
+        if tail - x > 1.0 {
+            c.plate(Area { x: x - ROAD_DOT, y: y - ROAD_DOT, w: tail - x + ROAD_DOT * 2.0, h: ROAD_DOT * 2.0 }, ROAD_DOT, faded(tone, 0.45))
+            if o.make is .Slide { for k in 1..o.spans { c.disc(P { x: x + (tail - x) * k.to_f32() / o.spans.to_f32(), y }, 5.0, WHITE) } }
+            c.ring(P { x: tail, y }, ROAD_DOT - 4.0, 2.0, faded(WHITE, 0.8))
+        }
+        c.disc(P { x, y }, ROAD_DOT, tone)
+        c.ring(P { x, y }, ROAD_DOT, 2.0, if o.picked { CHOSEN } else { faded(WHITE, 0.85) })
+        if s.draft.mode == 0 && whole && !(o.make is .Spin) { c.write("${s.full[i].number}", P { x, y }, 13.0, .Bold, WHITE, 0.5) }
+        if s.draft.mode == MANIA { c.write("${s.draft.lane_of(o) + 1}", P { x, y }, 12.0, .Bold, WHITE, 0.5) }
+        if o.fresh && (s.draft.mode == 0 || s.draft.mode == CATCH) { c.plate(Area { x: x - 1.5, y: y - ROAD_DOT - 7.0, w: 3.0, h: 5.0 }, 1.0, WHITE) }
+        if o.picked && tail - x > 1.0 { c.frame(Area { x: x - ROAD_DOT, y: y - ROAD_DOT, w: tail - x + ROAD_DOT * 2.0, h: ROAD_DOT * 2.0 }, ROAD_DOT, 0, CHOSEN, 2.0) }
+        let marks = "${if o.sound & 2 != 0 { "W" } else { "" }}${if o.sound & 4 != 0 { "F" } else { "" }}${if o.sound & 8 != 0 { "C" } else { "" }}"
+        if !marks.is_empty() && s.zoom > 0.1 { c.write(marks, P { x, y: y + ROAD_DOT + 6.0 }, 8.5, .Bold, 0xFFFFC2D8, 0.5) }
+    }
+}
+
+fn App.road_tone(a: App, o: Stone, i: u64, whole: bool, dots: Vec<u32>) -> u32 {
+    if a.studio.draft.mode == TAIKO { return if !(o.make is .Tap) { 0xFFFCB100 } else if o.sound & 10 != 0 { 0xFF448DAB } else { 0xFFEB452C } }
+    if a.studio.draft.mode == MANIA { return 0xFF000000 | mixed(a.studio.shell.hue(std.num.min(a.studio.draft.lane_of(o), a.studio.shell.lanes - 1)), 0xFF202020, 0.25) }
+    if o.make is .Spin { return 0xFF6A7180 }
+    if !dots.is_empty() && whole && a.studio.draft.mode == 0 { return 0xFF000000 | dots[a.studio.full[i].colour % dots.len()] }
+    0xFF000000 | COLOURS[1]
+}
+
+// Where the kiai is on.
+fn kiais(d: Draft, end: f64) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    let since: Option<f64> = .None
+    for i in 0..d.pins.len() {
+        // Lines at the same time count together, and the last of them decides.
+        if i + 1 < d.pins.len() && d.pins[i + 1].at == d.pins[i].at { continue }
+        let on = d.pins[i].marks & 1 != 0
+        if on && since is .None { since = .Some(d.pins[i].at) }
+        if !on && since is .Some(from) {
+            out.push((from, d.pins[i].at))
+            since = .None
+        }
+    }
+    if since is .Some(from) { out.push((from, end)) }
+    out
+}
+
+fn App.draw_foot(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let s = a.studio
+    c.plate(Area { x: 0.0, y: r.h - FOOT_BAR, w: r.w, h: FOOT_BAR }, 0.0, RIM_TONE)
+    let y = r.h - FOOT_BAR / 2.0
+    c.write(clock_ms(s.now), P { x: 12.0, y: y - 8.0 }, 19.0, .Bold, WHITE, 0.0)
+    c.write("${told_number(60000.0 / s.draft.tempo_at(s.now).beat)} BPM  ${fixed(s.now / s.end() * 100.0, 0)}%", P { x: 12.0, y: y + 13.0 }, 11.0, .Plain, 0xFFFFD24A, 0.0)
+    let box = overview_area(r)
+    c.plate(box, 4.0, ROADWAY)
+    let end = s.end()
+    let to_x = (box.w / end.to_f32())
+    for (from, to) in kiais(s.draft, end) { c.plate(Area { x: box.x + from.to_f32() * to_x, y: box.y + 26.0, w: ((to - from).to_f32() * to_x).max(1.0), h: 12.0 }, 2.0, 0x90FFA640) }
+    for q in s.draft.rests { c.plate(Area { x: box.x + q.from.to_f32() * to_x, y: box.y + 26.0, w: ((q.to - q.from).to_f32() * to_x).max(1.0), h: 12.0 }, 2.0, 0x90A0B4C8) }
+    // How full the map is, in steps of four points.
+    let n = (box.w / 4.0).to_u64()
+    let crowd: Vec<f32> = Vec.filled(n + 1, 0.0)
+    let most: f32 = 1.0
+    for o in s.draft.stones {
+        let i = (o.start / end * n.to_f64()).clamp(0.0, n.to_f64()).to_u64()
+        crowd[i] += 1.0
+        most = most.max(crowd[i])
+    }
+    for i in 0..n { if crowd[i] > 0.0 { c.plate(Area { x: box.x + i.to_f32() * 4.0, y: box.y + 22.0 - 16.0 * crowd[i] / most, w: 3.0, h: 16.0 * crowd[i] / most }, 0.0, 0xFF55606E) } }
+    for p in s.draft.pins { if p.red { c.plate(Area { x: box.x + p.at.max(0.0).to_f32() * to_x, y: box.y, w: 1.5, h: box.h }, 0.0, faded(RED, 0.8)) } }
+    for at in s.draft.bookmarks() { c.plate(Area { x: box.x + at.to_f32() * to_x, y: box.y, w: 1.5, h: box.h }, 0.0, 0xFF5FB8FF) }
+    let preview = s.draft.number("General", "PreviewTime", -1.0)
+    if preview >= 0.0 { c.plate(Area { x: box.x + preview.to_f32() * to_x, y: box.y, w: 1.5, h: box.h }, 0.0, 0xFF7BD88F) }
+    c.plate(Area { x: box.x + s.now.to_f32() * to_x - 1.0, y: box.y - 3.0, w: 2.0, h: box.h + 6.0 }, 0.0, WHITE)
+    let name = "${s.draft.value("Metadata", "Artist")} - ${s.draft.value("Metadata", "Title")} [${s.draft.value("Metadata", "Version")}]"
+    c.write(fitted(name, 10.0, .Plain, box.w - 12.0), P { x: box.x + box.w - 4.0, y: box.y + 7.0 }, 10.0, .Plain, faded(WHITE, 0.45), 1.0)
+}

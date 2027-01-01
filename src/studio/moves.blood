@@ -1,0 +1,686 @@
+namespace bloosu
+
+// The mouse in the editor.
+
+fn App.touch_studio(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == LOST {
+        a.studio.bits = 0
+        a.let_loose(r)
+        return
+    }
+    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) {
+        let bit = if t.code == 56 || t.code == 60 { SHIFT_BIT } else if t.code == 59 || t.code == 62 || t.code == 54 || t.code == 55 { CONTROL_BIT } else { 0 }
+        a.studio.bits = if t.kind == PRESSED { a.studio.bits | bit } else { a.studio.bits & (7 - bit) }
+        return
+    }
+    if a.studio.typing is .Some(_) && a.type_blank(t, r) { return }
+    if t.kind == SCROLLED {
+        a.wheel_studio(t, r)
+        return
+    }
+    if t.points() && t.kind != PRESSED { a.drag_studio(r) }
+    if t.kind == RELEASED && t.code >= MOUSE {
+        a.let_loose(r)
+        return
+    }
+    if t.kind != PRESSED { return }
+    if t.code < MOUSE {
+        a.key_studio(t, r)
+        return
+    }
+    a.press_studio(t.code == CLICK_RIGHT, r)
+}
+
+fn App.press_studio(mut a: App, right: bool, r: Room) needs { Mac, std.sys.Fs } {
+    let p = a.pointer
+    for peg in a.pegs(r) {
+        if !peg.area.holds(p) { continue }
+        if peg.off || right { return }
+        if peg.feat is .Row(i) && a.studio.ward is .Timing && !pins_area(r).holds(p) { return }
+        a.do_feat(peg.feat)
+        return
+    }
+    let all = a.blanks(r)
+    for i in 0..all.len() {
+        if !all[i].area.holds(p) || p.y < HEAD_BAR || p.y > r.h - FOOT_BAR { continue }
+        a.press_blank(all[i], i, right)
+        return
+    }
+    if overview_area(r).inset(-4.0).holds(p) {
+        a.studio.grasp = .Seek
+        a.drag_studio(r)
+        return
+    }
+    if a.studio.has_road() && road_area(r).holds(p) {
+        a.press_road(right, r)
+        return
+    }
+    if a.studio.ward is .Compose && a.studio.spot(r).holds(p) { a.press_ground(right, r) }
+}
+
+// Fields
+
+fn App.press_blank(mut a: App, b: Blank, i: u64, right: bool) needs { Mac } {
+    match b.mold {
+        .Flag => { let _ = a.studio.writes(b.hole, if a.studio.reads(b.hole) == "1" { "0" } else { "1" }) }
+        .Choice(words) => {
+            let n = words.split("|").len()
+            let now = std.num.parse_u64(a.studio.reads(b.hole)) ?? 0
+            let _ = a.studio.writes(b.hole, "${(now + (if right { n - 1 } else { 1 })) % n}")
+        }
+        .File => {
+            a.studio.wants = true
+            Mac.pick(2)
+        }
+        .Words => a.open_blank(b, i),
+        .Number(low, high, _) => if b.slides() && b.track().inset(-6.0).holds(a.pointer) {
+            a.studio.mark()
+            a.studio.grasp = .Scrub(i, 0.0, 0.0)
+            a.scrub(b, low, high)
+        } else { a.open_blank(b, i) },
+    }
+}
+
+fn App.open_blank(mut a: App, b: Blank, i: u64) {
+    a.studio.typing = .Some(i)
+    a.studio.text = a.studio.reads(b.hole)
+}
+
+fn App.scrub(mut a: App, b: Blank, low: f64, high: f64) {
+    let .Number(_, _, step) = b.mold else { return }
+    let track = b.track()
+    let part = ((a.pointer.x - track.x) / track.w).clamp(0.0, 1.0).to_f64()
+    let v = ((low + part * (high - low)) / step).round() * step
+    // One drag is one step back, so the steps of the drag itself are dropped.
+    let n = a.studio.past.len()
+    if a.studio.writes(b.hole, told_number(v)) {
+        a.studio.past = a.studio.past.slice(0, n)
+        a.studio.moved = true
+    }
+}
+
+fn App.close_blank(mut a: App, r: Room, keeps: bool) needs { Mac } {
+    let .Some(i) = a.studio.typing else { return }
+    a.studio.typing = .None
+    if !keeps { return }
+    let all = a.blanks(r)
+    if i >= all.len() { return }
+    let text = a.studio.text.trim().clone()
+    if a.studio.reads(all[i].hole) != text && !a.studio.writes(all[i].hole, text) { a.say("this is not a value for ${std.text.ascii_lower_str(all[i].name)}") }
+}
+
+fn App.type_blank(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if t.kind == TYPED && t.code >= 32 {
+        std.text.push_scalar(mut a.studio.text, t.code)
+        return true
+    }
+    if t.kind != PRESSED { return t.kind == TYPED }
+    if t.code >= MOUSE {
+        a.close_blank(r, true)
+        return false
+    }
+    let n = a.blanks(r).len()
+    let control = t.y.max(0.0).to_u32() & CONTROL_BIT != 0
+    match t.code {
+        BACKSPACE => {
+            let end: u64 = 0
+            for (at, _) in a.studio.text.char_indices() { end = at }
+            a.studio.text = if control { "" } else { a.studio.text[..end].clone() }
+        }
+        ENTER | KEYPAD_ENTER => a.close_blank(r, true),
+        ESCAPE => a.close_blank(r, false),
+        TAB => {
+            let at = (a.studio.typing ?? 0) + 1
+            a.close_blank(r, true)
+            let all = a.blanks(r)
+            for k in 0..n {
+                let i = (at + k) % n
+                if i < all.len() && all[i].mold is .Words | .Number(_, _, _) {
+                    a.open_blank(all[i], i)
+                    break
+                }
+            }
+        }
+        _ => if control && t.code == KEY_S {
+            a.close_blank(r, true)
+            let _ = a.save_studio()
+        },
+    }
+    true
+}
+
+// The wheel
+
+fn App.wheel_studio(mut a: App, t: Touch, r: Room) needs { Mac } {
+    let p = a.pointer
+    let up = t.y > 0.0
+    for b in a.blanks(r) {
+        if !b.area.holds(p) { continue }
+        if b.mold is .Number(low, high, step) && !(a.studio.ward is .Setup) {
+            let now = real(a.studio.reads(b.hole)) ?? low
+            let _ = a.studio.writes(b.hole, told_number((now + (if up { step } else { -step })).clamp(low, high)))
+            return
+        }
+    }
+    let tall = match a.studio.ward {
+        .Timing => if pins_area(r).holds(p) { a.studio.draft.pins.len().to_f32() * PIN_TALL - pins_area(r).h } else { -1.0 },
+        .Setup => 46.0 + 20.0 * BLANK_TALL + 120.0 - a.studio.spot(r).h,
+        .Verify => a.studio.faults.len().to_f32() * FAULT_TALL + 90.0 - a.studio.spot(r).h,
+        .Compose => -1.0,
+    }
+    if a.studio.ward is .Setup | .Verify || tall >= 0.0 {
+        a.studio.slid = (a.studio.slid - t.y).clamp(0.0, tall.max(0.0))
+        return
+    }
+    if t.code & ALT_HELD != 0 || (road_area(r).holds(p) && a.studio.held(CONTROL_BIT)) {
+        a.studio.zoom = (a.studio.zoom * (t.y.to_f64() * 0.004).exp()).clamp(0.05, 1.0)
+        a.studio.draft.put("Editor", "TimelineZoom", told_number(a.studio.zoom / 0.2))
+        return
+    }
+    if a.studio.held(CONTROL_BIT) {
+        if (t.code & 1) == 0 || a.turned_far(t.y) { a.step_part(up) }
+        return
+    }
+    if (t.code & 1) == 0 || a.turned_far(t.y) { a.step_time(!up, if a.studio.held(SHIFT_BIT) { 4 } else { 1 }) }
+}
+
+// A trackpad sends many small turns. A step is made of some of them.
+fn App.turned_far(mut a: App, y: f32) -> bool {
+    a.rest.x += y
+    if a.rest.x.abs() < 18.0 { return false }
+    a.rest.x = 0.0
+    true
+}
+
+// The road above: time from left to right
+
+fn Studio.road_x(s: Studio, r: Room, at: f64) -> f32 { r.w / 2.0 + ((at - s.now) * s.zoom).clamp(-20000.0, 20000.0).to_f32() }
+
+fn Studio.road_time(s: Studio, r: Room, x: f32) -> f64 { s.now + (x - r.w / 2.0).to_f64() / s.zoom }
+
+const ROAD_DOT: f32 = 15.0
+
+fn Studio.road_y(s: Studio) -> f32 { HEAD_BAR + 50.0 }
+
+fn App.road_stone(a: App, r: Room) -> Option<(u64, bool)> {
+    let s = a.studio
+    let y = s.road_y()
+    if (a.pointer.y - y).abs() > ROAD_DOT + 4.0 { return .None }
+    let best: Option<(u64, bool)> = .None
+    let least = std.f32.INFINITY
+    for i in 0..s.draft.stones.len() {
+        let o = s.draft.stones[i]
+        let (from, to) = (s.road_x(r, o.start), s.road_x(r, s.draft.end_of(o)))
+        if from > r.w + 40.0 { break }
+        if a.pointer.x < from - ROAD_DOT || a.pointer.x > to + ROAD_DOT { continue }
+        let end = !(o.make is .Tap) && (a.pointer.x - to).abs() < 9.0 && to - from > 12.0
+        let far = (a.pointer.x - from).abs().min((a.pointer.x - to).abs() + 2.0) + (if o.picked { -1.0 } else { 0.0 })
+        if far < least {
+            least = far
+            best = .Some((i, end))
+        }
+    }
+    best
+}
+
+fn App.press_road(mut a: App, right: bool, r: Room) needs { Mac } {
+    let found = a.road_stone(r)
+    if right {
+        if found is .Some(f) && a.studio.ward is .Compose { a.cut_stone(f.0) } else { a.seek_to(a.studio.road_time(r, a.pointer.x)) }
+        return
+    }
+    if a.studio.ward is .Timing {
+        a.studio.grasp = .Shift(a.studio.road_time(r, a.pointer.x), a.studio.now)
+        return
+    }
+    let .Some((i, end)) = found else {
+        if !a.studio.held(CONTROL_BIT) { a.studio.draft.pick_none() }
+        a.studio.grasp = .Span(a.studio.road_time(r, a.pointer.x))
+        return
+    }
+    a.pick_stone(i)
+    a.studio.mark()
+    a.studio.grasp = if end { .End(i) } else { .Shift(a.studio.road_time(r, a.pointer.x), a.studio.draft.stones[i].start) }
+}
+
+fn App.pick_stone(mut a: App, i: u64) {
+    if a.studio.held(CONTROL_BIT) {
+        a.studio.draft.stones[i].picked = !a.studio.draft.stones[i].picked
+        return
+    }
+    if a.studio.draft.stones[i].picked { return }
+    a.studio.draft.pick_none()
+    a.studio.draft.stones[i].picked = true
+}
+
+fn App.cut_stone(mut a: App, i: u64) {
+    a.studio.edits()
+    a.studio.draft.stones = [a.studio.draft.stones[k].clone() for k in 0..a.studio.draft.stones.len() if k != i]
+}
+
+// The field
+
+fn Studio.lone_slide(s: Studio) -> Option<u64> {
+    let all = s.draft.picked()
+    if all.len() == 1 && s.draft.stones[all[0]].make is .Slide { .Some(all[0]) } else { .None }
+}
+
+// The points of the one slider that is picked, on the screen.
+fn App.knots_shown(a: App, r: Room) -> Vec<P> {
+    let .Some(i) = a.studio.lone_slide() else { return [] }
+    let s = a.studio.draft.stones[i]
+    if a.studio.draft.mode == CATCH { return [a.ground_at(r, s.start + t.at, P { x: t.x, y: 192.0 }) for t in a.studio.draft.turnings(s)] }
+    if a.studio.draft.mode != 0 { return [] }
+    let out: Vec<P> = [a.ground_at(r, 0.0, s.at)]
+    for b in s.path { out.push(a.ground_at(r, 0.0, b.at)) }
+    out
+}
+
+fn App.knot_under(a: App, r: Room) -> Option<u64> {
+    let area = a.studio.spot(r)
+    let p = P { x: a.pointer.x - area.x, y: a.pointer.y - area.y }
+    let all = a.knots_shown(r)
+    let i = all.len()
+    while i > 0 {
+        i -= 1
+        if all[i].far(p) <= 9.0 { return .Some(i) }
+    }
+    .None
+}
+
+// The box around what is picked, with its handles. Only for osu!standard and more than one place.
+fn App.frame_shown(a: App, r: Room) -> Option<Area> {
+    if a.studio.draft.mode != 0 || a.studio.lone_slide() is .Some(_) || a.studio.draft.picked().len() < 2 { return .None }
+    let (lo, hi) = a.studio.draft.bounds() ?? return .None
+    let more = a.stone_reach(r) + 6.0
+    let (p, q) = (a.ground_at(r, 0.0, lo), a.ground_at(r, 0.0, hi))
+    .Some(Area { x: p.x - more, y: p.y - more, w: q.x - p.x + more * 2.0, h: q.y - p.y + more * 2.0 })
+}
+
+fn corners_of(a: Area) -> Vec<P> { [P { x: a.x, y: a.y }, P { x: a.x + a.w, y: a.y }, P { x: a.x + a.w, y: a.y + a.h }, P { x: a.x, y: a.y + a.h }] }
+
+fn turn_knob(a: Area) -> P { P { x: a.x + a.w / 2.0, y: a.y - 22.0 } }
+
+fn App.press_ground(mut a: App, right: bool, r: Room) needs { Mac } {
+    if a.studio.tool is .Some(tool) {
+        a.press_making(tool, right, r)
+        return
+    }
+    let area = a.studio.spot(r)
+    let p = P { x: a.pointer.x - area.x, y: a.pointer.y - area.y }
+    let aimed = a.aimed(r)
+    if a.knot_under(r) is .Some(k) && a.studio.lone_slide() is .Some(i) {
+        if right {
+            a.turn_knot(i, k)
+            return
+        }
+        a.studio.mark()
+        a.studio.grasp = .Point(k)
+        return
+    }
+    if a.frame_shown(r) is .Some(box) && !right {
+        let (lo, hi) = a.studio.draft.bounds() ?? (P {}, P {})
+        if turn_knob(box).far(p) <= 10.0 {
+            let hub = lo.plus(hi).times(0.5)
+            let v = aimed.spot.minus(hub)
+            a.studio.mark()
+            a.studio.grasp = .Turn(hub, v.y.to_f64().atan2(v.x.to_f64()))
+            return
+        }
+        let all = corners_of(box)
+        for k in 0..4u64 {
+            if all[k].far(p) > 9.0 { continue }
+            let hub = [hi, P { x: lo.x, y: hi.y }, lo, P { x: hi.x, y: lo.y }][k]
+            a.studio.mark()
+            a.studio.grasp = .Size(hub, [lo, P { x: hi.x, y: lo.y }, hi, P { x: lo.x, y: hi.y }][k])
+            return
+        }
+    }
+    let .Some(i) = a.stone_under(r) else {
+        if right { return }
+        if !a.studio.held(CONTROL_BIT) { a.studio.draft.pick_none() }
+        a.studio.grasp = .Frame(p)
+        return
+    }
+    if right {
+        a.cut_stone(i)
+        return
+    }
+    if a.studio.held(CONTROL_BIT) && a.studio.lone_slide() == .Some(i) && a.studio.draft.mode == 0 {
+        // Another point for the slider, which can be dragged at once.
+        a.studio.edits()
+        let k = a.studio.draft.stones[i].add_point(aimed.spot)
+        a.fit_stone(i)
+        a.studio.grasp = .Point(k + 1)
+        return
+    }
+    a.pick_stone(i)
+    if !a.studio.draft.stones[i].picked { return }
+    a.studio.mark()
+    a.studio.grasp = .Move(aimed.spot, aimed.at, i)
+}
+
+fn App.fit_stone(mut a: App, i: u64) {
+    let o = a.studio.draft.stones[i].clone()
+    a.studio.draft.fit(mut o, a.studio.parts)
+    a.studio.draft.stones[i] = move o
+}
+
+// Right click on a point: another kind of curve from there. With Shift the point goes away.
+fn App.turn_knot(mut a: App, i: u64, k: u64) {
+    a.studio.edits()
+    if a.studio.draft.mode == CATCH {
+        let all = a.studio.draft.turnings(a.studio.draft.stones[i])
+        if all.len() > 2 && k > 0 { a.studio.draft.lay_turnings(i, [all[n] for n in 0..all.len() if n != k]) }
+        return
+    }
+    if a.studio.held(SHIFT_BIT) {
+        if a.studio.draft.stones[i].path.len() < 2 {
+            a.studio.draft.stones = [a.studio.draft.stones[n].clone() for n in 0..a.studio.draft.stones.len() if n != i]
+            return
+        }
+        a.studio.draft.stones[i].cut_point(k)
+    } else { a.studio.draft.stones[i].turn_point(k) }
+    a.fit_stone(i)
+}
+
+fn App.drag_studio(mut a: App, r: Room) needs { Mac } {
+    let aimed = a.aimed(r)
+    match a.studio.grasp {
+        .Free => {}
+        .Seek => {
+            let area = overview_area(r)
+            a.seek_to(((a.pointer.x - area.x) / area.w).clamp(0.0, 1.0).to_f64() * a.studio.end())
+        }
+        .Frame(from) => {
+            let area = a.studio.spot(r)
+            let p = P { x: a.pointer.x - area.x, y: a.pointer.y - area.y }
+            let (lo, hi) = (P { x: p.x.min(from.x), y: p.y.min(from.y) }, P { x: p.x.max(from.x), y: p.y.max(from.y) })
+            if p.far(from) < 4.0 { return }
+            for i in 0..a.studio.draft.stones.len() {
+                let s = a.studio.draft.stones[i]
+                let seen = a.is_seen(s)
+                let at = if seen { a.ground_at(r, s.start, s.at.plus(a.stacked(i))) } else { P {} }
+                let within = seen && at.x >= lo.x && at.x <= hi.x && at.y >= lo.y && at.y <= hi.y && !(s.make is .Spin && a.studio.draft.mode == 0)
+                if within || !a.studio.held(CONTROL_BIT) { a.studio.draft.stones[i].picked = within }
+            }
+        }
+        .Span(from) => {
+            let to = a.studio.road_time(r, a.pointer.x)
+            if (to - from).abs() * a.studio.zoom < 4.0 { return }
+            for i in 0..a.studio.draft.stones.len() {
+                let s = a.studio.draft.stones[i]
+                let within = s.start >= from.min(to) && s.start <= from.max(to)
+                if within || !a.studio.held(CONTROL_BIT) { a.studio.draft.stones[i].picked = within }
+            }
+        }
+        .Move(from, at, i) => a.drag_stones(r, aimed, from, at, i),
+        .Shift(at, start) => {
+            let by = a.studio.road_time(r, a.pointer.x) - at
+            if a.studio.ward is .Timing {
+                a.seek_to(start - (by - (a.studio.now - start)))
+                return
+            }
+            if by.abs() * a.studio.zoom < 4.0 && !a.studio.moved { return }
+            let was = a.studio.original()
+            let to = if a.studio.held(SHIFT_BIT) { start + by } else { was.snapped(start + by, a.studio.parts) }
+            a.studio.draft = move was
+            a.studio.draft.delay_picked(to - start)
+            a.drags()
+        }
+        .End(i) => a.drag_end(i, a.studio.road_time(r, a.pointer.x)),
+        .Until => {}
+        .Point(k) => {
+            let .Some(i) = a.studio.lone_slide() else { return }
+            a.drag_knot(i, k, aimed)
+        }
+        .Turn(hub, from) => {
+            let v = aimed.spot.minus(hub)
+            let angle = v.y.to_f64().atan2(v.x.to_f64()) - from
+            if a.studio.held(SHIFT_BIT) { angle = (angle / std.f64.PI * 12.0).round() * std.f64.PI / 12.0 }
+            a.studio.draft = a.studio.original()
+            a.studio.draft.turn(hub, angle)
+            a.studio.draft.hold_in()
+            a.drags()
+        }
+        .Size(hub, corner) => {
+            let (was, now) = (corner.minus(hub), inside(aimed.spot).minus(hub))
+            let x = if was.x.abs() > 1.0 { now.x / was.x } else { 1.0 }
+            let y = if was.y.abs() > 1.0 { now.y / was.y } else { 1.0 }
+            if a.studio.held(SHIFT_BIT) {
+                x = x.max(y)
+                y = x
+            }
+            a.studio.draft = a.studio.original()
+            a.studio.draft.stretch(hub, x.clamp(-20.0, 20.0), y.clamp(-20.0, 20.0), a.studio.parts)
+            a.drags()
+        }
+        .Scrub(i, _, _) => {
+            let all = a.blanks(r)
+            if i < all.len() && all[i].mold is .Number(low, high, _) { a.scrub(all[i], low, high) }
+        }
+    }
+}
+
+fn App.drags(mut a: App) {
+    a.studio.moved = true
+    a.studio.changed()
+}
+
+fn App.drag_stones(mut a: App, r: Room, aimed: Aimed, from: P, at: f64, i: u64) needs { Mac } {
+    let was = a.studio.original()
+    let mode = was.mode
+    let off = P { x: aimed.spot.x - from.x, y: aimed.spot.y - from.y }
+    if !a.studio.moved {
+        let much = if mode == 0 || mode == CATCH { off.length() } else { 0.0 }
+        let late = if mode == 0 { 0.0 } else { (a.ground_at(r, aimed.at, aimed.spot).far(a.ground_at(r, at, from))) }
+        if much * a.play.field(a.studio_room(r), a.studio.now).k < 4.0 && late < 5.0 { return }
+    }
+    let start = was.stones[i].start
+    if mode == 0 {
+        let to = a.steady_spot(was.stones[i].at.plus(off), start, true)
+        a.studio.draft = was.clone()
+        a.studio.draft.move_picked(to.minus(was.stones[i].at))
+        a.drags()
+        return
+    }
+    let to = if a.studio.held(SHIFT_BIT) { start + aimed.at - at } else { was.snapped(start + aimed.at - at, a.studio.parts) }
+    let lanes = if mode == MANIA { was.lane_of(Stone { at: aimed.spot, start: 0.0, end: 0.0 }).to_i64() - was.lane_of(Stone { at: from, start: 0.0, end: 0.0 }).to_i64() } else { 0 }
+    a.studio.draft = move was
+    if mode == MANIA { a.studio.draft.change_lanes(lanes) }
+    if mode == CATCH { a.studio.draft.move_picked(P { x: off.x }) }
+    a.studio.draft.delay_picked(to - start)
+    a.drags()
+}
+
+// The end of a slider repeats it. Everything else lasts until there. With Shift a slider gets another speed.
+fn App.drag_end(mut a: App, i: u64, at: f64) {
+    let was = a.studio.original()
+    if i >= was.stones.len() { return }
+    let o = was.stones[i].clone()
+    let to = was.snapped(at, a.studio.parts)
+    if to <= o.start + 1.0 { return }
+    if o.make is .Slide && was.mode == TAIKO {
+        let start = o.start
+        a.studio.draft = move was
+        a.studio.draft.straighten(i, to - start)
+        a.drags()
+        return
+    }
+    if o.make is .Slide {
+        let one = was.lasts(o) / o.spans.to_f64()
+        if a.studio.held(SHIFT_BIT) {
+            let speed = (was.pin_at(o.start).speed() * was.lasts(o) / (to - o.start)).clamp(SPEED_LOW, SPEED_HIGH)
+            a.studio.draft = move was
+            a.studio.draft.hasten(i, (speed * 1000.0).round() / 1000.0)
+            a.drags()
+            return
+        }
+        let n = ((to - o.start) / one).round().max(1.0).to_u64()
+        if n == a.studio.draft.stones[i].spans { return }
+        o.span_out(n)
+    } else {
+        if o.make is .Tap { return }
+        o.end = to
+    }
+    a.studio.draft = move was
+    a.studio.draft.stones[i] = move o
+    a.drags()
+}
+
+fn App.drag_knot(mut a: App, i: u64, k: u64, aimed: Aimed) {
+    let parts = a.studio.parts
+    if a.studio.draft.mode == CATCH {
+        let was = a.studio.original()
+        let all = was.turnings(was.stones[i])
+        if k >= all.len() { return }
+        let start = was.stones[i].start
+        let t = Turning { at: was.snapped(aimed.at, parts) - start, x: aimed.spot.x }
+        if k == 0 { t.at = 0.0 } else {
+            if t.at <= all[k - 1].at + 1.0 { t.at = all[k].at }
+            if k + 1 < all.len() && t.at >= all[k + 1].at - 1.0 { t.at = all[k].at }
+        }
+        all[k] = t
+        a.studio.draft = move was
+        a.studio.draft.lay_turnings(i, all)
+        a.drags()
+        return
+    }
+    let spot = aimed.spot
+    if a.studio.gridded && !a.studio.held(SHIFT_BIT) { spot = a.studio.gridded_spot(spot) }
+    if k == 0 {
+        let others = a.studio.draft.stones[i].clone()
+        others.at = spot
+        a.studio.draft.stones[i] = move others
+    } else if k - 1 < a.studio.draft.stones[i].path.len() { a.studio.draft.stones[i].path[k - 1].at = spot }
+    a.fit_stone(i)
+    a.drags()
+}
+
+fn App.let_loose(mut a: App, r: Room) needs { Mac } {
+    let held = a.studio.grasp
+    a.studio.grasp = .Free
+    let marked = held is .Move(_, _, _) | .End(_) | .Point(_) | .Size(_, _) | .Turn(_, _) | .Scrub(_, _, _) || (held is .Shift(_, _) && a.studio.ward is .Compose)
+    if held is .Until { a.end_making(r) }
+    if marked && !a.studio.moved {
+        // A click that moved nothing leaves no step to take back.
+        let _ = a.studio.past.pop() catch { std.NotFound => return }
+    }
+    a.studio.moved = false
+}
+
+// New objects
+
+fn App.drop_making(mut a: App) {
+    a.studio.making = .None
+    a.studio.made = []
+    if a.studio.grasp is .Until { a.studio.grasp = .Free }
+}
+
+// What would be put down by a click now.
+fn App.ghost(a: App, r: Room, tool: Craft) -> Stone {
+    let aimed = a.aimed(r)
+    let s = a.studio
+    let mode = s.draft.mode
+    let at = if mode == 0 { s.draft.snapped(s.now, s.parts) } else { s.draft.snapped(aimed.at, s.parts) }
+    if mode < 3 && s.draft.version < LAZER { at = at.round() }
+    let spot = if tool is .Spin { CENTRE } else if mode == 0 { a.steady_spot(aimed.spot, at, false) } else { aimed.spot }
+    Stone { make: tool, at: P { x: spot.x.round(), y: spot.y.round() }, start: at, end: at, fresh: s.fresh, sound: s.sound, bank: s.bank }
+}
+
+fn App.press_making(mut a: App, tool: Craft, right: bool, r: Room) needs { Mac } {
+    let mode = a.studio.draft.mode
+    let ghost = a.ghost(r, tool)
+    if a.studio.making.clone() is .Some(now) {
+        // A slider grows with every click. A right click ends it, and a spinner.
+        if right {
+            a.end_making(r)
+            return
+        }
+        if now.make is .Slide && mode == 0 {
+            let s = now.clone()
+            let n = s.path.len()
+            if n > 0 && s.path[n - 1].at.far(ghost.at) < 3.0 { s.path[n - 1].shape = .Some(Shape.Linear) } else {
+                s.path.push(Bent { at: ghost.at })
+                s.guess_shape()
+            }
+            a.studio.making = .Some(move s)
+        }
+        if now.make is .Slide && mode == CATCH {
+            let n = a.studio.made.len()
+            if ghost.start > a.studio.made[n - 1].at + 1.0 { a.studio.made.push(Turning { at: ghost.start, x: ghost.at.x }) }
+        }
+        return
+    }
+    if right {
+        if mode == TAIKO && tool is .Tap { a.lay(Stone { at: ghost.at, start: ghost.start, end: ghost.start, sound: a.studio.sound | 8, bank: ghost.bank }) } else if a.stone_under(r) is .Some(i) { a.cut_stone(i) }
+        return
+    }
+    if tool is .Tap {
+        a.lay(ghost)
+        return
+    }
+    a.studio.making = .Some(ghost.clone())
+    a.studio.made = [Turning { at: ghost.start, x: ghost.at.x }]
+    let waits = (tool is .Slide && (mode == 0 || mode == CATCH)) || (tool is .Spin && mode == 0)
+    if !waits { a.studio.grasp = .Until }
+}
+
+fn App.lay(mut a: App, s: Stone) {
+    a.studio.edits()
+    a.studio.draft.put_stone(s)
+    a.studio.fresh = false
+}
+
+fn App.end_making(mut a: App, r: Room) needs { Mac } {
+    let .Some(s) = a.studio.making.take() else { return }
+    let made = std.mem.replace(mut a.studio.made, [])
+    let mode = a.studio.draft.mode
+    let to = a.ghost(r, s.make).start
+    let parts = a.studio.parts
+    if s.make is .Slide && mode == 0 {
+        if s.path.is_empty() { return }
+        s.edges = [s.sound, s.sound]
+        s.edge_banks = [s.bank, s.bank]
+        s.mend_shapes()
+        a.studio.draft.fit(mut s, parts)
+        if s.length <= 0.0 { return }
+        a.lay(s)
+        return
+    }
+    if s.make is .Slide {
+        s.edges = [s.sound, s.sound]
+        s.edge_banks = [s.bank, s.bank]
+        let turns = [Turning { at: t.at - s.start, x: t.x } for t in made]
+        if mode == TAIKO {
+            if to <= s.start + 1.0 { return }
+            turns = [Turning { at: 0.0, x: 0.0 }, Turning { at: to - s.start, x: 0.0 }]
+        } else if to > made[made.len() - 1].at + 1.0 { turns.push(Turning { at: to - s.start, x: a.ghost(r, .Slide).at.x }) }
+        if turns.len() < 2 { return }
+        let start = s.start
+        a.lay(s)
+        for i in 0..a.studio.draft.stones.len() { if a.studio.draft.stones[i].start == start {
+            if mode == TAIKO { a.studio.draft.straighten(i, to - start) } else { a.studio.draft.lay_turnings(i, turns) }
+            break
+        } }
+        return
+    }
+    if mode == 0 { to = a.studio.draft.snapped(a.studio.now, parts) }
+    if to <= s.start + 1.0 {
+        if mode != MANIA { return }
+        s.make = .Tap
+        s.end = s.start
+    } else { s.end = to }
+    a.lay(s)
+}
+
+// A drum roll is a slider whose place does not matter: it goes straight to the right.
+fn Draft.straighten(mut d: Draft, i: u64, lasts: f64) {
+    let far = lasts * d.velocity(d.stones[i].start)
+    let s = d.stones[i].clone()
+    s.shape = .Linear
+    s.path = [Bent { at: P { x: s.at.x + far.to_f32(), y: s.at.y } }]
+    s.length = far
+    s.span_out(1)
+    d.stones[i] = move s
+}

@@ -516,7 +516,7 @@ pub fn Board.speak(mut b: Board, at: f64, level: f32, rate: f64) needs { Mac } {
     }
 }
 
-pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {}, rig: Rig = Rig {}, gear: Gear = Gear {}, crate: Crate = Crate {} }
+pub struct Album { song: Option<u64> = .None, spots: Map<str, u64> = Map.new(), pics: Vec<Pic> = [], waits: Vec<u64> = [], first: u32 = PICTURES, look: Look = Look {}, rig: Rig = Rig {}, gear: Gear = Gear {}, crate: Crate = Crate {}, bare_mode: u64 = 0 }
 
 fn found(files: Map<str, str>, name: str) -> Option<str> {
     if files.lookup(name) is .Some(path) { return .Some(path) }

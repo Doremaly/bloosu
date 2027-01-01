@@ -1,0 +1,411 @@
+namespace bloosu
+
+// Saving, and the other ways a map gets into the editor and out of it.
+
+// A name that every system takes for a file.
+pub fn bare_name(text: str) -> str {
+    let out: Vec<u8> = []
+    for c in std.bytes.of_str(text) { if !is_odd(c) && c != '/' && c != '\\' { out.push(c) } }
+    let name = (std.text.from_utf8(out) ?? "").trim().clone()
+    while name.ends_with(".") { name = name[..name.len() - 1].trim().clone() }
+    if name.len() > 120 {
+        let end: u64 = 0
+        for (at, _) in name.char_indices() { if at <= 120 { end = at } }
+        name = name[..end].trim().clone()
+    }
+    name
+}
+
+pub fn Draft.file_name(d: Draft) -> str { "${bare_name("${d.value("Metadata", "Artist")} - ${d.value("Metadata", "Title")} (${d.value("Metadata", "Creator")}) [${d.value("Metadata", "Version")}]")}.osu" }
+
+fn free_folder(within: str, name: str) -> str needs { std.sys.Fs } {
+    let base = "$within/${if name.is_empty() { "map" } else { name.clone() }}"
+    let out = base.clone()
+    let n: u64 = 1
+    while std.sys.Fs.exists(out) catch { std.sys.IoError { .. } => false } {
+        n += 1
+        out = "$base $n"
+    }
+    out
+}
+
+// Makes a folder of its own for the map, with the files that are not maps. The library of osu! stays as it is.
+fn App.settle_folder(mut a: App) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !a.studio.dir.is_empty() { return }
+    let d = a.studio.draft
+    let dir = free_folder(own_songs(a.home), bare_name("${d.value("Metadata", "Artist")} - ${d.value("Metadata", "Title")}"))
+    std.sys.Fs.make_dir_all(dir)?
+    let names = [n.clone() for n in a.studio.files.keys_view()]
+    for name in names {
+        if name.ends_with(".osu") || !is_safe(name) { continue }
+        let from = a.studio.files.lookup(name) ?? ""
+        let to = "$dir/$name"
+        std.sys.Fs.make_dir_all(std.path.parent(to) ?? dir)?
+        std.sys.Fs.write_atomic(to, std.sys.Fs.read(from)?)?
+        a.studio.files.insert(name.clone(), move to)
+    }
+    a.studio.dir = dir
+    a.studio.file = ""
+}
+
+pub fn App.save_studio(mut a: App) -> bool needs { Mac, std.sys.Fs } {
+    a.studio.draft.renew_rests(a.studio.rests)
+    let moved = a.studio.dir.is_empty()
+    a.write_studio() catch { std.sys.IoError { path, .. } => {
+        a.say("cannot write $path")
+        return false
+    } }
+    a.studio.dirty = false
+    a.say(if moved { "saved as a map of your own. The one in osu! stays as it was" } else { "saved" })
+    a.reread_folder(a.studio.dir.clone(), a.studio.file.clone())
+    true
+}
+
+// Bloosu closes with changes that are not saved: they become a difficulty of their own, so the saved one stays as it was.
+fn App.rescue_draft(mut a: App) needs { std.sys.Fs } {
+    if !a.studio.dirty || a.studio.past.is_empty() || a.studio.draft.stones.is_empty() { return }
+    let name = a.studio.draft.value("Metadata", "Version")
+    a.studio.draft.put("Metadata", "Version", "$name (unsaved)")
+    a.studio.file = ""
+    a.studio.draft.renew_rests(a.studio.rests)
+    a.write_studio() catch { std.sys.IoError { .. } => {} }
+}
+
+fn App.write_studio(mut a: App) needs { std.sys.Fs } fails { std.sys.IoError } {
+    a.settle_folder()?
+    let to = "${a.studio.dir}/${a.studio.draft.file_name()}"
+    // Another difficulty with the same name is not written over.
+    let n: u64 = 1
+    while to != a.studio.file && std.sys.Fs.exists(to)? {
+        n += 1
+        to = "${a.studio.dir}/${n}-${a.studio.draft.file_name()}"
+    }
+    std.sys.Fs.write_atomic(to, std.bytes.of_str(a.studio.draft.text()))?
+    let old = a.studio.file.clone()
+    if !old.is_empty() && old != to && old.starts_with("${a.studio.dir}/") { std.sys.Fs.remove(old)? }
+    a.studio.file = to
+    a.studio.files = listed(a.studio.dir)
+}
+
+// Puts what a folder holds now in place of what the library knew of it, and chooses a map.
+fn App.reread_folder(mut a: App, dir: str, file: str) needs { Mac, std.sys.Fs } {
+    let songs = read_folder(dir)
+    if songs.is_empty() { return }
+    a.library.songs = [s.clone() for s in a.library.songs if s.folder != dir]
+    let _ = a.library.add(songs)
+    a.song = 0
+    a.chart = 0
+    a.heard = .None
+    a.trail = []
+    a.list_bare()
+    a.clear_filter()
+    a.sift()
+    for i in 0..a.library.songs.len() {
+        if a.library.songs[i].folder != dir { continue }
+        for k in 0..a.library.songs[i].charts.len() { if a.library.songs[i].charts[k].file == file {
+            a.choose(i, k)
+            return
+        } }
+    }
+    for i in 0..a.library.songs.len() { if a.library.songs[i].folder == dir {
+        a.choose(i, 0)
+        return
+    } }
+}
+
+fn App.export_studio(mut a: App) needs { Mac, std.sys.Fs } {
+    if (a.studio.dirty || a.studio.dir.is_empty()) && !a.save_studio() { return }
+    let to = a.pack_folder(a.studio.dir.clone()) catch {
+        std.sys.IoError { path, .. } => {
+            a.say("cannot write $path")
+            return
+        }
+        _ => {
+            a.say("this map is too large for an .osz file")
+            return
+        }
+    }
+    a.say("exported to $to")
+}
+
+fn App.pack_folder(a: App, dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    let out = zip.Archive.new()
+    let files = listed(dir)
+    for name in files.keys_view() {
+        let from = files.lookup(name) ?? ""
+        // The name as it is on the disk, with its capital letters.
+        let true_name = from[dir.len() + 1..]
+        out.put(true_name, std.sys.Fs.read(from)?, .Deflated)?
+    }
+    let into = "${folder(a.home)}/exports"
+    std.sys.Fs.make_dir_all(into)?
+    let d = a.studio.draft
+    let to = "$into/${bare_name("${d.value("Metadata", "Artist")} - ${d.value("Metadata", "Title")} (${d.value("Metadata", "Creator")})")}.osz"
+    std.sys.Fs.write_atomic(to, out.to_bytes())?
+    to
+}
+
+// Difficulties
+
+fn App.siblings(a: App) -> Vec<str> {
+    let out = [a.studio.files.lookup(n) ?? "" for n in a.studio.files.keys_view() if n.ends_with(".osu") && !n.contains("/")]
+    if a.studio.dir.is_empty() {
+        out = []
+        if a.song < a.library.songs.len() { for s in a.library.songs { if s.title == a.library.songs[a.song].title && s.mapper == a.library.songs[a.song].mapper && s.artist == a.library.songs[a.song].artist { for c in s.charts { out.push(c.file.clone()) } } } }
+    }
+    out.sort_by { a, b => a.cmp(b) }
+    out
+}
+
+fn App.next_draft(mut a: App) needs { Mac, std.sys.Fs } {
+    let all = a.siblings()
+    if all.len() < 2 {
+        a.say("this is the only difficulty")
+        return
+    }
+    let at: u64 = 0
+    for i in 0..all.len() { if all[i] == a.studio.file { at = i + 1 } }
+    let now = a.studio.now
+    let ward = a.studio.ward
+    a.edit_file(all[at % all.len()], a.studio.files.clone(), a.studio.dir.clone())
+    a.studio.ward = ward
+    a.seek_to(now)
+}
+
+// A new difficulty of the same song, empty or as a copy.
+fn App.new_chart(mut a: App, whole: bool) needs { Mac, std.sys.Fs } {
+    let d = a.studio.draft.clone()
+    let name = d.value("Metadata", "Version")
+    if whole { d.put("Metadata", "Version", "$name (copy)") } else {
+        d.stones = []
+        d.pins = [p for p in d.pins if p.red]
+        d.rests = []
+        d.put("Metadata", "Version", "New difficulty")
+        for (key, v) in [("HPDrainRate", "5"), ("OverallDifficulty", "5"), ("ApproachRate", "5"), ("SliderMultiplier", "1.4"), ("SliderTickRate", "1")] { d.put("Difficulty", key, v) }
+    }
+    d.put("Metadata", "BeatmapID", "0")
+    d.pick_none()
+    let now = a.studio.now
+    a.edit(move d, "", a.studio.files.clone(), a.studio.dir.clone())
+    a.studio.dirty = true
+    a.studio.ward = .Setup
+    a.seek_to(now)
+    a.say("name it and save it")
+}
+
+fn App.doom_chart(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.studio.dir.is_empty() || a.studio.file.is_empty() {
+        a.say("only the maps in Bloosu's own folder can be deleted here")
+        return
+    }
+    if !a.is_sure(.Doom, "Press again to delete ${a.studio.draft.value("Metadata", "Version")} for good") { return }
+    std.sys.Fs.remove(a.studio.file) catch { std.sys.IoError { path, .. } => {
+        a.say("cannot delete $path")
+        return
+    } }
+    a.studio.dirty = false
+    a.studio.files = listed(a.studio.dir)
+    let left = a.siblings()
+    if left.is_empty() {
+        let dir = a.studio.dir.clone()
+        let others = [s.clone() for s in a.library.songs if s.folder != dir]
+        if others.is_empty() {
+            a.say("deleted. It leaves the list when Bloosu starts again")
+            a.leave_studio()
+            return
+        }
+        a.discard(dir)
+        a.library.songs = others
+        a.song = 0
+        a.chart = 0
+        a.list_bare()
+        a.clear_filter()
+        a.sift()
+        let next = a.any_song()
+        a.choose(next, 0)
+        a.leave_studio()
+        return
+    }
+    a.reread_folder(a.studio.dir.clone(), left[0])
+    a.edit_file(left[0], a.studio.files.clone(), a.studio.dir.clone())
+}
+
+// New maps and new files
+
+fn is_sound(path: str) -> bool { plain(path).ends_with(".mp3") || plain(path).ends_with(".ogg") || plain(path).ends_with(".wav") || plain(path).ends_with(".flac") || plain(path).ends_with(".m4a") }
+
+fn is_picture(path: str) -> bool { plain(path).ends_with(".jpg") || plain(path).ends_with(".jpeg") || plain(path).ends_with(".png") }
+
+fn last_name(path: str) -> str {
+    let parts = path.replace("\\", "/").split("/")
+    parts[parts.len() - 1].clone()
+}
+
+// A song makes a new map. "Artist - Title.mp3" says who and what it is.
+fn App.new_map(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let name = last_name(path)
+    let stem = name[..name.rfind(".") ?? name.len()].clone()
+    let d = Draft.fresh_map(a.settings.rules, name, "")
+    let cut = stem.find(" - ") ?? stem.len()
+    let (artist, title) = if cut < stem.len() { (stem[..cut].trim().clone(), stem[cut + 3..].trim().clone()) } else { ("Unknown", stem.clone()) }
+    for (key, v) in [("Artist", artist.clone()), ("ArtistUnicode", artist), ("Title", title.clone()), ("TitleUnicode", title)] { d.put("Metadata", key, v) }
+    let files: Map<str, str> = Map.new()
+    files.insert(plain(name), path.clone())
+    a.edit(move d, "", files, "")
+    a.studio.dirty = true
+    a.studio.ward = .Setup
+    a.say("a new map. Set the tempo on the timing page")
+}
+
+// A file dropped on the editor or picked from it.
+fn App.bring_studio(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    if is_sound(path) {
+        // A song asked for on the setup page takes the place of the old one. Any other starts a new map.
+        if a.studio.wants || (a.studio.ward is .Setup && a.studio.song.is_empty()) { a.take_file(path, true) } else if !a.studio.dirty || a.is_sure(.NewMap, "The changes are not saved. Bring the song again to lose them") { a.new_map(path) }
+        return
+    }
+    if is_picture(path) || is_film(path) {
+        a.take_file(path, false)
+        return
+    }
+    a.say("this is not a song or a picture")
+}
+
+fn App.take_file(mut a: App, path: str, sound: bool) needs { Mac, std.sys.Fs } {
+    a.studio.wants = false
+    let name = last_name(path)
+    if !is_safe(name) {
+        a.say("the name of this file cannot be used in a map")
+        return
+    }
+    let from = path.clone()
+    if !a.studio.dir.is_empty() {
+        let to = "${a.studio.dir}/$name"
+        if to != path {
+            let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => {
+                a.say("cannot read $path")
+                return
+            } }
+            std.sys.Fs.write_atomic(to, bytes) catch { std.sys.IoError { .. } => {
+                a.say("cannot write $to")
+                return
+            } }
+        }
+        from = to
+    }
+    a.studio.edits()
+    a.studio.files.insert(plain(name), from)
+    if sound { a.studio.draft.put("General", "AudioFilename", name) } else if is_film(name) { a.studio.draft.hang_film(name) } else { a.studio.draft.hang(name) }
+    a.hang_files()
+}
+
+fn Draft.hang_film(mut d: Draft, name: str) {
+    let at = d.chapter(EVENTS)
+    let rest = [l.clone() for l in d.chapters[at].lines if !(l.starts_with("Video,") || l.starts_with("1,"))]
+    d.chapters[at].lines = rest
+    d.chapters[at].lines.push("Video,0,\"$name\"")
+}
+
+// Testing
+
+fn App.test_studio(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.studio.draft.stones.is_empty() {
+        a.say("there is nothing to play yet")
+        return
+    }
+    let now = a.studio_time(a.now)
+    if (a.studio.dirty || a.studio.dir.is_empty()) && !a.save_studio() { return }
+    let .Some((song, chart)) = a.chart_in(a.studio.file) else {
+        a.say("this map cannot be played")
+        return
+    }
+    Mac.song_roll(0)
+    a.studio.rolling = false
+    a.choose(song, chart)
+    let d = a.studio.draft
+    let from: u64 = 0
+    let map = Beatmap.modded(d.text(), Mods {}.in_mode(d.mode)) catch { _ => return }
+    for i in 0..map.objects.len() { if map.objects[i].end < now - 1.0 { from = std.num.min(i + 1, map.objects.len() - 1) } }
+    let drill = map.drill(0.0)
+    drill.from = from
+    a.studio.from = now
+    a.studio.tests = true
+    a.drill = .Some(move drill)
+    a.watching = .None
+    a.start()
+    if !(a.screen is .Play) { a.enter_studio() }
+}
+
+fn App.chart_in(a: App, file: str) -> Option<(u64, u64)> {
+    for i in 0..a.library.songs.len() { for k in 0..a.library.songs[i].charts.len() { if a.library.songs[i].charts[k].file == file { return .Some((i, k)) } } }
+    .None
+}
+
+// Checking
+
+fn App.check_studio(mut a: App) needs { Mac, std.sys.Fs } {
+    a.studio.draft.renew_rests(a.studio.rests)
+    let e = Estate { sound: !a.studio.song.is_empty(), back: !a.studio.back.is_empty(), long: a.studio.long }
+    e.sound_bytes = size_of(a.studio.song)
+    e.back_bytes = size_of(a.studio.back)
+    if !a.studio.back.is_empty() { if picture_size(a.studio.back) is .Some(p) {
+        e.wide = p.x
+        e.tall = p.y
+    } }
+    for name in a.studio.files.keys_view() {
+        if name.ends_with(".osb") { e.board = true }
+        let path = a.studio.files.lookup(name) ?? continue
+        if size_of(path) == 0 { e.empty.push(name.clone()) }
+    }
+    for path in a.siblings() { if path != a.studio.file { e.others.push(Draft.read(loose_text(path)) catch { _ => continue }) } }
+    let stars: f64 = 0.0
+    if !a.studio.draft.stones.is_empty() {
+        let map = Beatmap.modded(a.studio.draft.text(), Mods {}.in_mode(a.studio.draft.mode)) catch { _ => return }
+        let n = map.objects.len()
+        let rater = Rater.of(map)
+        rater.feed(map.mods, n)
+        stars = rater.strength(map, n).stars
+    }
+    a.studio.stars = stars
+    a.studio.faults = a.studio.draft.faults(e, stars)
+}
+
+fn size_of(path: str) -> u64 needs { std.sys.Fs } {
+    if path.is_empty() { return 0 }
+    (std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => return 0 }).len
+}
+
+// How large a picture is, from the head of its file.
+fn picture_size(path: str) -> Option<P> needs { std.sys.Fs } {
+    let b = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return .None }
+    sized_in(b)
+}
+
+pub fn sized_in(b: Vec<u8>) -> Option<P> {
+    let n = b.len()
+    if n > 24 && b[0] == 0x89 && b[1] == 0x50 {
+        return .Some(P { x: big(b, 18, 2).to_f32(), y: big(b, 22, 2).to_f32() })
+    }
+    if n < 4 || b[0] != 0xFF || b[1] != 0xD8 { return .None }
+    let at: u64 = 2
+    while at + 9 < n {
+        if b[at] != 0xFF {
+            at += 1
+            continue
+        }
+        let kind = b[at + 1]
+        if kind == 0xFF {
+            at += 1
+            continue
+        }
+        if kind >= 0xC0 && kind <= 0xCF && kind != 0xC4 && kind != 0xC8 && kind != 0xCC { return .Some(P { x: big(b, at + 7, 2).to_f32(), y: big(b, at + 5, 2).to_f32() }) }
+        if kind == 0xD8 || (kind >= 0xD0 && kind <= 0xD7) || kind == 1 { at += 2 } else { at += 2 + big(b, at + 2, 2) }
+    }
+    .None
+}
+
+fn big(b: Vec<u8>, at: u64, n: u64) -> u64 {
+    let out: u64 = 0
+    for i in at..at + n { out = (out << 8) | b[i].to_u64() }
+    out
+}

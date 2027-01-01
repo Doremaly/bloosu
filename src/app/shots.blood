@@ -169,6 +169,66 @@ fn App.shoot_mode(mut a: App, mut c: Paint, out: str, map: str, mode: u64, mods:
     }
 }
 
+// Pictures of the editor, used as one would use it.
+fn App.shoot_studio(mut a: App, mut c: Paint, out: str, map: str, mode: u64, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
+    a.turn_mode(mode)
+    a.watch(map)?
+    a.edit_chosen()
+    let r = c.room
+    let until = Mac.now() + 3.0
+    while Mac.now() < until {}
+    for t in times {
+        a.seek_to((std.num.parse_f64(t) ?? 0.0) * 1000.0)
+        a.shoot_desktop(mut c, "$out/edit-$t.png")?
+    }
+    let now = a.studio.now
+    let mid = a.studio.spot(r)
+    let p = P { x: mid.x + mid.w * 0.4, y: mid.y + mid.h * 0.45 }
+    let q = P { x: p.x + 90.0, y: p.y - 60.0 }
+    // A slider, half made.
+    a.studio.tool = .Some(Craft.Slide)
+    a.point(r, MOVED, 0, p)
+    a.shoot_desktop(mut c, "$out/edit-ghost.png")?
+    a.point(r, PRESSED, MOUSE, p)
+    a.point(r, MOVED, 0, q)
+    a.shoot_desktop(mut c, "$out/edit-making.png")?
+    a.point(r, RELEASED, MOUSE, q)
+    a.point(r, PRESSED, MOUSE, q)
+    a.point(r, RELEASED, MOUSE, q)
+    a.point(r, MOVED, 0, P { x: q.x + 80.0, y: q.y + 60.0 })
+    a.point(r, PRESSED, MOUSE + 1, P { x: q.x + 80.0, y: q.y + 60.0 })
+    a.point(r, RELEASED, MOUSE + 1, P { x: q.x + 80.0, y: q.y + 60.0 })
+    a.studio.tool = .None
+    a.seek_to(now)
+    a.shoot_desktop(mut c, "$out/edit-made.png")?
+    a.studio.draft.pick_none()
+    for i in 0..a.studio.draft.stones.len() { if (a.studio.draft.stones[i].start - now).abs() < 900.0 { a.studio.draft.stones[i].picked = true } }
+    a.shoot_desktop(mut c, "$out/edit-picked.png")?
+    for (ward, name) in [(Ward.Timing, "timing"), (.Setup, "setup"), (.Verify, "verify")] {
+        a.show_ward(ward)
+        a.shoot_desktop(mut c, "$out/edit-$name.png")?
+    }
+    // Saved, tested and back.
+    a.show_ward(.Compose)
+    a.test_studio()
+    a.play.entry = 1.0
+    c.start()
+    a.play.draw(mut c, a.look, a.settings, a.play.game.now)
+    shoot(c, "$out/edit-test.png")?
+    a.leave()
+    a.shoot_desktop(mut c, "$out/edit-back.png")?
+    a.export_studio()
+}
+
+fn App.shoot_desktop(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    c.start()
+    a.now = Mac.now()
+    a.passed = 10.0
+    a.tint(c.room)
+    a.tick_studio(mut c, a.now, a.now, 0.0)
+    shoot(c, path)?
+}
+
 pub fn take_shots(move library: Library, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
     if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
     let asks = name.split(":")
@@ -178,6 +238,10 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.height = c.room.h
     a.sift()
     a.rank()
+    if asks.len() == 3 && asks[2] == "edit" {
+        a.shoot_studio(mut c, out, asks[0], std.num.parse_u64(asks[1]) ?? 0, times)?
+        return
+    }
     if asks.len() == 3 {
         a.shoot_mode(mut c, out, asks[0], std.num.parse_u64(asks[1]) ?? 0, Mods.named(asks[2]) ?? Mods {}, times)?
         return

@@ -1,0 +1,200 @@
+namespace bloosu
+
+// The buttons of the editor. One list says where they are, what they do and how they look.
+
+@derive(Copy, Eq) pub enum Feat { Leave, Save, Export, NewMap, NewChart, Double, Doom, NextChart, Undo, Redo, Show(Ward), Take(Option<Craft>), Combo, Cry(u64), Bank(bool, u8), Spaced, Gridded, Grid, Part(bool), Apart(bool), Cut, Copy, Paste, Clone, Reverse, Flip(bool), Quarter(bool), Merge, Stream, Polygon, Corners(bool), Rounds(bool), Lean(bool), Roll, Pace(u64), Test, AddRed, AddGreen, CutLine, LineHere, Nudge(i64), Tap, Ticks, Along, Bookmark(bool), Preview, AddRest, CutRest, AddColour, CutColour, Check, Row(u64) }
+
+pub struct Peg { area: Area, feat: Feat, text: str = "", icon: u32 = 0, on: bool = false, tone: u32 = BRIGHT, off: bool = false }
+
+const WARDS: [(Ward, str); 4] = [(.Setup, "Setup"), (.Compose, "Compose"), (.Timing, "Timing"), (.Verify, "Verify")]
+const PACES: [f64; 4] = [0.25, 0.5, 0.75, 1.0]
+const TOOL_WORDS: [[str; 3]; 4] = [["Circle", "Slider", "Spinner"], ["Hit", "Drum roll", "Swell"], ["Fruit", "Juice stream", "Banana shower"], ["Note", "Hold note", ""]]
+const PIN_TALL: f32 = 26.0
+const FAULT_TALL: f32 = 28.0
+
+fn Studio.crafts(s: Studio) -> Vec<Craft> { if s.draft.mode == MANIA { [.Tap, .Long] } else { [.Tap, .Slide, .Spin] } }
+
+// Cells next to each other in a row.
+fn cells(x: f32, y: f32, w: f32, h: f32, n: u64) -> Vec<Area> {
+    let one = (w - 4.0 * (n - 1).to_f32()) / n.to_f32()
+    [Area { x: x + i.to_f32() * (one + 4.0), y, w: one, h } for i in 0..n]
+}
+
+pub fn App.pegs(a: App, r: Room) -> Vec<Peg> {
+    let s = a.studio
+    let out: Vec<Peg> = []
+    let (x, top) = (6.0f32, 4.0f32)
+    for (feat, text, wide, off) in [(Feat.Leave, "Back", 52.0f32, false), (.Save, if s.dirty { "Save *" } else { "Save" }, 56.0, false), (.Export, "Export", 58.0, false), (.Undo, "Undo", 50.0, s.past.is_empty()), (.Redo, "Redo", 50.0, s.later.is_empty())] {
+        out.push(Peg { area: Area { x, y: top, w: wide, h: 26.0 }, feat, text: text.clone(), tone: if feat is .Save && s.dirty { PINK } else { BRIGHT }, off })
+        x += wide + 4.0
+    }
+    let x = r.w / 2.0 - 180.0
+    for (ward, name) in WARDS {
+        out.push(Peg { area: Area { x, y: top, w: 86.0, h: 26.0 }, feat: .Show(ward), text: name.clone(), on: s.ward == ward })
+        x += 90.0
+    }
+    let x = r.w - 6.0
+    for (feat, text, wide) in [(Feat.NewMap, "New map", 68.0f32), (.NewChart, "New difficulty", 100.0), (.Double, "Copy", 46.0), (.Doom, "Delete", 52.0), (.NextChart, "Next", 44.0)] {
+        x -= wide
+        out.push(Peg { area: Area { x, y: top, w: wide, h: 26.0 }, feat, text: text.clone(), tone: if feat is .Doom && s.sure == .Some(feat) { BAD } else { BRIGHT } })
+        x -= 4.0
+    }
+    let y = r.h - FOOT_BAR + 8.0
+    let x = r.w - 322.0
+    out.push(Peg { area: Area { x, y, w: 42.0, h: 42.0 }, feat: .Roll, icon: if s.rolling { ICON_PAUSE } else { ICON_PLAY }, tone: PINK })
+    let row1 = cells(x + 48.0, y + 8.0, 176.0, 26.0, 4)
+    for i in 0..row1.len() {
+        let c = row1[i]
+        out.push(Peg { area: c, feat: .Pace(i), text: "${fixed(PACES[i] * 100.0, 0)}%", on: s.speed == PACES[i] })
+    }
+    out.push(Peg { area: Area { x: x + 232.0, y, w: 84.0, h: 42.0 }, feat: .Test, text: "Test", icon: ICON_EYE, tone: PURPLE })
+    match s.ward {
+        .Compose => a.compose_pegs(r, mut out),
+        .Timing => a.timing_pegs(r, mut out),
+        .Setup => a.setup_pegs(r, mut out),
+        .Verify => {
+            out.push(Peg { area: Area { x: 24.0, y: HEAD_BAR + 12.0, w: 120.0, h: 28.0 }, feat: .Check, text: "Check again", icon: 0 })
+            for i in 0..s.faults.len() {
+                let y = HEAD_BAR + 76.0 + i.to_f32() * FAULT_TALL - s.slid
+                if y > HEAD_BAR + 50.0 && y < r.h - FOOT_BAR { out.push(Peg { area: Area { x: 24.0, y, w: r.w - 48.0, h: FAULT_TALL - 2.0 }, feat: .Row(i), tone: RAISED }) }
+            }
+        }
+    }
+    out
+}
+
+fn App.compose_pegs(a: App, r: Room, mut out: Vec<Peg>) {
+    let s = a.studio
+    let (x, w) = (8.0f32, LEFT_BAR - 16.0)
+    let y = HEAD_BAR + ROAD + 24.0
+    out.push(Peg { area: Area { x, y, w, h: 28.0 }, feat: .Take(.None), text: "1  Select", on: s.tool is .None })
+    y += 31.0
+    let crafts = s.crafts()
+    for i in 0..crafts.len() {
+        out.push(Peg { area: Area { x, y, w, h: 28.0 }, feat: .Take(.Some(crafts[i])), text: "${i + 2}  ${TOOL_WORDS[s.draft.mode][i]}", on: s.tool == .Some(crafts[i]) })
+        y += 31.0
+    }
+    y += 22.0
+    let picked = s.first_picked()
+    let (fresh, sound, bank) = if picked is .Some(i) { (s.draft.stones[i].fresh, s.draft.stones[i].sound, s.draft.stones[i].bank) } else { (s.fresh, s.sound, s.bank) }
+    if s.draft.mode == 0 || s.draft.mode == CATCH {
+        out.push(Peg { area: Area { x, y, w, h: 26.0 }, feat: .Combo, text: "Q  New combo", on: fresh })
+        y += 29.0
+    }
+    let drums = s.draft.mode == TAIKO
+    for (bit, word) in [(2u64, if drums { "W  Rim" } else { "W  Whistle" }), (4, if drums { "E  Strong" } else { "E  Finish" }), (8, "R  Clap")] {
+        if drums && bit == 8 { continue }
+        out.push(Peg { area: Area { x, y, w, h: 26.0 }, feat: .Cry(bit), text: word.clone(), on: if drums && bit == 2 { sound & 10 != 0 } else { sound & bit != 0 } })
+        y += 29.0
+    }
+    for more in [false, true] {
+        y += 16.0
+        let row2 = cells(x, y, w, 24.0, 4)
+        for i in 0..row2.len() {
+            let c = row2[i]
+            out.push(Peg { area: c, feat: .Bank(more, i.to_u8()), text: ["A", "N", "S", "D"][i].clone(), on: (if more { bank.more } else { bank.hit }).to_u64() == i })
+        }
+        y += 28.0
+    }
+    if s.draft.mode == 0 {
+        y += 6.0
+        out.push(Peg { area: Area { x, y, w, h: 26.0 }, feat: .Gridded, text: "T  Grid snap", on: s.gridded })
+        y += 29.0
+        out.push(Peg { area: Area { x, y, w, h: 26.0 }, feat: .Spaced, text: "Y  Distance snap", on: s.spaced })
+    }
+    let (x, w) = (r.w - RIGHT_BAR + 10.0, RIGHT_BAR - 20.0)
+    let y = HEAD_BAR + ROAD + 10.0
+    out.push(Peg { area: Area { x: x + w - 56.0, y, w: 26.0, h: 24.0 }, feat: .Part(false), text: "−" })
+    out.push(Peg { area: Area { x: x + w - 26.0, y, w: 26.0, h: 24.0 }, feat: .Part(true), text: "+" })
+    y += 28.0
+    if s.draft.mode == 0 || s.draft.mode == CATCH {
+        out.push(Peg { area: Area { x: x + w - 56.0, y, w: 26.0, h: 24.0 }, feat: .Apart(false), text: "−" })
+        out.push(Peg { area: Area { x: x + w - 26.0, y, w: 26.0, h: 24.0 }, feat: .Apart(true), text: "+" })
+        y += 28.0
+    }
+    if s.draft.mode == 0 { out.push(Peg { area: Area { x: x + w - 56.0, y, w: 56.0, h: 24.0 }, feat: .Grid, text: "G  next" }) }
+    y = HEAD_BAR + ROAD + 102.0
+    let none = picked is .None
+    if none {
+        if s.draft.mode == 0 {
+            let row3: [Feat; 6] = [Feat.Corners(false), .Corners(true), .Rounds(false), .Rounds(true), .Lean(false), .Lean(true)]
+            for i in 0..row3.len() {
+                let feat = row3[i]
+                out.push(Peg { area: Area { x: x + w - (if i % 2 == 0 { 56.0 } else { 26.0 }), y: y + 26.0 + (i / 2).to_f32() * 28.0, w: 26.0, h: 24.0 }, feat, text: if i % 2 == 0 { "−" } else { "+" } })
+            }
+            out.push(Peg { area: Area { x, y: y + 112.0, w, h: 28.0 }, feat: .Polygon, text: "Make a polygon" })
+        }
+        return
+    }
+    let flat = s.draft.mode == 0
+    let rows: Vec<Vec<(Feat, str, bool)>> = [
+        [(.Cut, "Delete", false), (.Copy, "Copy", false), (.Clone, "Clone", false)],
+        [(.Flip(true), "Flip ↔", s.draft.mode == TAIKO), (.Flip(false), "Flip ↕", !(flat || s.draft.mode == MANIA)), (.Reverse, "Reverse", false)],
+        [(.Quarter(false), "⟲ 90°", !flat), (.Quarter(true), "⟳ 90°", !flat)],
+        [(.Merge, "Merge", !s.draft.can_merge()), (.Stream, "To stream", !a.has_slides())],
+    ]
+    y += 2.0
+    for i in 0..rows.len() {
+        let areas = cells(x, y, w, 26.0, rows[i].len())
+        for k in 0..rows[i].len() { out.push(Peg { area: areas[k], feat: rows[i][k].0, text: rows[i][k].1.clone(), off: rows[i][k].2 }) }
+        y += 30.0
+    }
+}
+
+fn App.has_slides(a: App) -> bool {
+    if a.studio.draft.mode == MANIA { return false }
+    for s in a.studio.draft.stones { if s.picked && s.make is .Slide { return true } }
+    false
+}
+
+fn App.timing_pegs(a: App, r: Room, mut out: Vec<Peg>) {
+    let s = a.studio
+    let list = pins_area(r)
+    for i in 0..s.draft.pins.len() {
+        let y = list.y + i.to_f32() * PIN_TALL - s.slid
+        if y > list.y - PIN_TALL && y < list.y + list.h { out.push(Peg { area: Area { x: list.x, y, w: list.w, h: PIN_TALL - 2.0 }, feat: .Row(i), on: i == s.line, tone: RAISED }) }
+    }
+    let y = list.y - 38.0
+    let row4 = cells(list.x, y, list.w, 28.0, 3)
+    for i in 0..row4.len() {
+        let c = row4[i]
+        out.push(Peg { area: c, feat: [Feat.AddRed, .AddGreen, .CutLine][i], text: ["Add tempo", "Add speed", "Delete"][i].clone(), off: i == 2 && !s.line_ok() })
+    }
+    let x = list.x + list.w + 24.0
+    let w = (r.w - x - 24.0).min(440.0)
+    if s.line_ok() {
+        let red = s.draft.pins[s.line].red
+        let y = list.y + (if red { 8.0 } else { 6.0 }) * BLANK_TALL + 14.0
+        let row5 = cells(x, y, w, 28.0, 5)
+        for i in 0..row5.len() {
+            let c = row5[i]
+            out.push(Peg { area: c, feat: [Feat.Nudge(-10), .Nudge(-1), .LineHere, .Nudge(1), .Nudge(10)][i], text: ["−10 ms", "−1 ms", "To now", "+1 ms", "+10 ms"][i].clone() })
+        }
+        if red {
+            out.push(Peg { area: Area { x, y: y + 34.0, w, h: 28.0 }, feat: .Along, text: "Move the objects along", on: s.along })
+            out.push(Peg { area: Area { x, y: y + 72.0, w, h: 54.0 }, feat: .Tap, text: if s.taps.len() < 2 { "Tap the beat here or with T" } else { "Tap  ${fixed(s.tapped(), 2)} BPM" }, tone: PINK })
+        }
+    }
+    let y = r.h - FOOT_BAR - 40.0
+    let row6 = cells(x, y, w, 28.0, 4)
+    for i in 0..row6.len() {
+        let c = row6[i]
+        out.push(Peg { area: c, feat: [Feat.Ticks, .Preview, .AddRest, .CutRest][i], text: ["Metronome", "Preview here", "Add break", "Delete break"][i].clone(), on: i == 0 && s.ticks })
+    }
+}
+
+fn App.setup_pegs(a: App, r: Room, mut out: Vec<Peg>) {
+    let s = a.studio
+    let w = setup_column(r)
+    let y = HEAD_BAR + 46.0 - s.slid + 11.0 * BLANK_TALL + 80.0 + ((s.draft.colours().len() + 1) / 2).to_f32() * BLANK_TALL
+    let areas = cells(r.w / 2.0 - w - 12.0, y, w, 28.0, 2)
+    out.push(Peg { area: areas[0], feat: .AddColour, text: "Add a combo colour", off: s.draft.colours().len() >= 8 })
+    out.push(Peg { area: areas[1], feat: .CutColour, text: "Remove the last one", off: s.draft.colours().is_empty() })
+}
+
+// The tempo of the taps.
+pub fn Studio.tapped(s: Studio) -> f64 {
+    let n = s.taps.len()
+    if n < 2 { return 0.0 }
+    60000.0 * (n - 1).to_f64() / (s.taps[n - 1] - s.taps[0]).max(1.0)
+}

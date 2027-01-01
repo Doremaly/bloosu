@@ -1,0 +1,400 @@
+namespace bloosu
+
+// The editor. It works on a draft of its own and never writes to the folders of osu!lazer or osu!stable.
+
+@derive(Copy, Eq) pub enum Ward { Compose, Timing, Setup, Verify }
+
+// What the mouse is doing while a button is down.
+@derive(Copy) pub enum Grasp {
+    Free,
+    Seek,
+    Frame(P),
+    Span(f64),
+    Move(P, f64, u64),
+    Shift(f64, f64),
+    End(u64),
+    Point(u64),
+    Size(P, P),
+    Turn(P, f64),
+    Until,
+    Scrub(u64, f32, f64),
+}
+
+pub struct Studio {
+    draft: Draft = Draft {}
+    past: Vec<Draft> = []
+    later: Vec<Draft> = []
+    ward: Ward = .Compose
+    tool: Option<Craft> = .None
+    parts: u64 = 4
+    zoom: f64 = 0.2
+    apart: f64 = 1.0
+    spaced: bool = false
+    gridded: bool = false
+    grid: f64 = 32.0
+    fresh: bool = false
+    sound: u64 = 0
+    bank: Bank = Bank {}
+    dir: str = ""
+    file: str = ""
+    files: Map<str, str> = Map.new()
+    song: str = ""
+    back: str = ""
+    dirty: bool = false
+    rests: Vec<Rest> = []
+    now: f64 = 0.0
+    rolling: bool = false
+    speed: f64 = 1.0
+    long: f64 = 0.0
+    shell: Beatmap = Beatmap {}
+    full: Vec<Object> = []
+    till: f64 = 0.0
+    stale: bool = true
+    torn: bool = true
+    grasp: Grasp = .Free
+    moved: bool = false
+    making: Option<Stone> = .None
+    made: Vec<Turning> = []
+    typing: Option<u64> = .None
+    text: str = ""
+    slid: f32 = 0.0
+    line: u64 = NOWHERE
+    along: bool = true
+    taps: Vec<f64> = []
+    ticks: bool = true
+    beat: f64 = 0.0
+    faults: Vec<Fault> = []
+    sure: Option<Feat> = .None
+    sure_at: f64 = 0.0
+    stars: f64 = 0.0
+    clip: Vec<Stone> = []
+    bits: u32 = 0
+    tests: bool = false
+    from: f64 = 0.0
+    level: f32 = 0.0
+    wants: bool = false
+    corners: u64 = 3
+    rounds: u64 = 1
+    lean: f64 = 0.0
+}
+
+const UNDOS: u64 = 60
+const ROAD_BEHIND: f64 = 3000.0
+const ROAD_AHEAD: f64 = 15000.0
+const AFAR: f64 = 100000000.0
+const PARTINGS: [u64; 9] = [1, 2, 3, 4, 6, 8, 12, 16, 5]
+const GRIDS: [f64; 4] = [4.0, 8.0, 16.0, 32.0]
+const STAYS: f64 = 700.0
+const SURE_FOR: f64 = 4.0
+const HEAD_BAR: f32 = 34.0
+const ROAD: f32 = 84.0
+const FOOT_BAR: f32 = 58.0
+const LEFT_BAR: f32 = 132.0
+const RIGHT_BAR: f32 = 224.0
+const SHIFT_BIT: u32 = 1
+const CONTROL_BIT: u32 = 2
+const COMMAND_BIT: u32 = 4
+
+fn Studio.spot(s: Studio, r: Room) -> Area {
+    if s.ward is .Compose { return Area { x: LEFT_BAR, y: HEAD_BAR + ROAD, w: r.w - LEFT_BAR - RIGHT_BAR, h: r.h - HEAD_BAR - ROAD - FOOT_BAR } }
+    let top = HEAD_BAR + (if s.ward is .Timing { ROAD } else { 0.0 })
+    Area { x: 0.0, y: top, w: r.w, h: r.h - top - FOOT_BAR }
+}
+
+fn road_area(r: Room) -> Area { Area { x: 0.0, y: HEAD_BAR, w: r.w, h: ROAD } }
+
+fn overview_area(r: Room) -> Area { Area { x: 128.0, y: r.h - FOOT_BAR + 8.0, w: r.w - 128.0 - 330.0, h: FOOT_BAR - 16.0 } }
+
+fn Studio.has_road(s: Studio) -> bool { s.ward is .Compose | .Timing }
+
+fn Studio.held(s: Studio, bit: u32) -> bool { s.bits & bit != 0 }
+
+fn own_songs(home: str) -> str { "${folder(home)}/Songs" }
+
+// Undo
+
+fn Studio.mark(mut s: Studio) {
+    s.past.push(s.draft.clone())
+    if s.past.len() > UNDOS { s.past = s.past.slice(s.past.len() - UNDOS, s.past.len()) }
+    s.later = []
+}
+
+fn Studio.changed(mut s: Studio) {
+    s.dirty = true
+    s.stale = true
+    s.faults = []
+}
+
+// Before every change that is done at once.
+fn Studio.edits(mut s: Studio) {
+    s.mark()
+    s.changed()
+}
+
+fn Studio.undo(mut s: Studio) {
+    let last = s.past.pop() ?? return
+    s.later.push(std.mem.replace(mut s.draft, last))
+    s.changed()
+}
+
+fn Studio.redo(mut s: Studio) {
+    let next = s.later.pop() ?? return
+    s.past.push(std.mem.replace(mut s.draft, next))
+    s.changed()
+}
+
+fn Studio.original(s: Studio) -> Draft { if s.past.is_empty() { s.draft.clone() } else { s.past[s.past.len() - 1].clone() } }
+
+// Opening and closing
+
+fn App.edit_chosen(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.library.songs.is_empty() { return }
+    let (song, chart) = (a.song, a.chart)
+    a.library.open(song)
+    let file = a.library.songs[song].charts[chart].file.clone()
+    a.edit_file(file, a.library.songs[song].files.clone(), a.library.songs[song].folder.clone())
+}
+
+fn App.edit_file(mut a: App, file: str, files: Map<str, str>, dir: str) needs { Mac, std.sys.Fs } {
+    let draft = Draft.read(loose_text(file)) catch { _ => {
+        a.say("this map cannot be read")
+        return
+    } }
+    a.edit(move draft, file, files, if dir.starts_with("${own_songs(a.home)}/") { dir } else { "" })
+}
+
+pub fn App.edit(mut a: App, move draft: Draft, file: str, files: Map<str, str>, dir: str) needs { Mac, std.sys.Fs } {
+    let parts = draft.number("Editor", "BeatDivisor", 4.0).clamp(1.0, 16.0).round().to_u64()
+    let s = Studio { parts, apart: draft.number("Editor", "DistanceSpacing", 1.0).clamp(0.1, 6.0), grid: draft.number("Editor", "GridSize", 32.0).clamp(4.0, 32.0), file: file.clone(), files: files.clone(), dir: dir.clone(), clip: a.studio.clip.clone(), tool: .None }
+    s.zoom = 0.2 * draft.number("Editor", "TimelineZoom", 1.0).clamp(0.25, 5.0)
+    s.rests = draft.own_rests()
+    if !draft.stones.is_empty() { s.now = draft.stones[0].start }
+    s.draft = move draft
+    a.studio = move s
+    let mode = a.studio.draft.mode
+    if a.settings.rules != mode { a.turn_mode(mode) }
+    a.hang_files()
+    a.enter_studio()
+}
+
+// Finds the sound and the picture and shows them.
+fn App.hang_files(mut a: App) needs { Mac } {
+    a.studio.song = a.studio.files.lookup(plain(a.studio.draft.value("General", "AudioFilename"))) ?? ""
+    a.studio.back = a.studio.files.lookup(plain(a.studio.draft.back())) ?? ""
+    a.studio.long = 0.0
+    Mac.peaks_open(a.studio.song)
+    if !a.studio.back.is_empty() {
+        Mac.cover(a.studio.back)
+        a.back = a.studio.back.clone()
+    }
+}
+
+// Also the way back from a test.
+fn App.enter_studio(mut a: App) needs { Mac } {
+    if a.studio.tests { a.studio.now = a.studio.from }
+    a.studio.tests = false
+    a.studio.rolling = false
+    a.studio.stale = true
+    a.drill = .None
+    a.watching = .None
+    Mac.song_start(a.studio.song, a.studio.now, 1.0, 1.0, 0)
+    Mac.song_roll(0)
+    a.go(.Studio)
+    a.kit.open(a.studio.files)
+    a.play.album.close()
+}
+
+fn App.leave_studio(mut a: App) needs { Mac, std.sys.Fs } {
+    Mac.song_roll(0)
+    a.studio.rolling = false
+    a.heard = .None
+    a.held = false
+    a.back = ""
+    a.kit.map = Map.new()
+    if a.library.songs.is_empty() { a.go(.Menu) } else {
+        a.resift()
+        a.go(.Select)
+        a.hang_back()
+    }
+}
+
+// The draft as it is played. An empty map gets one object far away, since a map needs one.
+fn Studio.renew(mut s: Studio) {
+    s.stale = false
+    s.torn = true
+    s.draft.renew_rests(s.rests)
+    let text = s.draft.text()
+    if s.draft.stones.is_empty() { text.push("${s.draft.lane_spot(0).x},192,$AFAR,1,0\r\n") }
+    let map = Beatmap.modded(text, Mods {}.in_mode(s.draft.mode)) catch { _ => return }
+    s.full = std.mem.replace(mut map.objects, [])
+    s.shell = move map
+}
+
+fn App.hang_window(mut a: App) needs { Mac } {
+    a.studio.torn = false
+    let n = a.studio.full.len()
+    if n == 0 { return }
+    let now = a.studio.now
+    let (lo, hi) = (0u64, 0u64)
+    while lo + 1 < n && a.studio.full[lo].end < now - ROAD_BEHIND { lo += 1 }
+    hi = lo + 1
+    while hi < n && a.studio.full[hi].start < now + ROAD_AHEAD { hi += 1 }
+    let map = a.studio.shell.clone()
+    map.objects = a.studio.full.slice(lo, hi)
+    if map.mode == CATCH {
+        // A fruit that gives speed names the next one by its place.
+        for i in 0..map.objects.len() {
+            if !map.objects[i].big { continue }
+            let next = map.objects[i].extra
+            if next < lo || next >= hi { map.objects[i].big = false } else { map.objects[i].extra = next - lo }
+        }
+    }
+    map.film = ""
+    if map.colours.is_empty() || !a.settings.map_colours { map.colours = a.look.colours.clone() }
+    let album = std.mem.replace(mut a.play.album, Album {})
+    let play = Play.new(move map)
+    play.reel = .Some(play.game.map.perform())
+    play.album = move album
+    play.entry = 1.0
+    if play.album.song != .Some(EDITED) || play.album.bare_mode != a.studio.draft.mode {
+        play.album.dress(a.look, a.settings, a.studio.files, a.skin_files(), play.game.map)
+        play.album.rig = Rig {}
+        play.album.song = .Some(EDITED)
+        play.album.bare_mode = a.studio.draft.mode
+    }
+    a.kit.study(play.game.map, a.studio.files)
+    play.reach(now)
+    play.drain(a.kit, 0.0, 0.0)
+    for _ in 0..8u32 { play.settle(100.0) }
+    a.play = move play
+    a.studio.till = now + ROAD_AHEAD - 6000.0
+}
+
+const EDITED: u64 = NOWHERE - 7
+
+// Time
+
+fn App.studio_time(a: App, host: f64) -> f64 needs { Mac } { if a.studio.rolling { Mac.song_at(host) } else { a.studio.now } }
+
+fn App.seek_to(mut a: App, at: f64) needs { Mac } {
+    let end = a.studio.end()
+    a.studio.now = at.clamp(0.0, end)
+    a.studio.torn = true
+    a.studio.beat = a.studio.now
+    hush()
+    if a.studio.rolling { a.roll_song() }
+}
+
+fn App.roll_song(mut a: App) needs { Mac } {
+    Mac.song_start(a.studio.song, a.studio.now, 1.0, a.studio.speed, 0)
+    a.studio.rolling = true
+}
+
+fn App.flip_roll(mut a: App) needs { Mac } {
+    if a.studio.rolling {
+        let at = Mac.song_at(Mac.now())
+        Mac.song_roll(0)
+        hush()
+        a.studio.rolling = false
+        a.studio.now = at.clamp(0.0, a.studio.end())
+        a.studio.torn = true
+        return
+    }
+    if a.studio.now >= a.studio.end() - 50.0 { a.seek_to(0.0) }
+    a.studio.beat = a.studio.now
+    a.roll_song()
+}
+
+fn Studio.end(s: Studio) -> f64 {
+    let out = s.long.max(1000.0)
+    let n = s.draft.stones.len()
+    if n > 0 { out = out.max(s.draft.end_of(s.draft.stones[n - 1])) }
+    out
+}
+
+fn App.step_time(mut a: App, ahead: bool, times: u64) needs { Mac } {
+    let at = a.studio_time(a.now)
+    for _ in 0..times { at = a.studio.draft.stepped(at, a.studio.parts, ahead) }
+    a.seek_to(at)
+}
+
+fn App.step_part(mut a: App, up: bool) {
+    let at: u64 = 3
+    let order: [u64; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 16]
+    for i in 0..order.len() { if order[i] <= a.studio.parts { at = i } }
+    a.studio.parts = order[if up { std.num.min(at + 1, order.len() - 1) } else if at > 0 { at - 1 } else { 0 }]
+    a.studio.draft.put("Editor", "BeatDivisor", "${a.studio.parts}")
+    a.studio.dirty = true
+}
+
+fn App.next_bookmark(mut a: App, ahead: bool) needs { Mac } {
+    let now = a.studio_time(a.now)
+    let best: Option<f64> = .None
+    for at in a.studio.draft.bookmarks() {
+        if ahead && at > now + 2.0 { best = .Some(if best is .Some(b) { b.min(at) } else { at }) }
+        if !ahead && at < now - 2.0 { best = .Some(if best is .Some(b) { b.max(at) } else { at }) }
+    }
+    if best is .Some(at) { a.seek_to(at) }
+}
+
+fn App.bookmark(mut a: App, adds: bool) needs { Mac } {
+    let now = a.studio_time(a.now).round()
+    a.studio.edits()
+    let all = a.studio.draft.bookmarks()
+    if adds { if !all.contains(now) { all.push(now) } } else {
+        let near: Option<f64> = .None
+        for at in all { if (at - now).abs() < (if near is .Some(b) { (b - now).abs() } else { 2000.0 }) { near = .Some(at) } }
+        all = [at for at in all if near != .Some(at)]
+    }
+    a.studio.draft.keep_bookmarks(all)
+}
+
+pub fn App.tick_studio(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
+    a.take_dropped()
+    let none: Vec<f32> = []
+    let heard = Mac.peaks(0, mut none).to_f64() * 5.0
+    if heard > a.studio.long { a.studio.long = heard }
+    if a.studio.stale { a.studio.renew() }
+    if a.studio.rolling {
+        let live = Mac.song_at(now)
+        if live < a.studio.now - 200.0 || live > a.studio.till { a.studio.torn = true }
+        a.studio.now = a.studio.now.max(live)
+        if Mac.song_over() != 0 || live > a.studio.end() + 200.0 { a.flip_roll() }
+    }
+    if a.studio.torn { a.hang_window() }
+    if a.studio.rolling && a.studio.full.len() > 0 {
+        let level = a.settings.level()
+        a.play.reach(a.studio.now)
+        a.play.drain(a.kit, if a.studio.ward is .Timing && a.studio.ticks { 0.0 } else { level }, 0.0)
+        a.play.game.hum(a.kit, level)
+        a.play.settle(gone * 1000.0)
+        if a.studio.ward is .Timing && a.studio.ticks { a.metronome(level) }
+    }
+    let seen = if a.studio.rolling { Mac.song_at(due).max(a.studio.now) } else { a.studio.now }
+    a.studio.level = glide(a.studio.level, 1.0, a.passed, 0.1)
+    a.draw_studio(mut c, seen)
+}
+
+// Ticks on every beat and louder on the first of a bar.
+fn App.metronome(mut a: App, level: f32) needs { Mac } {
+    let p = a.studio.draft.tempo_at(a.studio.now)
+    let n = ((a.studio.now - p.at) / p.length()).floor()
+    let at = p.at + n * p.length()
+    if at > a.studio.beat + 1.0 {
+        let first = (n % p.meter.to_f64() + p.meter.to_f64()) % p.meter.to_f64() == 0.0
+        Mac.hit(if first { CLICK } else { TICK }, level * 1.4, 0.0, 0.0)
+        a.studio.beat = at
+    }
+}
+
+// Asks once more before something is lost.
+fn App.is_sure(mut a: App, f: Feat, text: str) -> bool needs { Mac } {
+    if a.studio.sure == .Some(f) && a.now - a.studio.sure_at < SURE_FOR {
+        a.studio.sure = .None
+        return true
+    }
+    a.studio.sure = .Some(f)
+    a.studio.sure_at = a.now
+    a.say(text)
+    false
+}

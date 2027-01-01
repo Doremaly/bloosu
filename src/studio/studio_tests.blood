@@ -1,0 +1,196 @@
+namespace bloosu
+
+const SKETCH: str = "osu file format v14\r\n\r\n[General]\r\nAudioFilename: a.mp3\r\nMode: 0\r\n\r\n[Editor]\r\nBookmarks: 2000,500\r\nDistanceSpacing: 1\r\nBeatDivisor: 4\r\nGridSize: 4\r\n\r\n[Metadata]\r\nTitle:T\r\nArtist:A\r\nCreator:C\r\nVersion:V\r\n\r\n[Difficulty]\r\nHPDrainRate:5\r\nCircleSize:4\r\nOverallDifficulty:5\r\nApproachRate:5\r\nSliderMultiplier:1\r\nSliderTickRate:1\r\n\r\n[Events]\r\n0,0,\"b.jpg\",0,0\r\n\r\n[TimingPoints]\r\n0,500,4,2,0,60,1,0\r\n\r\n[HitObjects]\r\n100,100,1000,5,0,0:0:0:0:\r\n200,100,1500,1,2,0:0:0:0:\r\n200,200,2000,2,0,L|300:200,1,100\r\n"
+
+fn sketched() -> App fails { BadMap } {
+    let a = three_songs()
+    a.studio = Studio { draft: Draft.read(SKETCH)?, now: 1000.0, long: 60000.0 }
+    a.studio.renew()
+    a.screen = .Studio
+    a
+}
+
+test "a file that was read and written says the same" {
+    let d = Draft.read(SKETCH)?
+    assert d.stones.len() == 3 && d.pins.len() == 1 && d.bookmarks().len() == 2 && d.back() == "b.jpg"
+    let again = Draft.read(d.text())?
+    assert again.text() == d.text() && again.stones[2].length == 100.0 && again.stones[1].sound == 2 && again.stones[0].fresh
+}
+
+test "the beat grid: nearest line, next and last" {
+    let d = Draft.read(SKETCH)?
+    assert d.snapped(1060.0, 4) == 1000.0 && d.snapped(1070.0, 4) == 1125.0
+    assert d.stepped(1000.0, 4, true) == 1125.0 && d.stepped(1000.0, 4, false) == 875.0 && d.stepped(1010.0, 2, false) == 1000.0
+    assert part_named(0, 4) == 1 && part_named(2, 4) == 2 && part_named(3, 4) == 4 && part_named(-1, 4) == 4 && part_named(4, 12) == 3
+    assert clock_ms(65004.0) == "01:05:004"
+}
+
+test "a slider lasts by its length, the tempo and the speed" {
+    let d = Draft.read(SKETCH)?
+    assert d.end_of(d.stones[2]) == 2500.0
+    d.hasten(2, 2.0)
+    assert d.end_of(d.stones[2]) == 2250.0 && d.pins.len() >= 2
+}
+
+test "what is picked moves, turns and stays in the field" {
+    let d = Draft.read(SKETCH)?
+    d.pick_all()
+    d.move_picked(P { x: 10.0, y: -5.0 })
+    assert d.stones[0].at == P { x: 110.0, y: 95.0 } && d.stones[2].path[0].at == P { x: 310.0, y: 195.0 }
+    d.move_picked(P { x: 9999.0 })
+    let (_, hi) = d.bounds() ?? (P {}, P {})
+    assert hi.x <= 512.0
+    let before = d.text()
+    d.flip(true, true)
+    d.flip(true, true)
+    assert d.text() == before
+    d.pick_none()
+    d.stones[0].picked = true
+    d.cut_picked()
+    assert d.stones.len() == 2
+}
+
+test "reversed twice is as it was" {
+    let d = Draft.read(SKETCH)?
+    d.pick_all()
+    let before = d.text()
+    d.reverse()
+    assert d.stones[0].make is .Slide && d.stones[0].start == 1000.0 && d.stones[0].at == P { x: 300.0, y: 200.0 }
+    d.reverse()
+    assert d.text() == before
+}
+
+test "a slider becomes a stream, and circles become a slider" {
+    let d = Draft.read(SKETCH)?
+    d.stones[2].picked = true
+    d.stream(4)
+    assert d.stones.len() == 7 && d.stones[6].start == 2500.0 && d.stones[6].at.far(P { x: 300.0, y: 200.0 }) < 1.0 && d.stones[3].at.far(P { x: 225.0, y: 200.0 }) < 1.0
+    let e = Draft.read(SKETCH)?
+    e.stones[0].picked = true
+    e.stones[1].picked = true
+    assert e.can_merge()
+    e.merge()
+    assert e.stones.len() == 2 && e.stones[0].make is .Slide && (e.stones[0].length - 100.0).abs() < 0.01 && (e.end_of(e.stones[0]) - 1500.0).abs() < 1.0
+}
+
+test "a polygon has its corners on the beat, or does not fit" {
+    let d = Draft.read(SKETCH)?
+    assert d.polygon(5000.0, 4, 2, 0.0, 1.0, 1)
+    let all = d.picked()
+    assert all.len() == 8 && d.stones[all[1]].start == 5500.0 && (d.stones[all[0]].at.far(d.stones[all[1]].at) - 100.0).abs() < 0.1
+    assert !d.polygon(5000.0, 4, 1, 0.0, 6.0, 1)
+}
+
+test "the turns of a juice stream become a path with the same turns" {
+    let d = Draft.read(SKETCH.replace("Mode: 0", "Mode: 2"))?
+    let all: Vec<Turning> = [Turning { at: 0.0, x: 100.0 }, Turning { at: 250.0, x: 180.0 }, Turning { at: 750.0, x: 60.0 }]
+    d.lay_turnings(2, all)
+    let back = d.turnings(d.stones[2])
+    assert back.len() == 3 && (d.lasts(d.stones[2]) - 750.0).abs() < 2.0
+    for i in 0..3u64 { assert (back[i].at - all[i].at).abs() < 3.0 && (back[i].x - all[i].x).abs() < 1.5 }
+}
+
+test "a new tempo carries the objects along" {
+    let d = Draft.read(SKETCH)?
+    let was = d.pins[0]
+    let now = was
+    now.beat = 400.0
+    now.at = 100.0
+    d.pins[0] = now
+    d.retime(was, now, std.f64.INFINITY)
+    assert d.stones[0].start == 900.0 && d.stones[1].start == 1300.0 && d.stones[2].start == 1700.0
+}
+
+test "the check finds what is wrong" {
+    let d = Draft.read(SKETCH)?
+    let fine = Estate { long: 60000.0, wide: 1920.0, tall: 1080.0, sound_bytes: 1000000 }
+    let usual = d.faults(fine, 3.0)
+    d.stones[1].start = 1000.0
+    d.stones[1].end = 1000.0
+    let bad = d.faults(Estate { sound: false }, 3.0)
+    assert bad.len() > usual.len() && bad[0].weighs is .Problem
+    assert any_at(bad, 1000.0)
+}
+
+fn any_at(all: Vec<Fault>, at: f64) -> bool {
+    for f in all { if f.at == .Some(at) { return true } }
+    false
+}
+
+test "the fields of the setup page write the file" {
+    let s = Studio { draft: Draft.read(SKETCH)? }
+    let hole = keyhole("ApproachRate")
+    assert s.reads(hole) == "5" && s.writes(hole, "9.3") && s.reads(hole) == "9.3" && s.dirty && s.past.len() == 1
+    assert !s.writes(hole, "fast")
+    s.undo()
+    assert s.reads(hole) == "5" && s.later.len() == 1
+    s.redo()
+    assert s.draft.value("Difficulty", "ApproachRate") == "9.3"
+    assert hex_colour("FF8000") == .Some(0xFFFF8000) && hex_told(0xFFFF8000) == "FF8000" && hex_colour("red") is .None
+}
+
+test "no button of the editor covers another" {
+    let a = sketched()?
+    for (w, h) in WINDOWS {
+        if w < 1200.0 || h < 760.0 { continue }
+        let r = Room { w, h, scale: 1.0 }
+        for mode in 0..4u64 {
+            a.studio.draft.mode = mode
+            for ward in [Ward.Compose, .Timing, .Setup, .Verify] {
+                a.studio.ward = ward
+                for picks in [false, true] {
+                    if picks { a.studio.draft.pick_all() } else { a.studio.draft.pick_none() }
+                    a.studio.line = 0
+                    let all = a.pegs(r)
+                    for i in 0..all.len() { for k in 0..i { if all[k].area.meets(all[i].area.inset(1.0)) { assert all[k].text == all[i].text } } }
+                }
+            }
+        }
+    }
+}
+
+fn Area.meets(a: Area, b: Area) -> bool { a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h }
+
+test "the size of a picture is in its first bytes" {
+    let png: Vec<u8> = [0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 7, 128, 0, 0, 4, 56, 8]
+    let jpg: Vec<u8> = [0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 1, 2, 0xFF, 0xC0, 0, 17, 8, 4, 56, 7, 128, 3, 1, 1, 1, 1, 1]
+    assert sized_in(png) == .Some(P { x: 1920.0, y: 1080.0 }) && sized_in(jpg) == .Some(P { x: 1920.0, y: 1080.0 }) && sized_in([1, 2]) is .None
+}
+
+test "a map is called like its file, without what a file cannot have" {
+    let d = Draft.fresh_map(3, "song.mp3", "me")
+    d.put("Metadata", "Artist", "A/C: D?")
+    d.put("Metadata", "Title", "x")
+    d.put("Metadata", "Version", "7K.")
+    assert !d.file_name().contains("/") && !d.file_name().contains("?") && d.file_name().ends_with("[7K.].osu") && d.mode == 3
+}
+
+test "a map of osu! is saved as one of our own, and a new name leaves no old file" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/osu/files")?
+        std.sys.Fs.write("/osu/files/aa", std.bytes.of_str("sound"))?
+        std.sys.Fs.write("/osu/files/bb", std.bytes.of_str(SKETCH))?
+        let a = sketched()?
+        a.home = "/h"
+        a.studio.file = "/osu/files/bb"
+        a.studio.files.insert("a.mp3", "/osu/files/aa")
+        a.studio.files.insert("sb/x.png", "/osu/files/aa")
+        a.studio.files.insert("a - t (c) [v].osu", "/osu/files/bb")
+        a.studio.draft.stones[0].at = P { x: 5.0, y: 6.0 }
+        a.write_studio()?
+        let first = a.studio.file.clone()
+        assert a.studio.dir == "${own_songs("/h")}/A - T" && first.ends_with("/A - T (C) [V].osu") && a.studio.files.len() == 3
+        assert std.sys.Fs.read("/osu/files/bb")? == std.bytes.of_str(SKETCH)
+        assert Draft.read(loose_text(first))?.stones[0].at == P { x: 5.0, y: 6.0 }
+        a.studio.draft.put("Metadata", "Version", "W")
+        a.write_studio()?
+        assert a.studio.file.ends_with("[W].osu") && !std.sys.Fs.exists(first)? && a.studio.files.len() == 3
+        a.studio.past = [a.studio.draft.clone()]
+        a.studio.dirty = true
+        let saved = a.studio.file.clone()
+        a.rescue_draft()
+        assert std.sys.Fs.exists(saved)? && a.studio.file.ends_with("[W (unsaved)].osu") && a.studio.files.len() == 4
+        let packed = a.pack_folder(a.studio.dir)?
+        assert packed.ends_with("/exports/A - T (C).osz") && std.sys.Fs.stat(packed)?.len > 200
+    }
+}

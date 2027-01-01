@@ -193,6 +193,7 @@ fn App.select_spots(a: App, r: Room) -> Vec<Button> {
     if !a.detailed { out.push(Button { id: SPOT_ORDER, area: Area { x: wing(r) - 210.0, y: 252.0, w: 150.0, h: 38.0 } }) }
     for i in 0..3u64 { out.push(Button { id: SPOT_MODS + i, area: foot_area(r, i) }) }
     out.push(Button { id: SPOT_MODE, area: foot_area(r, 3) })
+    out.push(Button { id: SPOT_EDIT, area: foot_area(r, 4) })
     a.fold_spots(r, mut out)
     out
 }
@@ -214,6 +215,7 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.row = std.u64.MAX
         }
         SPOT_MODE => a.flip_mode(),
+        SPOT_EDIT => a.edit_chosen(),
         SPOT_SCORES => { a.detailed = false }
         SPOT_DETAILS => { a.detailed = true }
         SPOT_ORDER => if a.retro() { if !(fold is .Rank) { a.turn_fold(.Rank) } } else {
@@ -411,6 +413,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         F4 => a.toggle_panel(.Options),
         F5 => a.flip_mode(),
         F6 => a.open_finds(),
+        F7 => a.edit_chosen(),
         MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll, t) } else { a.click(r) },
         CLICK_RIGHT => {
             let id = a.spot_at(r) ?? WARMS
@@ -797,6 +800,8 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
     }
     c.slide = P { y: (1.0 - late(k, 14)) * 110.0 }
     c.foot_button(3, MODE_ICONS[a.settings.rules], MODE_NAMES[a.settings.rules], ROSE, a.warm[SPOT_MODE], a.heat(SPOT_MODE).flash, false)
+    c.slide = P { y: (1.0 - late(k, 18)) * 110.0 }
+    c.foot_button(4, ICON_PENCIL, "edit", 0xFFFFCC22, a.warm[SPOT_EDIT], a.heat(SPOT_EDIT).flash, false)
 }
 
 fn App.draw_select(a: App, mut c: Paint) needs { Mac } {

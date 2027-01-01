@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results }
+@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results, Studio }
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still, Layout }
 
@@ -116,6 +116,7 @@ pub struct App {
     tuning: bool = false
     stock: Stock = Stock {}
     desk: Desk = Desk {}
+    studio: Studio = Studio {}
     tuned: Drift = Drift {}
     typing: Option<u64> = .None
     facts: Facts = Facts {}
@@ -429,6 +430,10 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
 }
 
 fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.studio.tests {
+        a.enter_studio()
+        return
+    }
     if a.halt is .Failed { a.heard = .None }
     if a.play.game.map.mods.live() { a.sung = Speed { rate: 0.0 } }
     if a.halt is .Menu | .Aim | .Still { Mac.song_roll(1) }
@@ -522,7 +527,7 @@ fn App.lane_of(a: App, code: u32) -> Option<u64> {
 }
 
 // Shift, Control and Option count as keys only while playing and when a key is chosen.
-const SIDE_KEYS: [u32; 6] = [56, 60, 59, 62, 58, 61]
+const SIDE_KEYS: [u32; 8] = [56, 60, 59, 62, 58, 61, 55, 54]
 
 // Left, right and dash, each of them twice. The left mouse button dashes too.
 fn App.way_key(a: App, code: u32) -> Option<u64> {
@@ -613,7 +618,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if (order && (t.code == ESCAPE || t.code == a.settings.pause)) || (t.kind == LOST && !a.watches()) {
-        a.stop(.Menu)
+        if a.studio.tests && t.kind != LOST { a.leave() } else { a.stop(.Menu) }
         return
     }
     if order && t.code == a.settings.hide {
@@ -656,7 +661,8 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
-    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play) && a.waiting is .None { return }
+    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play | .Studio) && a.waiting is .None { return }
+    if t.kind == PRESSED && t.code < MOUSE && t.y >= COMMAND_BIT.to_f32() && !(a.screen is .Studio) { return }
     if t.kind == PRESSED && t.code == F12 {
         a.snaps = true
         return
@@ -681,6 +687,7 @@ fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         .Play => a.touch_play(t, r),
         .Load => a.touch_load(t, r),
         .Results => a.touch_results(t, r),
+        .Studio => a.touch_studio(t, r),
     }
 }
 
@@ -742,7 +749,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     a.draw_desk(mut c)
     if a.retro() { a.draw_tray(mut c) }
     if a.halt is .None && a.drill is .Some(_) {
-        if a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + LAP * a.rate() { a.lap() }
+        if a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + LAP * a.rate() { if a.studio.tests { a.enter_studio() } else { a.lap() } }
         return
     }
     if a.halt is .None && ended && live >= a.play.board.end {
@@ -832,6 +839,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         .Menu | .Select | .Load => a.draw_lobby(mut c),
         .Play => a.tick_play(mut c, now, due, gone),
         .Results => if now > a.awake { return } else { a.draw_results(mut c, now) },
+        .Studio => a.tick_studio(mut c, now, due, gone),
     }
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
@@ -954,6 +962,14 @@ fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    if a.screen is .Studio {
+        a.bring_studio(path)
+        return
+    }
+    if is_sound(path) {
+        a.new_map(path)
+        return
+    }
     if plain(path).ends_with(".osr") {
         a.bring_replay(path)
         return
@@ -1098,6 +1114,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }
         if a.moved.take() is .Some(path) { a.move_library(roots, path) }
     }
+    a.rescue_draft()
     let full = Mac.full(2) == 1
     if full != a.settings.full {
         a.settings.full = full

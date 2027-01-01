@@ -1,0 +1,332 @@
+namespace bloosu
+
+// The values the editor lets one type in: of the map, of a timing line, of the objects that are picked.
+
+@derive(Copy, Eq) pub enum Hole { Key(u64), Combo(u64), LineAt, Bpm, Meter, Speed, Volume, LineBank, Custom, Kiai, Bar, Start, X, Y, Spans, StoneSpeed, Length, Lasts, StoneVolume, StoneCustom, Sound, Back }
+
+pub enum Mold { Words, Number(f64, f64, f64), Flag, Choice(str), File }
+
+pub struct Blank { name: str, hole: Hole, mold: Mold, area: Area }
+
+// A line of the file: its part, its key and what it is when it is missing.
+const KEYHOLES: [(str, str, str); 32] = [
+    ("Metadata", "ArtistUnicode", ""), ("Metadata", "Artist", ""), ("Metadata", "TitleUnicode", ""), ("Metadata", "Title", ""),
+    ("Metadata", "Creator", ""), ("Metadata", "Version", ""), ("Metadata", "Source", ""), ("Metadata", "Tags", ""),
+    ("Difficulty", "HPDrainRate", "5"), ("Difficulty", "CircleSize", "5"), ("Difficulty", "ApproachRate", "5"), ("Difficulty", "OverallDifficulty", "5"),
+    ("Difficulty", "SliderMultiplier", "1.4"), ("Difficulty", "SliderTickRate", "1"), ("General", "StackLeniency", "0.7"),
+    ("General", "Countdown", "1"), ("General", "CountdownOffset", "0"), ("General", "AudioLeadIn", "0"),
+    ("General", "WidescreenStoryboard", "0"), ("General", "EpilepsyWarning", "0"), ("General", "LetterboxInBreaks", "0"), ("General", "SamplesMatchPlaybackRate", "0"),
+    ("General", "SpecialStyle", "0"), ("General", "PreviewTime", "-1"), ("General", "SampleSet", "Normal"), ("General", "UseSkinSprites", "0"),
+    ("Editor", "DistanceSpacing", "1"), ("Editor", "BeatDivisor", "4"), ("Editor", "GridSize", "32"), ("Metadata", "BeatmapID", "0"), ("Metadata", "BeatmapSetID", "-1"), ("General", "OverlayPosition", "NoChange"),
+]
+const BANK_WORDS: str = "auto|normal|soft|drum"
+const BLANK_TALL: f32 = 34.0
+const WIDE_BLANK: f32 = 380.0
+
+fn keyhole(key: str) -> Hole {
+    for i in 0..KEYHOLES.len() { if KEYHOLES[i].1 == key { return .Key(i) } }
+    .Key(0)
+}
+
+fn told_number(v: f64) -> str {
+    let n = (v * 1000.0).round() / 1000.0
+    if n == n.round() { "${n.to_i64()}" } else { "$n" }
+}
+
+fn choice_word(words: str, i: u64) -> str {
+    let all = words.split("|")
+    if i < all.len() { all[i].clone() } else { all[0].clone() }
+}
+
+fn Studio.first_picked(s: Studio) -> Option<u64> {
+    for i in 0..s.draft.stones.len() { if s.draft.stones[i].picked { return .Some(i) } }
+    .None
+}
+
+fn Studio.line_ok(s: Studio) -> bool { s.line < s.draft.pins.len() }
+
+// What a field says now. The choices and the switches are numbers.
+pub fn Studio.reads(s: Studio, h: Hole) -> str {
+    let d = s.draft
+    if h is .Key(i) {
+        let (chapter, key, usual) = KEYHOLES[i]
+        let v = d.value(chapter, key)
+        if key == "ApproachRate" && v.is_empty() { return s.reads(keyhole("OverallDifficulty")) }
+        if key == "SampleSet" { return if v == "Soft" { "1" } else if v == "Drum" { "2" } else { "0" } }
+        return if v.is_empty() { usual.clone() } else { v }
+    }
+    if h is .Combo(i) {
+        let all = d.colours()
+        if i >= all.len() { return "" }
+        let hex = hex_told(all[i])
+        return hex
+    }
+    if h is .Sound { return d.value("General", "AudioFilename") }
+    if h is .Back { return d.back() }
+    let at = s.first_picked() ?? NOWHERE
+    if h is .Start | .X | .Y | .Spans | .StoneSpeed | .Length | .Lasts | .StoneVolume | .StoneCustom {
+        if at == NOWHERE { return "" }
+        let o = d.stones[at]
+        return match h {
+            .Start => told_number(o.start),
+            .X => told_number(o.at.x.to_f64()),
+            .Y => told_number(o.at.y.to_f64()),
+            .Spans => "${o.spans - 1}",
+            .StoneSpeed => told_number(d.pin_at(o.start).speed()),
+            .Length => told_number(o.length),
+            .Lasts => told_number(d.lasts(o)),
+            .StoneVolume => "${o.volume}",
+            _ => "${o.custom}",
+        }
+    }
+    if !s.line_ok() { return "" }
+    let p = d.pins[s.line]
+    match h {
+        .LineAt => told_number(p.at),
+        .Bpm => if p.red { "${(60000.0 / p.beat * 10000.0).round() / 10000.0}" } else { "" },
+        .Meter => "${p.meter}",
+        .Speed => told_number(p.speed()),
+        .Volume => told_number(p.volume),
+        .LineBank => "${p.bank}",
+        .Custom => "${p.custom}",
+        .Kiai => if p.marks & 1 != 0 { "1" } else { "0" },
+        .Bar => if p.marks & 8 != 0 { "1" } else { "0" },
+        _ => "",
+    }
+}
+
+// Takes a new value. Says whether it was one.
+pub fn Studio.writes(mut s: Studio, h: Hole, text: str) -> bool {
+    if s.reads(h) == text { return false }
+    let v = real(text) ?? std.f64.NAN
+    if h is .Key(i) {
+        let (chapter, key, _) = KEYHOLES[i]
+        if chapter != "Metadata" && v.is_nan() { return false }
+        let fits = text.clone()
+        if key == "SampleSet" { fits = ["Normal", "Soft", "Drum"][v.to_u64()].clone() } else if chapter == "Difficulty" {
+            let most = if key == "CircleSize" && s.draft.mode == MANIA { 18.0 } else if key == "SliderMultiplier" { 3.6 } else if key == "SliderTickRate" { 8.0 } else { 10.0 }
+            let least = if key == "CircleSize" && s.draft.mode == MANIA { 1.0 } else if key == "SliderMultiplier" { 0.4 } else if key == "SliderTickRate" { 0.5 } else { 0.0 }
+            fits = told_number(v.clamp(least, most))
+        } else if chapter != "Metadata" { fits = told_number(v) }
+        s.edits()
+        if key == "CircleSize" && s.draft.mode == MANIA { s.relane(v.clamp(1.0, 18.0).round().to_u64()) } else { s.draft.put(chapter, key, fits) }
+        if key == "SliderMultiplier" { s.refit() }
+        return true
+    }
+    if h is .Combo(i) {
+        let c = hex_colour(text) ?? return false
+        s.edits()
+        let all = s.draft.colours()
+        if i < all.len() { all[i] = c } else { all.push(c) }
+        s.draft.dye(all)
+        return true
+    }
+    if v.is_nan() { return false }
+    if h is .Start | .X | .Y | .Spans | .StoneSpeed | .Length | .StoneVolume | .StoneCustom {
+        s.edits()
+        s.write_stones(h, v)
+        return true
+    }
+    if !s.line_ok() { return false }
+    s.edits()
+    s.write_line(h, v)
+    true
+}
+
+// More or fewer keys: the notes keep their place as well as they can.
+fn Studio.relane(mut s: Studio, n: u64) {
+    let was = [s.draft.lane_of(o) for o in s.draft.stones]
+    s.draft.put("Difficulty", "CircleSize", "$n")
+    for i in 0..was.len() {
+        let to = s.draft.lane_spot(std.num.min(was[i], n - 1))
+        s.draft.stones[i].at = to
+    }
+}
+
+// Sliders last as long as before when the speed of all of them changes: their length is cut to the grid again.
+fn Studio.refit(mut s: Studio) {
+    let parts = s.parts
+    for i in 0..s.draft.stones.len() {
+        if !(s.draft.stones[i].make is .Slide) { continue }
+        let o = s.draft.stones[i].clone()
+        s.draft.fit(mut o, parts)
+        s.draft.stones[i] = move o
+    }
+}
+
+fn Studio.write_stones(mut s: Studio, h: Hole, v: f64) {
+    let all = s.draft.picked()
+    if all.is_empty() { return }
+    let first = all[0]
+    let parts = s.parts
+    if h is .Start {
+        s.draft.delay_picked(v - s.draft.stones[first].start)
+        return
+    }
+    if h is .X | .Y {
+        let was = s.draft.stones[first].at
+        s.draft.move_picked(if h is .X { P { x: v.to_f32() - was.x } } else { P { y: v.to_f32() - was.y } })
+        return
+    }
+    if h is .StoneSpeed {
+        for i in all { if s.draft.stones[i].make is .Slide { s.quicken(i, v.clamp(SPEED_LOW, SPEED_HIGH)) } }
+        return
+    }
+    for i in all {
+        let o = s.draft.stones[i].clone()
+        match h {
+            .Spans => if o.make is .Slide { o.span_out(v.max(0.0).round().to_u64() + 1) },
+            .Length => if o.make is .Slide { o.length = v.max(1.0) },
+            .StoneVolume => { o.volume = v.clamp(0.0, 100.0).round().to_u64() }
+            _ => { o.custom = v.max(0.0).round().to_u64() }
+        }
+        s.draft.stones[i] = move o
+    }
+    let _ = parts
+}
+
+// A faster slider goes further in the same time, up to the end of its path.
+fn Studio.quicken(mut s: Studio, i: u64, speed: f64) {
+    let parts = s.parts
+    s.draft.hasten(i, speed)
+    let o = s.draft.stones[i].clone()
+    s.draft.fit(mut o, parts)
+    s.draft.stones[i] = move o
+}
+
+fn Studio.next_red(s: Studio, at: f64) -> f64 {
+    for p in s.draft.pins { if p.red && p.at > at + 0.5 { return p.at } }
+    std.f64.INFINITY
+}
+
+fn Studio.write_line(mut s: Studio, h: Hole, v: f64) {
+    let i = s.line
+    let was = s.draft.pins[i]
+    let p = was
+    match h {
+        .LineAt => { p.at = v }
+        .Bpm => if p.red { p.beat = 60000.0 / v.clamp(1.0, 10000.0) },
+        .Meter => { p.meter = v.clamp(1.0, 32.0).round().to_u64() }
+        .Speed => if !p.red { p.beat = -100.0 / v.clamp(0.01, 10.0) },
+        .Volume => { p.volume = v.clamp(0.0, 100.0) }
+        .LineBank => { p.bank = v.clamp(0.0, 3.0).to_u64() }
+        .Custom => { p.custom = v.max(0.0).round().to_u64() }
+        .Kiai => { p.marks = (p.marks & (255 - 1)) | (if v != 0.0 { 1u64 } else { 0 }) }
+        .Bar => { p.marks = (p.marks & (255 - 8)) | (if v != 0.0 { 8u64 } else { 0 }) }
+        _ => {}
+    }
+    s.draft.pins[i] = p
+    if s.along && p.red && (h is .LineAt | .Bpm) { s.draft.retime(was, p, s.next_red(was.at.max(p.at))) }
+    s.draft.put_in_line()
+    for k in 0..s.draft.pins.len() { if s.draft.pins[k].at == p.at && s.draft.pins[k].red == p.red { s.line = k } }
+}
+
+fn hex_colour(text: str) -> Option<u32> {
+    let bare = text.replace("#", "")
+    if bare.len() != 6 { return .None }
+    let out: u32 = 0
+    for c in std.bytes.of_str(bare) {
+        let n: u8 = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return .None }
+        out = (out << 4) | n.to_u32()
+    }
+    .Some(0xFF000000 | out)
+}
+
+fn hex_told(c: u32) -> str {
+    let out = ""
+    for k in 0..6u32 { out.push("0123456789ABCDEF"[((c >> (20 - k * 4)) & 15).to_u64()..][..1]) }
+    out
+}
+
+fn rows_in(x: f32, mut y: f32, w: f32, all: Vec<(str, Hole, Mold)>, mut out: Vec<Blank>) {
+    for i in 0..all.len() {
+        out.push(Blank { name: all[i].0.clone(), hole: all[i].1, mold: all[i].2.clone(), area: Area { x, y, w, h: BLANK_TALL - 4.0 } })
+        y += BLANK_TALL
+    }
+}
+
+fn setup_column(r: Room) -> f32 { ((r.w - 72.0) / 2.0).min(560.0) }
+
+pub fn App.blanks(a: App, r: Room) -> Vec<Blank> {
+    let out: Vec<Blank> = []
+    let s = a.studio
+    match s.ward {
+        .Verify => {}
+        .Setup => {
+            let w = setup_column(r)
+            let (left, right) = (r.w / 2.0 - w - 12.0, r.w / 2.0 + 12.0)
+            let y = HEAD_BAR + 46.0 - s.slid
+            let words: Vec<(str, Hole, Mold)> = [(n.clone(), keyhole(k), Mold.Words) for (n, k) in [("Artist", "ArtistUnicode"), ("Romanised artist", "Artist"), ("Title", "TitleUnicode"), ("Romanised title", "Title"), ("Creator", "Creator"), ("Difficulty name", "Version"), ("Source", "Source"), ("Tags", "Tags")]]
+            rows_in(left, mut y, w, words, mut out)
+            y += 40.0
+            rows_in(left, mut y, w, [("Audio track", Hole.Sound, Mold.File), ("Background", .Back, .File), ("Preview time (ms)", keyhole("PreviewTime"), .Number(-1.0, 3600000.0, 10.0))], mut out)
+            y += 40.0
+            for i in 0..s.draft.colours().len() { out.push(Blank { name: "Combo ${i + 1}", hole: .Combo(i), mold: .Words, area: Area { x: left + (i % 2).to_f32() * (w / 2.0 + 2.0), y: y + (i / 2).to_f32() * BLANK_TALL, w: w / 2.0 - 4.0, h: BLANK_TALL - 4.0 } }) }
+            y = HEAD_BAR + 46.0 - s.slid
+            let hard: Vec<(str, Hole, Mold)> = [("HP drain rate", keyhole("HPDrainRate"), Mold.Number(0.0, 10.0, 0.1))]
+            if s.draft.mode == MANIA { hard.push(("Keys", keyhole("CircleSize"), .Number(1.0, 18.0, 1.0))) } else if s.draft.mode != TAIKO { hard.push(("Circle size", keyhole("CircleSize"), .Number(0.0, 10.0, 0.1))) }
+            if s.draft.mode == 0 || s.draft.mode == CATCH { hard.push(("Approach rate", keyhole("ApproachRate"), .Number(0.0, 10.0, 0.1))) }
+            if s.draft.mode != CATCH { hard.push(("Overall difficulty", keyhole("OverallDifficulty"), .Number(0.0, 10.0, 0.1))) }
+            if s.draft.mode != MANIA {
+                hard.push(("Base velocity", keyhole("SliderMultiplier"), .Number(0.4, 3.6, 0.01)))
+                hard.push(("Tick rate", keyhole("SliderTickRate"), .Number(1.0, 4.0, 1.0)))
+            }
+            if s.draft.mode == 0 { hard.push(("Stacking", keyhole("StackLeniency"), .Number(0.0, 1.0, 0.1))) }
+            rows_in(right, mut y, w, hard, mut out)
+            y += 40.0
+            let look: Vec<(str, Hole, Mold)> = [
+                ("Countdown", keyhole("Countdown"), Mold.Choice("none|normal|half speed|double speed")),
+                ("Countdown offset (beats)", keyhole("CountdownOffset"), .Number(0.0, 20.0, 1.0)),
+                ("Audio lead-in (ms)", keyhole("AudioLeadIn"), .Number(0.0, 10000.0, 100.0)),
+                ("Widescreen support", keyhole("WidescreenStoryboard"), .Flag),
+                ("Epilepsy warning", keyhole("EpilepsyWarning"), .Flag),
+                ("Letterbox during breaks", keyhole("LetterboxInBreaks"), .Flag),
+                ("Samples match playback rate", keyhole("SamplesMatchPlaybackRate"), .Flag),
+                ("Usual hitsounds", keyhole("SampleSet"), .Choice("normal|soft|drum")),
+            ]
+            if s.draft.mode == MANIA { look.push(("Left lane is special (7K+1)", keyhole("SpecialStyle"), .Flag)) }
+            rows_in(right, mut y, w, look, mut out)
+        }
+        .Timing => if s.line_ok() {
+            let red = s.draft.pins[s.line].red
+            let x = pins_area(r).x + pins_area(r).w + 24.0
+            let y = HEAD_BAR + ROAD + 50.0
+            let all: Vec<(str, Hole, Mold)> = [("Time (ms)", Hole.LineAt, Mold.Number(-100000.0, 3600000.0, 1.0))]
+            if red {
+                all.push(("BPM", .Bpm, .Number(1.0, 1000.0, 1.0)))
+                all.push(("Beats in a bar", .Meter, .Number(1.0, 16.0, 1.0)))
+            } else { all.push(("Speed", .Speed, .Number(0.1, 10.0, 0.05))) }
+            all.push(("Volume (%)", .Volume, .Number(0.0, 100.0, 5.0)))
+            all.push(("Hitsounds", .LineBank, .Choice(BANK_WORDS)))
+            all.push(("Hitsounds of the map", .Custom, .Number(0.0, 99.0, 1.0)))
+            all.push(("Kiai", .Kiai, .Flag))
+            if red { all.push(("Hide the first bar line", .Bar, .Flag)) }
+            rows_in(x, mut y, (r.w - x - 24.0).min(440.0), all, mut out)
+        },
+        .Compose => if s.first_picked() is .Some(i) {
+            let o = s.draft.stones[i]
+            let all: Vec<(str, Hole, Mold)> = [("Time", Hole.Start, Mold.Number(0.0, 3600000.0, 1.0))]
+            if s.draft.mode == 0 || s.draft.mode == CATCH {
+                if !(o.make is .Spin) { all.push(("X", .X, .Number(0.0, 512.0, 1.0))) }
+                if s.draft.mode == 0 && !(o.make is .Spin) { all.push(("Y", .Y, .Number(0.0, 384.0, 1.0))) }
+            }
+            if o.make is .Slide {
+                all.push(("Repeats", .Spans, .Number(0.0, 100.0, 1.0)))
+                all.push(("Velocity", .StoneSpeed, .Number(0.1, 10.0, 0.05)))
+                all.push(("Length", .Length, .Number(1.0, 20000.0, 1.0)))
+            }
+            all.push(("Volume", .StoneVolume, .Number(0.0, 100.0, 5.0)))
+            all.push(("Sample set", .StoneCustom, .Number(0.0, 99.0, 1.0)))
+            let y = HEAD_BAR + ROAD + 236.0
+            rows_in(r.w - RIGHT_BAR + 10.0, mut y, RIGHT_BAR - 20.0, all, mut out)
+        },
+    }
+    out
+}
+
+fn Blank.slides(b: Blank) -> bool { b.mold is .Number(_, _, _) && b.area.w > WIDE_BLANK && !(b.hole is .LineAt | .Bpm) && b.hole != keyhole("PreviewTime") }
+
+fn Blank.track(b: Blank) -> Area { Area { x: b.area.x + 210.0, y: b.area.y, w: b.area.w - 210.0 - 84.0, h: b.area.h } }
+
+// The times of the lines of the timing page.
+fn pins_area(r: Room) -> Area { Area { x: 24.0, y: HEAD_BAR + ROAD + 50.0, w: 430.0, h: r.h - HEAD_BAR - ROAD - FOOT_BAR - 62.0 } }

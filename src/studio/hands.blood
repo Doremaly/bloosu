@@ -1,0 +1,506 @@
+namespace bloosu
+
+// What the editor does to the objects that are picked.
+
+const FIELD: P = P { x: 512.0, y: 384.0 }
+const SPEED_LOW: f64 = 0.1
+const SPEED_HIGH: f64 = 10.0
+const MOST_VERTICES: u64 = 32
+
+pub fn Draft.picked(d: Draft) -> Vec<u64> { [i for i in 0..d.stones.len() if d.stones[i].picked] }
+
+pub fn Draft.pick_none(mut d: Draft) { for s in mut d.stones { s.picked = false } }
+
+pub fn Draft.pick_all(mut d: Draft) { for s in mut d.stones { s.picked = true } }
+
+pub fn Draft.cut_picked(mut d: Draft) { d.stones = [s.clone() for s in d.stones if !s.picked] }
+
+pub fn Stone.carry(mut s: Stone, by: P) {
+    s.at = s.at.plus(by)
+    for b in mut s.path { b.at = b.at.plus(by) }
+}
+
+// Where a slider leads to. Others end where they start.
+pub fn Stone.tip(s: Stone) -> P {
+    if !(s.make is .Slide) || s.path.is_empty() { return s.at }
+    let c = s.curve(false)
+    s.at.plus(c.at(1.0))
+}
+
+pub fn Stone.leaves(s: Stone) -> P { if s.spans % 2 == 0 { s.at } else { s.tip() } }
+
+fn inside(p: P) -> P { P { x: p.x.clamp(0.0, FIELD.x), y: p.y.clamp(0.0, FIELD.y) } }
+
+// The smallest box around what is picked, without spinners.
+pub fn Draft.bounds(d: Draft) -> Option<(P, P)> {
+    let out: Option<(P, P)> = .None
+    for s in d.stones {
+        if !s.picked || s.make is .Spin { continue }
+        for p in [s.at, s.tip()] {
+            let (lo, hi) = out ?? (p, p)
+            out = .Some((P { x: lo.x.min(p.x), y: lo.y.min(p.y) }, P { x: hi.x.max(p.x), y: hi.y.max(p.y) }))
+        }
+    }
+    out
+}
+
+fn pushed_in(lo: f32, hi: f32, by: f32, most: f32) -> f32 {
+    if lo + by < 0.0 { return (-lo).max(if by < 0.0 { by } else { -lo }) }
+    if hi + by > most { return (most - hi).min(if by > 0.0 { by } else { most - hi }) }
+    by
+}
+
+// Moves what is picked, but not out of the playfield.
+pub fn Draft.move_picked(mut d: Draft, asked: P) {
+    let .Some((lo, hi)) = d.bounds() else { return }
+    let by = P { x: pushed_in(lo.x, hi.x, asked.x, FIELD.x), y: pushed_in(lo.y, hi.y, asked.y, FIELD.y) }
+    if d.mode == CATCH { by.y = 0.0 }
+    for s in mut d.stones { if s.picked && !(s.make is .Spin) { s.carry(by) } }
+}
+
+pub fn Draft.delay_picked(mut d: Draft, by: f64) {
+    for s in mut d.stones { if s.picked {
+        s.start += by
+        s.end += by
+    } }
+    d.put_in_line()
+}
+
+pub fn Draft.lanes_of(d: Draft) -> u64 { lanes_in(d.number("Difficulty", "CircleSize", 5.0).to_f32()) }
+
+pub fn Draft.lane_of(d: Draft, s: Stone) -> u64 {
+    let n = d.lanes_of()
+    std.num.min((s.at.x.max(0.0) * n.to_f32() / 512.0).to_u64(), n - 1)
+}
+
+pub fn Draft.lane_spot(d: Draft, lane: u64) -> P { P { x: ((lane.to_f64() + 0.5) * 512.0 / d.lanes_of().to_f64()).floor().to_f32(), y: 192.0 } }
+
+pub fn Draft.change_lanes(mut d: Draft, by: i64) {
+    let most = d.lanes_of().to_i64() - 1
+    let go = by
+    for s in d.stones { if s.picked { go = std.num.clamp(go, -d.lane_of(s).to_i64(), most - d.lane_of(s).to_i64()) } }
+    for i in 0..d.stones.len() { if d.stones[i].picked {
+        let to = d.lane_spot((d.lane_of(d.stones[i]).to_i64() + go).to_u64())
+        d.stones[i].at = to
+    } }
+}
+
+// Turns every picked object by what the function says of a place. The pieces of a path go along.
+fn Stone.bend(mut s: Stone, hub: P, across: P, down: P) {
+    s.at = s.at.bent(hub, across, down)
+    for b in mut s.path { b.at = b.at.bent(hub, across, down) }
+}
+
+fn P.bent(p: P, hub: P, across: P, down: P) -> P {
+    let q = p.minus(hub)
+    P { x: hub.x + q.x * across.x + q.y * down.x, y: hub.y + q.x * across.y + q.y * down.y }
+}
+
+fn Draft.hold_in(mut d: Draft) { d.move_picked(P {}) }
+
+pub fn Draft.flip(mut d: Draft, across: bool, whole: bool) {
+    if d.mode == MANIA {
+        d.flip_lanes(across)
+        return
+    }
+    let .Some((lo, hi)) = d.bounds() else { return }
+    let hub = if whole { CENTRE } else { lo.plus(hi).times(0.5) }
+    let sides = if across { P { x: -1.0 } } else { P { x: 1.0 } }
+    let down = if across { P { y: 1.0 } } else { P { y: -1.0 } }
+    for s in mut d.stones { if s.picked && !(s.make is .Spin) { s.bend(hub, sides, down) } }
+    d.hold_in()
+}
+
+fn Draft.flip_lanes(mut d: Draft, across: bool) {
+    let all = d.picked()
+    if all.is_empty() { return }
+    if !across {
+        d.reverse()
+        return
+    }
+    let (least, most) = (std.u64.MAX, 0u64)
+    for i in all {
+        least = std.num.min(least, d.lane_of(d.stones[i]))
+        most = std.num.max(most, d.lane_of(d.stones[i]))
+    }
+    for i in all {
+        let to = d.lane_spot(least + most - d.lane_of(d.stones[i]))
+        d.stones[i].at = to
+    }
+}
+
+pub fn Draft.turn(mut d: Draft, hub: P, angle: f64) {
+    let (sin, cos) = (angle.sin().to_f32(), angle.cos().to_f32())
+    for s in mut d.stones { if s.picked && !(s.make is .Spin) { s.bend(hub, P { x: cos, y: sin }, P { x: -sin, y: cos }) } }
+}
+
+// Sliders are as long as before only when the scale is one, so their length goes along.
+pub fn Draft.stretch(mut d: Draft, hub: P, x: f32, y: f32, parts: u64) {
+    for i in 0..d.stones.len() {
+        if !d.stones[i].picked || d.stones[i].make is .Spin { continue }
+        let s = d.stones[i].clone()
+        s.bend(hub, P { x }, P { y })
+        d.fit(mut s, parts)
+        d.stones[i] = move s
+    }
+}
+
+pub fn Draft.middle(d: Draft) -> Option<P> {
+    let (lo, hi) = d.bounds() ?? return .None
+    .Some(lo.plus(hi).times(0.5))
+}
+
+// The path the other way around. What lies behind the end of the slider is cut off.
+pub fn Stone.back_path(mut s: Stone) {
+    if !(s.make is .Slide) || s.path.is_empty() { return }
+    let end = s.tip()
+    let (spots, shapes): (Vec<P>, Vec<Option<Shape>>) = ([s.at], [.Some(s.shape)])
+    for b in s.path {
+        spots.push(b.at)
+        shapes.push(b.shape)
+    }
+    let n = spots.len()
+    spots[n - 1] = end
+    let of_piece: Vec<Shape> = []
+    let now = s.shape
+    for i in 0..n - 1 {
+        if shapes[i] is .Some(k) { now = k }
+        of_piece.push(now)
+    }
+    s.at = end
+    s.shape = of_piece[n - 2]
+    s.path = []
+    let i = n - 1
+    while i > 0 {
+        i -= 1
+        let opens = i > 0 && shapes[i] is .Some(_)
+        s.path.push(Bent { at: spots[i], shape: if opens { .Some(of_piece[i - 1]) } else { .None } })
+    }
+    let (edges, banks) = (s.edges.clone(), s.edge_banks.clone())
+    let m = edges.len()
+    for k in 0..m { s.edges[k] = edges[m - 1 - k] }
+    let m = banks.len()
+    for k in 0..m { s.edge_banks[k] = banks[m - 1 - k] }
+}
+
+pub fn Draft.reverse(mut d: Draft) {
+    let all = d.picked()
+    if all.is_empty() { return }
+    let (first, last) = (std.f64.INFINITY, -std.f64.INFINITY)
+    for i in all {
+        first = first.min(d.stones[i].start)
+        last = last.max(d.end_of(d.stones[i]))
+    }
+    let fresh = [d.stones[i].fresh for i in all]
+    for i in all {
+        let (start, lasts) = (d.stones[i].start, d.lasts(d.stones[i]))
+        if all.len() > 1 {
+            d.stones[i].start = first + last - start - lasts
+            d.stones[i].end = d.stones[i].start + (if d.stones[i].make is .Slide { 0.0 } else { lasts })
+        }
+        d.stones[i].back_path()
+    }
+    d.put_in_line()
+    let again = d.picked()
+    for k in 0..again.len() { d.stones[again[k]].fresh = fresh[k] }
+}
+
+pub fn Draft.can_merge(d: Draft) -> bool {
+    let all = [i for i in d.picked() if d.stones[i].make is .Tap | .Slide]
+    if d.mode != 0 || all.len() < 2 { return false }
+    for k in 0..all.len() {
+        if d.stones[all[k]].make is .Slide { return true }
+        if k > 0 && d.stones[all[k]].at.far(d.stones[all[k - 1]].at) > 1.0 { return true }
+    }
+    false
+}
+
+// One slider out of all that is picked.
+pub fn Draft.merge(mut d: Draft) {
+    if !d.can_merge() { return }
+    let all = [i for i in d.picked() if d.stones[i].make is .Tap | .Slide]
+    let out = d.stones[all[0]].clone()
+    let after_tap = out.make is .Tap
+    if after_tap {
+        out.make = .Slide
+        out.shape = .Linear
+        out.length = 0.0
+    }
+    out.span_out(1)
+    let long = if after_tap { 0.0 } else { out.length }
+    for k in 1..all.len() {
+        let s = d.stones[all[k]].clone()
+        let n = out.path.len()
+        let end = if n == 0 { out.at } else { out.path[n - 1].at }
+        if s.make is .Slide {
+            let shift = if after_tap { P {} } else { end.minus(s.at) }
+            let gap = end.far(s.at.plus(shift))
+            long = if out.length > 0.0 || n == 0 { long + gap.to_f64() + s.length } else { out.curve(true).distance() + gap.to_f64() + s.length }
+            if gap > 0.01 {
+                out.path.push(Bent { at: s.at.plus(shift), shape: .Some(s.shape) })
+            } else if n == 0 { out.shape = s.shape } else { out.path[n - 1].shape = .Some(s.shape) }
+            for b in s.path { out.path.push(Bent { at: b.at.plus(shift), shape: b.shape }) }
+            out.length = long
+            after_tap = false
+        } else {
+            if !after_tap && n > 0 { out.path[n - 1].shape = .Some(Shape.Linear) }
+            out.path.push(Bent { at: s.at })
+            out.length = 0.0
+            after_tap = true
+        }
+    }
+    if out.length <= 0.0 { out.length = out.curve(true).distance() }
+    d.stones = [s.clone() for s in d.stones if !s.picked]
+    out.picked = true
+    d.stones.push(move out)
+    d.put_in_line()
+}
+
+// A stream of circles in place of every picked slider.
+pub fn Draft.stream(mut d: Draft, parts: u64) {
+    let all = [d.stones[i].clone() for i in d.picked() if d.stones[i].make is .Slide]
+    if all.is_empty() || d.mode == MANIA { return }
+    d.stones = [s.clone() for s in d.stones if !(s.picked && s.make is .Slide)]
+    for s in all {
+        let (lasts, step, c) = (d.lasts(s), d.tempo_at(s.start).length() / parts.to_f64(), s.curve(false))
+        let n: u64 = 0
+        while n.to_f64() * step <= lasts + 1.0 && n < 9000 {
+            let gone = if lasts > 0.0 { (n.to_f64() * step / lasts * s.spans.to_f64()).min(s.spans.to_f64()) } else { 0.0 }
+            let part = gone.fract()
+            if gone % 2.0 >= 1.0 { part = 1.0 - part }
+            let start = s.start + n.to_f64() * step
+            d.stones.push(Stone { at: s.at.plus(c.at(part)), start, end: start, fresh: n == 0 && s.fresh, sound: s.edges[0], bank: s.edge_banks[0], custom: s.custom, volume: s.volume, picked: true })
+            n += 1
+        }
+    }
+    d.put_in_line()
+}
+
+// Circles on the corners of a regular figure, one for every step of the beat grid.
+pub fn Draft.polygon(mut d: Draft, at: f64, corners: u64, times: u64, angle: f64, apart: f64, parts: u64) -> bool {
+    let from = d.snapped(at, parts)
+    let step = d.tempo_at(from).length() / parts.to_f64()
+    let radius = apart * d.velocity(from) * step / (2.0 * (std.f64.PI / corners.to_f64()).sin())
+    let made: Vec<Stone> = []
+    for i in 0..corners * times {
+        let turn = angle * std.f64.PI / 180.0 + (i + 1).to_f64() * std.f64.TAU / corners.to_f64()
+        let at = P { x: CENTRE.x + (radius * turn.cos()).to_f32(), y: CENTRE.y + (radius * turn.sin()).to_f32() }
+        if inside(at) != at { return false }
+        let start = d.snapped(from + i.to_f64() * step, parts)
+        made.push(Stone { at, start, end: start, fresh: i == 0, picked: true })
+    }
+    d.pick_none()
+    for s in made { d.put_stone(s) }
+    true
+}
+
+// A new object takes the place of one that starts at the same time.
+pub fn Draft.put_stone(mut d: Draft, s: Stone) {
+    let (lanes, lane) = (d.mode == MANIA, if d.mode == MANIA { d.lane_of(s) } else { 0 })
+    let kept: Vec<Stone> = []
+    for o in d.stones { if (o.start - s.start).abs() > 1.0 || (lanes && d.lane_of(o) != lane) { kept.push(o.clone()) } }
+    kept.push(s.clone())
+    d.stones = kept
+    d.put_in_line()
+}
+
+pub fn Draft.copied(d: Draft) -> Vec<Stone> { [s.clone() for s in d.stones if s.picked] }
+
+pub fn Draft.paste(mut d: Draft, all: Vec<Stone>, at: f64) {
+    if all.is_empty() { return }
+    d.pick_none()
+    let by = at - all[0].start
+    for s in all {
+        let one = s.clone()
+        one.start += by
+        one.end += by
+        one.picked = true
+        d.stones.push(move one)
+    }
+    d.put_in_line()
+}
+
+// Sounds. A bit is set on all of them unless all have it.
+pub fn Draft.flip_sound(mut d: Draft, bit: u64) {
+    let all = d.picked()
+    let every = true
+    for i in all { every = every && d.stones[i].sound & bit != 0 }
+    for i in all {
+        d.stones[i].sound = flipped(d.stones[i].sound, bit, every)
+        d.stones[i].edges = [flipped(e, bit, every) for e in d.stones[i].edges]
+    }
+}
+
+fn flipped(v: u64, bit: u64, off: bool) -> u64 { if off { v & (255 - bit) } else { v | bit } }
+
+pub fn Draft.set_bank(mut d: Draft, more: bool, bank: u8) {
+    for s in mut d.stones { if s.picked {
+        if more { s.bank.more = bank } else { s.bank.hit = bank }
+        for b in mut s.edge_banks { if more { b.more = bank } else { b.hit = bank } }
+    } }
+}
+
+pub fn Draft.flip_fresh(mut d: Draft) {
+    let every = true
+    for s in d.stones { if s.picked { every = every && s.fresh } }
+    for s in mut d.stones { if s.picked { s.fresh = !every } }
+}
+
+// A slider point put where it bends the path least.
+pub fn Stone.add_point(mut s: Stone, at: P) -> u64 {
+    let (best, least): (u64, f32) = (0, std.f32.INFINITY)
+    let from = s.at
+    for i in 0..s.path.len() {
+        let to = s.path[i].at
+        let far = from_line(from, to, at)
+        if far < least {
+            best = i
+            least = far
+        }
+        from = to
+    }
+    let out: Vec<Bent> = []
+    for i in 0..s.path.len() {
+        if i == best { out.push(Bent { at }) }
+        out.push(s.path[i])
+    }
+    if s.path.is_empty() { out.push(Bent { at }) }
+    s.path = out
+    s.mend_shapes()
+    best
+}
+
+pub fn from_line(a: P, b: P, p: P) -> f32 {
+    let (v, w) = (b.minus(a), p.minus(a))
+    let k = if v.square() > 0.0 { ((v.x * w.x + v.y * w.y) / v.square()).clamp(0.0, 1.0) } else { 0.0 }
+    p.far(a.plus(v.times(k)))
+}
+
+// An arc needs three points. More or fewer of them make another curve, as in osu!lazer.
+pub fn Stone.mend_shapes(mut s: Stone) {
+    let n = s.path.len()
+    let opens: Vec<u64> = [0]
+    for i in 0..n { if s.path[i].shape is .Some(_) && i + 1 < n { opens.push(i + 1) } }
+    for k in 0..opens.len() {
+        let to = if k + 1 < opens.len() { opens[k + 1] } else { n }
+        let points = to - opens[k] + 1
+        let now = if opens[k] == 0 { s.shape } else { s.path[opens[k] - 1].shape ?? s.shape }
+        let next = match now {
+            .Arc => if points == 3 { Shape.Arc } else if points < 3 { Shape.Linear } else { Shape.Bezier },
+            other => other,
+        }
+        if opens[k] == 0 { s.shape = next } else { s.path[opens[k] - 1].shape = .Some(next) }
+    }
+    if n > 0 { s.path[n - 1].shape = .None }
+}
+
+pub fn Stone.cut_point(mut s: Stone, i: u64) {
+    if s.path.len() < 2 { return }
+    if i == 0 {
+        s.at = s.path[0].at
+        if s.path[0].shape is .Some(next) { s.shape = next }
+        s.path = s.path.slice(1, s.path.len())
+    } else { s.path = [s.path[k] for k in 0..s.path.len() if k + 1 != i] }
+    s.mend_shapes()
+}
+
+// The kind of the piece that starts at a point: none, then straight, arc, bezier and catmull.
+pub fn Stone.turn_point(mut s: Stone, i: u64) {
+    if i > s.path.len() || (i == s.path.len() && i > 0) { return }
+    let now: Option<Shape> = if i == 0 { .Some(s.shape) } else { s.path[i - 1].shape }
+    let next: Option<Shape> = match now {
+        .None => .Some(Shape.Bezier),
+        .Some(.Bezier) => .Some(Shape.Linear),
+        .Some(.Linear) => .Some(Shape.Arc),
+        .Some(.Arc) => .Some(Shape.Catmull),
+        .Some(.Catmull) => if i == 0 { .Some(Shape.Bezier) } else { .None },
+    }
+    s.set_point(i, next)
+    if next is .Some(.Arc) {
+        s.mend_shapes()
+        let got: Option<Shape> = if i == 0 { .Some(s.shape) } else { s.path[i - 1].shape }
+        if got != next { s.set_point(i, .Some(Shape.Catmull)) }
+    }
+}
+
+fn Stone.set_point(mut s: Stone, i: u64, shape: Option<Shape>) { if i == 0 { s.shape = shape ?? s.shape } else { s.path[i - 1].shape = shape } }
+
+// Curves while a slider is drawn: two points a line, three an arc, more a bezier curve.
+pub fn Stone.guess_shape(mut s: Stone) {
+    let from: u64 = 0
+    for i in 0..s.path.len() { if s.path[i].shape is .Some(_) && i + 1 < s.path.len() { from = i + 1 } }
+    let points = s.path.len() - from + 1
+    let shape = if points <= 2 { Shape.Linear } else if points == 3 { Shape.Arc } else { Shape.Bezier }
+    s.set_point(from, .Some(shape))
+}
+
+// The turns of a juice stream: when it is where.
+@derive(Copy) pub struct Turning { at: f64, x: f32 }
+
+pub fn Draft.turnings(d: Draft, s: Stone) -> Vec<Turning> {
+    let c = s.curve(false)
+    let (far, v) = (c.distance(), d.velocity(s.start))
+    let straight = s.shape is .Linear
+    for b in s.path { if b.shape is .Some(k) && !(k is .Linear) { straight = false } }
+    let out: Vec<Turning> = [Turning { at: 0.0, x: s.at.x }]
+    for i in 1..c.points.len() {
+        let t = Turning { at: c.lengths[i] / v, x: s.at.x + c.points[i].x }
+        let n = out.len()
+        if !straight && i + 1 < c.points.len() && n > 1 {
+            // Leaves out what lies on one line, within a pixel.
+            let (a, b) = (out[n - 2], out[n - 1])
+            let along = a.x + (t.x - a.x) * ((b.at - a.at) / (t.at - a.at).max(0.001)).to_f32()
+            if (along - b.x).abs() < 1.0 {
+                out[n - 1] = t
+                continue
+            }
+        }
+        if t.at > out[n - 1].at + 0.01 { out.push(t) }
+    }
+    if out.len() == 1 && far <= 0.0 { out.push(Turning { at: 1.0, x: s.at.x }) }
+    out
+}
+
+// Writes the turns as a path. It goes up and down as far as the time needs, and the slider gets faster when it has to.
+pub fn Draft.lay_turnings(mut d: Draft, i: u64, all: Vec<Turning>) {
+    if all.len() < 2 { return }
+    let need: f64 = 0.0
+    for k in 1..all.len() { need = need.max((all[k].x - all[k - 1].x).abs().to_f64() / (all[k].at - all[k - 1].at).max(1.0)) }
+    let start = d.stones[i].start
+    let now = d.velocity(start)
+    if need > now { d.hasten(i, ((d.pin_at(start).speed() * need / now * 100.0).ceil() / 100.0).clamp(SPEED_LOW, SPEED_HIGH)) }
+    let v = d.velocity(start)
+    let s = d.stones[i].clone()
+    let y: f32 = 192.0
+    let way: f32 = 1.0
+    s.at = P { x: all[0].x, y }
+    s.shape = .Linear
+    s.path = []
+    for k in 1..all.len() {
+        let (from, to) = (all[k - 1], all[k])
+        let far = (to.at - from.at) * v
+        let wide = (to.x - from.x).to_f64()
+        let tall = (far * far - wide * wide).max(0.0).sqrt()
+        // A long way up or down is folded so that it stays inside.
+        let folds = std.num.max((tall / 180.0).ceil().to_u64(), 1)
+        for n in 1..=folds {
+            y += way * (tall / folds.to_f64()).to_f32()
+            way = -way
+            s.path.push(Bent { at: P { x: from.x + (to.x - from.x) * n.to_f32() / folds.to_f32(), y } })
+        }
+    }
+    s.length = (all[all.len() - 1].at - all[0].at) * v
+    d.stones[i] = move s
+}
+
+// Moves the objects along when a tempo line moves or changes.
+pub fn Draft.retime(mut d: Draft, was: Pin, now: Pin, until: f64) {
+    let k = now.length() / was.length()
+    for s in mut d.stones {
+        if s.start < was.at - 1.0 || s.start >= until - 1.0 { continue }
+        let lasts = s.end - s.start
+        s.start = now.at + (s.start - was.at) * k
+        s.end = s.start + lasts * k
+    }
+    d.put_in_line()
+}

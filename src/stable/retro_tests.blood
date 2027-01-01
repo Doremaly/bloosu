@@ -121,7 +121,7 @@ test "every button of the stable menu, dialogs, mods and pause is in the window 
         assert a.spots(r).len() == 2 && spread_out(a.spots(r), r)
         a.screen = .Select
         a.panel = .Deeds
-        assert a.spots(r).len() == 4 && spread_out(a.spots(r), r)
+        assert a.spots(r).len() == 5 && spread_out(a.spots(r), r)
         a.panel = .Mods
         a.mods = Mods { bits: Mod.DoubleTime.bit() }
         for more in [false, true] {

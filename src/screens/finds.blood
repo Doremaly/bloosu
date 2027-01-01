@@ -41,6 +41,7 @@ const COVER_READY: u32 = 1000
 const COVER_NONE: u32 = 1001
 const MOST_GETS: u64 = 20
 const F6: u32 = 97
+const F7: u32 = 98
 const FIND_STATES: [(str, str); 6] = [("ranked", "1,2"), ("loved", "4"), ("qualified", "3"), ("pending", "0,-1"), ("graveyard", "-2"), ("any", "")]
 const FIND_SORTS: [(str, str); 5] = [("best match", ""), ("newest", "newest"), ("ranked", "ranked"), ("played", "played"), ("favourites", "favourites")]
 const FIND_MODES: [(str, u64); 4] = [("standard", 0), ("taiko", 1), ("catch", 2), ("mania", 3)]

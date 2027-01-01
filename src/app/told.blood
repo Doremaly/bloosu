@@ -24,6 +24,11 @@ pub fn tell_maps(what: str, mode: u64, mods: str, list: str) needs { std.sys.Fs,
     asked.mode = mode
     for path in (std.sys.Fs.read_text(list) catch { std.Malformed { .. } | std.sys.IoError { .. } => "" }).lines() {
         let text = std.sys.Fs.read_text(path) catch { std.Malformed { .. } | std.sys.IoError { .. } => continue }
+        if what == "round" {
+            let same = rewritten(text) catch { _ => "unread" }
+            if same != "same" { say("$path $same")? }
+            continue
+        }
         let map = Beatmap.modded(text, asked) catch { _ => {
             say("# $path\n!! unread")?
             continue
@@ -42,4 +47,20 @@ pub fn tell_maps(what: str, mode: u64, mods: str, list: str) needs { std.sys.Fs,
         for o in map.objects { out.push("${o.told(map)}\n") }
         std.sys.Stdio.write_out(out)?
     }
+}
+
+// What differs when a map is read by the editor and written again.
+fn rewritten(text: str) -> str fails { BadMap } {
+    let a = Beatmap.modded(text, Mods {})?
+    let b = Beatmap.modded(Draft.read(text)?.text(), Mods {})?
+    if a.objects.len() != b.objects.len() { return "${a.objects.len()} objects, then ${b.objects.len()}" }
+    if a.beats.len() != b.beats.len() || a.paces.len() != b.paces.len() || a.rests.len() != b.rests.len() || a.back != b.back || a.film != b.film { return "timing or events" }
+    for i in 0..a.paces.len() { if a.paces[i].at != b.paces[i].at || a.paces[i].rate != b.paces[i].rate || a.paces[i].volume != b.paces[i].volume || a.paces[i].bank != b.paces[i].bank || a.paces[i].custom != b.paces[i].custom || a.paces[i].kiai != b.paces[i].kiai { return "line $i of the timing at ${a.paces[i].at}" } }
+    for i in 0..a.objects.len() {
+        let x = a.objects[i]
+        let y = b.objects[i]
+        if x.start != y.start || (x.end - y.end).abs() > 0.001 || x.at != y.at || x.tip.far(y.tip) > 0.01 || x.lane != y.lane || x.colour != y.colour || x.custom != y.custom || x.parts.len() != y.parts.len() || x.sounds != y.sounds || x.file != y.file || x.loud != y.loud { return "object $i at ${x.start}: ${x.end} ${y.end}, ${x.tip.x} ${x.tip.y}, ${y.tip.x} ${y.tip.y}" }
+        for k in 0..x.banks.len() { if x.banks[k].hit != y.banks[k].hit || x.banks[k].more != y.banks[k].more { return "banks of object $i" } }
+    }
+    "same"
 }

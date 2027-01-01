@@ -1,0 +1,196 @@
+namespace bloosu
+
+// Where things are in the middle of the editor, for each of the modes.
+
+// The moment and the place under the pointer. The place is that of a new object.
+@derive(Copy) pub struct Aimed { at: f64, spot: P }
+
+const STICKS: f32 = 7.0
+const DRUM_ROW: f32 = 192.0
+
+fn App.studio_room(a: App, r: Room) -> Room {
+    let area = a.studio.spot(r)
+    Room { w: area.w, h: area.h, scale: r.scale, pad: 0.0 }
+}
+
+// How the editor plays a map: no interface over it, nothing that blinks.
+fn App.studio_settings(a: App) -> Settings {
+    let s = a.settings.clone()
+    s.style = 1
+    s.hud = 2
+    s.combo = false
+    s.danger = false
+    s.errors = false
+    s.border = 0
+    s.video = false
+    s.see_clicks = false
+    s.see_frames = false
+    s.see_path = false
+    s.upward = 0
+    s
+}
+
+fn App.ground_deck(a: App, r: Room) -> Deck { Deck.of(a.studio_room(r), a.studio.shell.lanes, a.studio.shell.stages, a.studio_settings(), 1.0, 1.0) }
+
+fn App.depths(a: App) -> Vec<Stretch> { a.play.stage.turns.clone() }
+
+fn App.fruit_range(a: App) -> f64 { ranged(a.studio.shell.approach.to_f64(), 1800.0, 1200.0, 450.0) }
+
+// The time at a height of a mania stage. It is looked for, since the speed changes on the way.
+fn time_at(all: Vec<Stretch>, now: f64, deep: f64) -> f64 {
+    let goal = depth_of(all, now) + deep
+    let (lo, hi) = (now - 20000.0, now + 20000.0)
+    for _ in 0..40u32 {
+        let mid = (lo + hi) / 2.0
+        if depth_of(all, mid) < goal { lo = mid } else { hi = mid }
+    }
+    (lo + hi) / 2.0
+}
+
+fn App.aimed(a: App, r: Room) -> Aimed {
+    let area = a.studio.spot(r)
+    let p = P { x: a.pointer.x - area.x, y: a.pointer.y - area.y }
+    let now = a.studio.now
+    let room = a.studio_room(r)
+    if a.studio.draft.mode == MANIA {
+        let d = a.ground_deck(r)
+        let at = time_at(a.play.stage.turns, now, (d.hit - p.y).to_f64() / d.k)
+        let lane = ((p.x - d.x) / d.lane.max(1.0)).clamp(0.0, (a.studio.shell.lanes - 1).to_f32()).to_u64()
+        return Aimed { at, spot: a.studio.draft.lane_spot(lane) }
+    }
+    if a.studio.draft.mode == TAIKO {
+        let s = Strip.of(room, a.studio.shell)
+        let at = now
+        for _ in 0..4u32 { at = now + ((p.x - s.x) / s.w).to_f64() * s.range / a.studio.shell.drum_speed(at).max(0.01) }
+        return Aimed { at, spot: P { x: 256.0, y: DRUM_ROW } }
+    }
+    let q = a.play.field(room, now).under(p)
+    if a.studio.draft.mode == CATCH { return Aimed { at: now + (1.0 - q.y / CATCH_LINE).to_f64() * a.fruit_range(), spot: P { x: q.x.clamp(0.0, 512.0), y: 192.0 } } }
+    Aimed { at: now, spot: q }
+}
+
+// Where a moment is on the field of a mode, in the room of the field.
+fn App.ground_at(a: App, r: Room, at: f64, spot: P) -> P {
+    let (room, now) = (a.studio_room(r), a.studio.now)
+    if a.studio.draft.mode == MANIA {
+        let d = a.ground_deck(r)
+        let n = a.studio.draft.lanes_of()
+        let lane = std.num.min((spot.x.max(0.0) * n.to_f32() / 512.0).to_u64(), n - 1)
+        return P { x: d.left(lane) + d.lane / 2.0, y: d.at(d.far(depth_of(a.play.stage.turns, at) - depth_of(a.play.stage.turns, now))) }
+    }
+    if a.studio.draft.mode == TAIKO {
+        let s = Strip.of(room, a.studio.shell)
+        return P { x: s.along(at, now, a.studio.shell.drum_speed(at)), y: s.y }
+    }
+    let f = a.play.field(room, now)
+    if a.studio.draft.mode == CATCH { return f.on(P { x: spot.x, y: CATCH_LINE * (1.0 - (at - now) / a.fruit_range()).to_f32() }) }
+    f.on(spot)
+}
+
+// How far an object sticks out from its middle on the screen.
+fn App.stone_reach(a: App, r: Room) -> f32 {
+    let room = a.studio_room(r)
+    match a.studio.draft.mode {
+        3 => a.ground_deck(r).lane / 2.0,
+        1 => 52.0 * Strip.of(room, a.studio.shell).k,
+        2 => a.play.field(room, a.studio.now).k * 64.0 * a.studio.shell.scale,
+        _ => a.play.field(room, a.studio.now).k * a.studio.shell.radius(),
+    }
+}
+
+fn App.is_seen(a: App, s: Stone) -> bool {
+    let now = a.studio.now
+    let end = a.studio.draft.end_of(s)
+    if a.studio.draft.mode == 0 { s.start - a.studio.shell.preempt <= now && end + STAYS >= now } else { s.start <= now + ROAD_AHEAD && end >= now - 2000.0 }
+}
+
+// The stack of an object of osu!standard moves it on the screen.
+fn App.stacked(a: App, i: u64) -> P { if a.studio.draft.mode == 0 && i < a.studio.full.len() && a.studio.full.len() == a.studio.draft.stones.len() && !a.studio.stale { a.studio.shell.stack_of(a.studio.full[i]) } else { P {} } }
+
+fn Beatmap.stack_of(m: Beatmap, o: Object) -> P {
+    let by = o.stack.to_f32() * m.scale * -6.4
+    P { x: by, y: by }
+}
+
+fn App.stone_under(a: App, r: Room) -> Option<u64> {
+    let area = a.studio.spot(r)
+    let p = P { x: a.pointer.x - area.x, y: a.pointer.y - area.y }
+    let reach = a.stone_reach(r)
+    let best: Option<u64> = .None
+    let least = std.f64.INFINITY
+    let mode = a.studio.draft.mode
+    let f = a.play.field(a.studio_room(r), a.studio.now)
+    for i in 0..a.studio.draft.stones.len() {
+        let s = a.studio.draft.stones[i]
+        if !a.is_seen(s) { continue }
+        let end = a.studio.draft.end_of(s)
+        let from = a.ground_at(r, s.start, s.at.plus(a.stacked(i)))
+        let hit = if mode == MANIA {
+            let to = a.ground_at(r, end, s.at)
+            (p.x - from.x).abs() <= reach && p.y <= from.y + 9.0 && p.y >= to.y - 22.0
+        } else if mode == TAIKO { p.x >= from.x - reach && p.x <= a.ground_at(r, end, s.at).x + reach && (p.y - from.y).abs() <= reach } else if s.make is .Spin {
+            if mode == CATCH {
+                let to = a.ground_at(r, end, s.at)
+                p.y <= from.y + 8.0 && p.y >= to.y - 8.0 && p.x > f.x && p.x < f.x + 512.0 * f.k
+            } else { p.far(f.on(CENTRE)) <= 40.0 * f.k }
+        } else if p.far(from) <= reach { true } else if s.make is .Slide { a.on_path(r, i, p, reach) } else { false }
+        if !hit { continue }
+        let far = (s.start - a.studio.now).abs() + (if s.picked { -100000.0 } else { 0.0 }) + (if s.make is .Spin { 50000.0 } else { 0.0 })
+        if far < least {
+            least = far
+            best = .Some(i)
+        }
+    }
+    best
+}
+
+fn App.on_path(a: App, r: Room, i: u64, p: P, reach: f32) -> bool {
+    let line = a.path_line(r, i)
+    for k in 1..line.len() { if from_line(line[k - 1], line[k], p) <= reach { return true } }
+    false
+}
+
+// The path of a slider on the screen.
+fn App.path_line(a: App, r: Room, i: u64) -> Vec<P> {
+    let s = a.studio.draft.stones[i]
+    if a.studio.draft.mode == CATCH {
+        let v = a.studio.draft.velocity(s.start)
+        let c = s.curve(false)
+        return [a.ground_at(r, s.start + c.lengths[k] / v, P { x: s.at.x + c.points[k].x, y: 192.0 }) for k in 0..c.points.len()]
+    }
+    let f = a.play.field(a.studio_room(r), a.studio.now)
+    let by = s.at.plus(a.stacked(i))
+    [f.on(p.plus(by)) for p in s.curve(false).points]
+}
+
+// Where a new object of osu!standard goes: on the grid, at the right distance or onto another one.
+fn App.steady_spot(a: App, asked: P, at: f64, moving: bool) -> P {
+    let free = a.studio.held(SHIFT_BIT)
+    let out = inside(asked)
+    if free { return out }
+    for i in 0..a.studio.draft.stones.len() {
+        let s = a.studio.draft.stones[i]
+        if s.make is .Spin || (moving && s.picked) || !a.is_seen(s) { continue }
+        for p in [s.at, s.tip()] { if p.far(out) < STICKS { return p } }
+    }
+    if a.studio.spaced && !moving {
+        let before: Option<u64> = .None
+        for i in 0..a.studio.draft.stones.len() { if a.studio.draft.stones[i].start < at - 1.0 && !(a.studio.draft.stones[i].make is .Spin) { before = .Some(i) } }
+        if before is .Some(i) {
+            let s = a.studio.draft.stones[i]
+            let from = s.leaves()
+            let long = ((at - a.studio.draft.end_of(s)) * a.studio.draft.velocity(at) * a.studio.apart).max(0.0).to_f32()
+            let way = out.minus(from)
+            let far = way.length()
+            if far > 0.0 { return inside(from.plus(way.times(long / far))) }
+            return inside(P { x: from.x + long, y: from.y })
+        }
+    }
+    if a.studio.gridded { return a.studio.gridded_spot(out) }
+    out
+}
+
+fn Studio.gridded_spot(s: Studio, p: P) -> P {
+    let g = s.grid.to_f32()
+    inside(P { x: 256.0 + ((p.x - 256.0) / g).round() * g, y: 192.0 + ((p.y - 192.0) / g).round() * g })
+}

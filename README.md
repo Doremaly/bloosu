@@ -64,6 +64,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - `src/mania`: the mania mode and its skins
 - `src/taiko`: the taiko mode and its skins
 - `src/catch`: the catch mode and its skins
+- `src/studio`: the map editor
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
@@ -123,6 +124,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
 - raw mouse input with sensitivity
+- a map editor for all four modes, after the one of osu!lazer: compose on a timeline with the waveform, timing with a metronome
+  and tapping, setup, and a check of the map for mistakes. Maps of osu! stay as they are: a changed one is saved as a map of your own
 - a search for new maps: covers, previews and downloads straight into the library, from the menu (add map) or F6 in song
   select
 - graphics tablets without a driver: 346 models of Wacom, Huion, XP-Pen, Gaomon, Veikk and others, with an area, a turn and
@@ -154,6 +157,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | F2, F3, F4 | random song, sorting, settings |
 | F5 | the next mode: standard, taiko, catch or mania |
 | F6 | look for new maps |
+| F7 | edit the chosen map |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
 | click a score | see its results, and watch the replay from there |
@@ -194,10 +198,30 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | on the results: F2 | save the replay as an `.osr` file |
 | on the results: S, or click the grade | the statistics |
 
+| In the editor | on Mac ⌘ is the same as Ctrl |
+|---|---|
+| F1, F2, F3, F4, F5 | compose, setup, timing, check, test from here |
+| Space; ← and →, or the wheel | play and stop; one step of the beat grid, with Shift four |
+| ↑ and ↓ | the last or next timing line |
+| Ctrl with ← and →, Ctrl+B, Ctrl+Shift+B | bookmarks: go to, add, remove. With objects picked Ctrl and the arrows move them by 1 |
+| 1, 2, 3, 4 | pick, then the objects of the mode |
+| Q; W E R; Shift with Q W E R | new combo; whistle, finish, clap; the sound bank |
+| T, G, Y | snap to the grid, its size, snap to the distance |
+| J and K | the picked objects one step earlier or later |
+| Ctrl and the wheel, Alt and the wheel | beat snap, zoom of the timeline |
+| Ctrl+Z, Ctrl+Shift+Z, Ctrl+S, Ctrl+E | undo, redo, save, export as `.osz` |
+| Ctrl+A, C, X, V, D, Delete | pick all, copy, cut, paste, clone, delete |
+| Ctrl+G, H, J, `,` and `.` | reverse, flip, turn by 90° |
+| Ctrl+Shift+F, M, D | slider to stream, merge, polygon |
+| Ctrl and a click on a slider, a right click on its point | add a point, change its curve; with Shift remove it |
+
+A song dropped on the window starts a new map, and a picture dropped on the editor becomes the background. If Bloosu closes
+before you save, the changes are kept as a difficulty with "(unsaved)" in its name.
+
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, taiko its own four, and catch its own six, in Settings → Other modes. The mod screen can use the keys of osu!stable instead.
 
-Settings, scores, replays, skins and maps you added, and the `exports` folder with saved replays are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
+Settings, scores, replays, skins and maps you added or made, and the `exports` folder with saved replays and maps are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
 
 ## Check
@@ -269,7 +293,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, the editor, and the list of scores that osu!stable
+Playing online, sending maps to osu!, editing storyboards and skins, and the list of scores that osu!stable
 keeps. Its replays open from `.osr` files.
 
 ## Credits

@@ -854,13 +854,13 @@ static void SDLCALL chosen(void *ctx, const char *const *files, int filter) {
 }
 
 void bc_pick(uint32_t folder) {
-    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays", "osz;osk;osr" } };
+    static const SDL_DialogFileFilter kinds[] = { { "osu! maps, skins and replays", "osz;osk;osr" } }, media[] = { { "Sounds, pictures and videos", "mp3;ogg;wav;jpg;jpeg;png;mp4;avi" } };
     if (!g.picked) g.picked = SDL_RegisterEvents(1);
-    if (folder) {
+    if (folder == 1) {
         SDL_ShowOpenFolderDialog(chosen, NULL, g.window, NULL, false);
         return;
     }
-    SDL_ShowOpenFileDialog(chosen, NULL, g.window, kinds, 1, NULL, true);
+    SDL_ShowOpenFileDialog(chosen, NULL, g.window, folder ? media : kinds, 1, NULL, !folder);
 }
 
 static void take(const SDL_Event *e) {
@@ -890,6 +890,7 @@ static void take(const SDL_Event *e) {
             t.kind = e->key.down ? PRESSED : RELEASED;
             t.code = key_code(e->key.scancode);
             t.x = e->key.mod & SDL_KMOD_ALT ? 1.0f : 0.0f;
+            t.y = (e->key.mod & SDL_KMOD_SHIFT ? 1 : 0) | (e->key.mod & SDL_KMOD_CTRL ? 2 : 0);
             g.quiet = e->key.down && e->key.repeat && t.code != BACKSPACE && (t.code < LEFT_ARROW || t.code >= UNNAMED);
             if (g.quiet) break;
             if (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT))) {
@@ -2316,6 +2317,51 @@ void bc_song_sink(double seconds) {
     a.afloat = 1.0;
     a.part = 0.0;
     SDL_UnlockSpinlock(&a.lock);
+}
+
+// How loud a song is every 5 ms, read on a thread of its own.
+enum { PEAK_RATE = 11000, PEAK_FRAMES = 55, PEAKS = 360000 };
+static struct { float all[PEAKS]; _Atomic(uint32_t) turn, ready; } peaks;
+typedef struct { char *path; uint32_t turn; } Heard;
+
+static int SDLCALL hear(void *ctx) {
+    Heard *h = ctx;
+    Song song;
+    uint32_t at = 0;
+    bool more = open_song(&song, h->path, PEAK_RATE), opened = more;
+    float chunk[PEAK_FRAMES * 20 * 2];
+    while (more && at + 20 < PEAKS && atomic_load(&peaks.turn) == h->turn) {
+        uint32_t got = 0, n;
+        while (got < PEAK_FRAMES * 20 && (n = read_song(&song, chunk + got * 2, PEAK_FRAMES * 20 - got))) got += n;
+        if (!got || atomic_load(&peaks.turn) != h->turn) break;
+        for (uint32_t b = 0; b * PEAK_FRAMES < got; b++, at++) {
+            float most = 0.0f;
+            for (uint32_t i = b * PEAK_FRAMES; i < MIN(got, (b + 1) * PEAK_FRAMES); i++) most = MAX(most, MAX(fabsf(chunk[i * 2]), fabsf(chunk[i * 2 + 1])));
+            peaks.all[at] = most;
+        }
+        if (atomic_load(&peaks.turn) == h->turn) atomic_store(&peaks.ready, at);
+    }
+    if (opened) close_song(&song);
+    free(h->path);
+    free(h);
+    return 0;
+}
+
+void bc_peaks_open(const uint8_t *path, size_t len) {
+    Heard *h = calloc(1, sizeof *h);
+    h->path = calloc(len + 1, 1);
+    memcpy(h->path, path, len);
+    h->turn = atomic_fetch_add(&peaks.turn, 1) + 1;
+    atomic_store(&peaks.ready, 0);
+    SDL_Thread *thread = SDL_CreateThread(hear, "peaks", h);
+    if (thread) SDL_DetachThread(thread);
+}
+
+// Copies the peaks from a place on and says how many there are in all.
+uint32_t bc_peaks(uint32_t from, float *out, size_t n) {
+    uint32_t ready = atomic_load(&peaks.ready);
+    for (size_t i = 0; i < n; i++) out[i] = from + i < ready ? peaks.all[from + i] : 0.0f;
+    return ready;
 }
 
 uint32_t bc_song_over(void) { return atomic_load(&a.ended) && atomic_load(&a.read) == atomic_load(&a.wrote); }

@@ -1,0 +1,487 @@
+namespace bloosu
+
+// A map while it is edited: what its file says, in a form that can be changed and written back.
+pub struct Draft {
+    version: u64 = 14
+    mode: u64 = 0
+    chapters: Vec<Chapter> = []
+    pins: Vec<Pin> = []
+    stones: Vec<Stone> = []
+    rests: Vec<Rest> = []
+}
+
+// A part of the file under one heading. The timing and the objects are kept apart.
+struct Chapter { name: str, lines: Vec<str> = [] }
+
+// One line of the timing: a red one starts a tempo, a green one changes speed or sound.
+@derive(Copy) pub struct Pin { at: f64, beat: f64, meter: u64 = 4, bank: u64 = 1, custom: u64 = 0, volume: f64 = 100.0, red: bool = true, marks: u64 = 0, broken: bool = false }
+
+@derive(Copy, Eq) pub enum Craft { Tap, Slide, Spin, Long }
+
+// A point of a slider. With a shape a new piece of the path starts there.
+@derive(Copy) pub struct Bent { at: P, shape: Option<Shape> = .None }
+
+pub struct Stone {
+    make: Craft = .Tap
+    at: P
+    start: f64
+    end: f64
+    fresh: bool = false
+    skip: u64 = 0
+    sound: u64 = 0
+    shape: Shape = .Bezier
+    path: Vec<Bent> = []
+    spans: u64 = 1
+    length: f64 = 0.0
+    edges: Vec<u64> = []
+    edge_banks: Vec<Bank> = []
+    bank: Bank = Bank {}
+    custom: u64 = 0
+    volume: u64 = 0
+    file: str = ""
+    picked: bool = false
+}
+
+const TIMING: str = "TimingPoints"
+const STONES: str = "HitObjects"
+const EVENTS: str = "Events"
+const MADE_IN: [str; 7] = ["General", "Editor", "Metadata", "Difficulty", "Events", "TimingPoints", "Colours"]
+const REST_GAP: f64 = 200.0
+const REST_AFTER: f64 = 450.0
+const REST_SHORT: f64 = 650.0
+
+fn shape_of(cell: str) -> Shape { match cell { "L" => .Linear, "P" => .Arc, "B" => .Bezier, _ => .Catmull } }
+
+fn Shape.letter(s: Shape) -> str { match s { .Linear => "L", .Arc => "P", .Bezier => "B", .Catmull => "C" } }
+
+fn order_id(a: Stone, b: Stone) -> Ordering { order(a.start, b.start) }
+
+pub fn Draft.read(text: str) -> Draft fails { BadMap } {
+    let lines = text.lines()
+    let head = if lines.is_empty() { "" } else { lines[0].trim() }
+    let mark = head.find("osu file format v") catch { NotFound => fail .NotMap }
+    let d = Draft { version: std.num.parse_u64(head[mark + 17..]) catch { _ => fail .NotMap } }
+    let shift: f64 = if d.version < 5 { EARLY } else { 0.0 }
+    let usual: u64 = 1
+    for i in 1..lines.len() {
+        let line = lines[i].trim_end()
+        let bare = line.trim()
+        if bare.starts_with("[") && bare.ends_with("]") {
+            d.chapters.push(Chapter { name: bare[1..bare.len() - 1].clone() })
+            continue
+        }
+        if bare.is_empty() || d.chapters.is_empty() { continue }
+        let at = d.chapters.len() - 1
+        let name = d.chapters[at].name.clone()
+        if name == TIMING {
+            if d.take_pin(bare, shift, usual) is .Some(p) { d.pins.push(p) }
+            continue
+        }
+        if name == STONES {
+            if d.take_stone(bare.split(","), shift) is .Some(s) { d.stones.push(s) }
+            continue
+        }
+        if name == EVENTS && (bare.starts_with("2,") || bare.starts_with("Break,")) {
+            let cells = bare.split(",")
+            if cells.len() >= 3 {
+                let from = (real(cells[1]) ?? 0.0) + shift
+                d.rests.push(Rest { from, to: ((real(cells[2]) ?? 0.0) + shift).max(from) })
+            }
+            continue
+        }
+        if name == "General" {
+            let (key, value) = pair(bare)
+            if key == "Mode" { d.mode = std.num.parse_u64(value) ?? 0 }
+            if key == "SampleSet" { usual = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
+        }
+        d.chapters[at].lines.push(line.clone())
+    }
+    if d.version < 5 { d.version = 5 }
+    for name in [TIMING, STONES] { let _ = d.chapter(name) }
+    d.put_in_line()
+    d
+}
+
+fn Draft.take_pin(d: Draft, line: str, shift: f64, usual: u64) -> Option<Pin> {
+    let c = line.split(",")
+    if c.len() < 2 { return .None }
+    let broken = c[1].trim() == "NaN"
+    let p = Pin { at: (real(c[0]) ?? return .None) + shift, beat: if broken { -100.0 } else { real(c[1]) ?? return .None }, broken, bank: usual }
+    if c.len() > 2 { p.meter = std.num.max(whole(c[2]) ?? 4, 1).to_u64() }
+    if c.len() > 3 { p.bank = bank_of(c[3]).to_u64() }
+    if c.len() > 4 { p.custom = std.num.max(whole(c[4]) ?? 0, 0).to_u64() }
+    if c.len() > 5 { p.volume = real(c[5]) ?? 100.0 }
+    if c.len() > 6 { p.red = c[6].starts_with("1") }
+    if c.len() > 7 { p.marks = std.num.max(whole(c[7]) ?? 0, 0).to_u64() }
+    .Some(p)
+}
+
+fn Stone.take_sample(mut s: Stone, text: str) {
+    let part = text.split(":")
+    if part.len() < 2 { return }
+    s.bank = Bank { hit: bank_of(part[0]), more: bank_of(part[1]) }
+    if part.len() > 2 { s.custom = std.num.parse_u64(part[2].trim()) ?? 0 }
+    if part.len() > 3 { s.volume = std.num.clamp(whole(part[3]) ?? 0, 0, 100).to_u64() }
+    if part.len() > 4 { s.file = part[4].trim() }
+}
+
+fn Draft.take_stone(d: Draft, c: Vec<str>, shift: f64) -> Option<Stone> {
+    if c.len() < 5 { return .None }
+    let at = d.spot(c[0], c[1])
+    let start = (real(c[2]) ?? return .None) + shift
+    let flags = std.num.max(whole(c[3]) ?? return .None, 0).to_u64()
+    let s = Stone { at, start, end: start, fresh: flags & 4 != 0, skip: (flags >> 4) & 7, sound: std.num.clamp(whole(c[4]) ?? 0, 0, 255).to_u64() }
+    if flags & 1 != 0 {
+        if c.len() > 5 { s.take_sample(c[5]) }
+    } else if flags & 2 != 0 {
+        if c.len() < 7 { return .None }
+        s.make = .Slide
+        d.take_path(mut s, c[5])
+        s.spans = std.num.clamp(whole(c[6]) ?? 1, 1, 9000).to_u64()
+        if c.len() > 7 { s.length = (within(c[7], MOST_AWAY) ?? 0.0).max(0.0) }
+        s.edges = Vec.filled(s.spans + 1, s.sound)
+        if c.len() > 8 && !c[8].is_empty() {
+            let given = c[8].split("|")
+            for i in 0..std.num.min(s.edges.len(), given.len()) { s.edges[i] = std.num.clamp(whole(given[i]) ?? 0, 0, 255).to_u64() }
+        }
+        if c.len() > 10 { s.take_sample(c[10]) }
+        s.edge_banks = Vec.filled(s.spans + 1, s.bank)
+        if c.len() > 9 && !c[9].is_empty() {
+            let given = c[9].split("|")
+            for i in 0..std.num.min(s.edge_banks.len(), given.len()) { s.edge_banks[i] = sample_of(given[i]).0 }
+        }
+    } else if flags & 8 != 0 {
+        s.make = .Spin
+        if c.len() > 5 { s.end = ((real(c[5]) ?? start) + shift).max(start) }
+        if c.len() > 6 { s.take_sample(c[6]) }
+    } else if flags & HOLDS != 0 {
+        s.make = .Long
+        let (until, rest) = pair(if c.len() > 5 { c[5] } else { "" })
+        s.end = if until.is_empty() { start } else { ((real(until) ?? start) + shift).max(start) }
+        s.take_sample(rest)
+    } else { return .None }
+    .Some(s)
+}
+
+fn Draft.spot(d: Draft, x: str, y: str) -> P {
+    let p = P { x: (within(x, MOST_AWAY) ?? 0.0).to_f32(), y: (within(y, MOST_AWAY) ?? 0.0).to_f32() }
+    if d.version < LAZER { P { x: p.x.trunc(), y: p.y.trunc() } } else { p }
+}
+
+fn Draft.take_path(d: Draft, mut s: Stone, text: str) {
+    let points: Vec<P> = []
+    let runs: Vec<(Shape, u64)> = []
+    for cell in text.split("|") {
+        if cell.is_empty() { continue }
+        if cell.byte(0) >= 'A' {
+            runs.push((shape_of(cell), points.len()))
+            if points.is_empty() { points.push(s.at) }
+        } else {
+            let (x, y) = pair(cell)
+            points.push(d.spot(x, y))
+        }
+    }
+    for r in 0..runs.len() {
+        let (shape, from) = runs[r]
+        let to = if r + 1 < runs.len() { runs[r + 1].1 } else { points.len() }
+        let ends = to - from + (if r + 1 < runs.len() { 1 } else { 0 })
+        let own = if shape is .Arc && ends != 3 { Shape.Bezier } else { shape }
+        if r == 0 { s.shape = own }
+        for i in from..to {
+            if r == 0 && i == 0 { continue }
+            let again = i > from && points[i] == points[i - 1] && i + 1 < to && !(shape is .Catmull)
+            if again {
+                let last = s.path.len()
+                if last > 0 { s.path[last - 1].shape = .Some(own) }
+                continue
+            }
+            s.path.push(Bent { at: points[i], shape: if i == from { .Some(own) } else { .None } })
+        }
+    }
+}
+
+// Numbers are whole in the files of osu!stable. The newer format of osu!lazer keeps the rest.
+fn Draft.told(d: Draft, v: f64) -> str { if d.version < LAZER || v == v.round() { "${v.round().to_i64()}" } else { "$v" } }
+
+fn Draft.spot_told(d: Draft, p: P, between: str) -> str { "${d.told(p.x.to_f64())}$between${d.told(p.y.to_f64())}" }
+
+fn Stone.path_told(s: Stone, d: Draft) -> str {
+    let out = s.shape.letter().clone()
+    let now = s.shape
+    for b in s.path {
+        let here = d.spot_told(b.at, ":")
+        if b.shape is .Some(next) {
+            if next == now && !(next is .Arc | .Catmull) { out.push("|$here") } else { out.push("|${next.letter()}") }
+            now = next
+        }
+        out.push("|$here")
+    }
+    out
+}
+
+fn Stone.told(s: Stone, d: Draft) -> str {
+    let flags = (if s.fresh { 4u64 } else { 0 }) | (if s.fresh { s.skip << 4 } else { 0 })
+    let sample = "${s.bank.hit}:${s.bank.more}:${s.custom}:${s.volume}:${s.file}"
+    let head = "${d.spot_told(s.at, ",")},${d.told(s.start)}"
+    match s.make {
+        .Tap => "$head,${flags | 1},${s.sound},$sample",
+        .Slide => {
+            let edges = std.text.join(["$e" for e in s.edges], "|")
+            let banks = std.text.join(["${b.hit}:${b.more}" for b in s.edge_banks], "|")
+            "$head,${flags | 2},${s.sound},${s.path_told(d)},${s.spans},${s.length},$edges,$banks,$sample"
+        }
+        .Spin => "$head,${flags | 8},${s.sound},${d.told(s.end)},$sample",
+        .Long => "$head,${flags | HOLDS},${s.sound},${d.told(s.end)}:$sample",
+    }
+}
+
+pub fn Draft.text(d: Draft) -> str {
+    let out = "osu file format v${d.version}\r\n"
+    for c in d.chapters {
+        out.push("\r\n[${c.name}]\r\n")
+        for line in c.lines { out.push("$line\r\n") }
+        if c.name == EVENTS { for r in d.rests { out.push("2,${d.told(r.from)},${d.told(r.to)}\r\n") } }
+        if c.name == TIMING { for p in d.pins { out.push("${if p.at == p.at.round() { "${p.at.to_i64()}" } else { "${p.at}" }},${if p.broken { "NaN" } else { "${p.beat}" }},${p.meter},${p.bank},${p.custom},${d.told(p.volume)},${if p.red { "1" } else { "0" }},${p.marks}\r\n") } }
+        if c.name == STONES { for s in d.stones { out.push("${s.told(d)}\r\n") } }
+    }
+    out
+}
+
+fn Draft.put_in_line(mut d: Draft) {
+    d.stones.sort_by { a, b => order(a.start, b.start) }
+    d.pins.sort_by { a, b => if a.at == b.at && a.red != b.red { if a.red { .Less } else { .Greater } } else { order(a.at, b.at) } }
+}
+
+fn Draft.chapter(mut d: Draft, name: str) -> u64 {
+    for i in 0..d.chapters.len() { if d.chapters[i].name == name { return i } }
+    let fresh = Chapter { name: name.clone() }
+    let last = d.chapters.len()
+    if name == STONES || last == 0 || d.chapters[last - 1].name != STONES {
+        d.chapters.push(fresh)
+        return last
+    }
+    let end = d.chapters.pop() ?? return 0
+    d.chapters.push(fresh)
+    d.chapters.push(end)
+    last - 1
+}
+
+pub fn Draft.value(d: Draft, chapter: str, key: str) -> str {
+    for c in d.chapters { if c.name == chapter { for line in c.lines {
+        let (k, v) = pair(line)
+        if k == key { return v }
+    } } }
+    ""
+}
+
+pub fn Draft.put(mut d: Draft, chapter: str, key: str, value: str) {
+    let at = d.chapter(chapter)
+    let line = if chapter == "Metadata" || chapter == "Difficulty" { "$key:$value" } else if chapter == "Colours" { "$key : $value" } else { "$key: $value" }
+    for i in 0..d.chapters[at].lines.len() {
+        if pair(d.chapters[at].lines[i]).0 == key {
+            d.chapters[at].lines[i] = line
+            return
+        }
+    }
+    d.chapters[at].lines.push(line)
+}
+
+pub fn Draft.cut_key(mut d: Draft, chapter: str, key: str) {
+    let at = d.chapter(chapter)
+    d.chapters[at].lines = [line.clone() for line in d.chapters[at].lines if pair(line).0 != key]
+}
+
+fn Draft.number(d: Draft, chapter: str, key: str, or: f64) -> f64 { real(d.value(chapter, key)) ?? or }
+
+pub fn Draft.back(d: Draft) -> str {
+    for c in d.chapters { if c.name == EVENTS { return back_in("[Events]\n${std.text.join(c.lines, "\n")}") } }
+    ""
+}
+
+pub fn Draft.hang(mut d: Draft, name: str) {
+    let at = d.chapter(EVENTS)
+    let old = d.back()
+    let line = "0,0,\"$name\",0,0"
+    if !old.is_empty() { for i in 0..d.chapters[at].lines.len() {
+        if d.chapters[at].lines[i].contains(old) && (d.chapters[at].lines[i].starts_with("0,") || d.chapters[at].lines[i].starts_with("Background,")) {
+            d.chapters[at].lines[i] = line
+            return
+        }
+    } }
+    let rest = d.chapters[at].lines.clone()
+    d.chapters[at].lines = [line]
+    for l in rest { d.chapters[at].lines.push(l.clone()) }
+}
+
+pub fn Draft.colours(d: Draft) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for i in 1..9u64 { if colour_of(d.value("Colours", "Combo$i")) is .Some(c) { out.push(0xFF000000 | c) } }
+    out
+}
+
+pub fn Draft.dye(mut d: Draft, all: Vec<u32>) {
+    for i in 1..9u64 { d.cut_key("Colours", "Combo$i") }
+    for i in 0..all.len() { d.put("Colours", "Combo${i + 1}", "${(all[i] >> 16) & 255},${(all[i] >> 8) & 255},${all[i] & 255}") }
+}
+
+pub fn Draft.bookmarks(d: Draft) -> Vec<f64> { [at for at in [real(c) ?? std.f64.INFINITY for c in d.value("Editor", "Bookmarks").split(",")] if at.is_finite()] }
+
+pub fn Draft.keep_bookmarks(mut d: Draft, all: Vec<f64>) {
+    let sorted = all.clone()
+    sorted.sort_by { a, b => order(a, b) }
+    if sorted.is_empty() { d.cut_key("Editor", "Bookmarks") } else { d.put("Editor", "Bookmarks", std.text.join(["${at.round().to_i64()}" for at in sorted], ",")) }
+}
+
+// The tempo at a time. Before the first red line it is that of the first one.
+pub fn Draft.tempo_at(d: Draft, at: f64) -> Pin {
+    let out: Option<Pin> = .None
+    for p in d.pins { if p.red && (out is .None || p.at <= at + 0.5) { out = .Some(p) } }
+    out ?? Pin { at: 0.0, beat: 1000.0 }
+}
+
+// The line whose speed and sounds count at a time.
+pub fn Draft.pin_at(d: Draft, at: f64) -> Pin {
+    let out: Option<Pin> = .None
+    for p in d.pins { if out is .None || p.at <= at + 0.5 { out = .Some(p) } }
+    out ?? Pin { at: 0.0, beat: 1000.0 }
+}
+
+fn Pin.length(p: Pin) -> f64 { p.beat.clamp(6.0, 60000.0) }
+
+fn Pin.speed(p: Pin) -> f64 { if p.red || p.broken || p.beat >= 0.0 { 1.0 } else { (100.0 / -p.beat).clamp(0.01, 10.0) } }
+
+pub fn Draft.snapped(d: Draft, at: f64, parts: u64) -> f64 {
+    let p = d.tempo_at(at)
+    let step = p.length() / parts.to_f64()
+    let here = p.at + ((at - p.at) / step).round() * step
+    for q in d.pins { if q.red && q.at > p.at && here >= q.at - 1.0 { return q.at } }
+    here
+}
+
+// The next or the last line of the beat grid.
+pub fn Draft.stepped(d: Draft, at: f64, parts: u64, ahead: bool) -> f64 {
+    let p = d.tempo_at(if ahead { at } else { at - 1.5 })
+    let step = p.length() / parts.to_f64()
+    let n = (at - p.at) / step
+    let to = p.at + (if ahead { (n + 0.01).floor() + 1.0 } else { (n - 0.01).ceil() - 1.0 }) * step
+    if ahead { for q in d.pins { if q.red && q.at > at + 1.0 && q.at < to { return q.at } } }
+    to
+}
+
+pub fn Draft.pull(d: Draft) -> f64 { d.number("Difficulty", "SliderMultiplier", 1.4).clamp(0.4, 3.6) }
+
+// How many osu!pixels a slider goes in a millisecond.
+pub fn Draft.velocity(d: Draft, at: f64) -> f64 { 100.0 * d.pull() * d.pin_at(at).speed().clamp(0.1, 10.0) / d.tempo_at(at).length() }
+
+pub fn Stone.curve(s: Stone, whole: bool) -> Curve {
+    let knots: Vec<Knot> = [Knot { at: P {}, shape: .Some(s.shape) }]
+    for b in s.path { knots.push(Knot { at: b.at.minus(s.at), shape: b.shape }) }
+    Curve.build(knots, if whole || s.length <= 0.0 { .None } else { .Some(s.length) })
+}
+
+pub fn Draft.lasts(d: Draft, s: Stone) -> f64 { if s.make is .Slide { s.spans.to_f64() * (if s.length > 0.0 { s.length } else { s.curve(true).distance() }) / d.velocity(s.start) } else { s.end - s.start } }
+
+pub fn Draft.end_of(d: Draft, s: Stone) -> f64 { s.start + d.lasts(s) }
+
+// A slider is as long as its path, cut to the beat grid.
+pub fn Draft.fit(d: Draft, mut s: Stone, parts: u64) {
+    if !(s.make is .Slide) { return }
+    let (far, v) = (s.curve(true).distance(), d.velocity(s.start))
+    let step = d.tempo_at(s.start).length() / parts.to_f64() * v
+    let n = (far / step + 0.005).floor()
+    s.length = if n < 1.0 { if far > 0.0 { step.min(far) } else { 0.0 } } else { n * step }
+}
+
+fn Stone.span_out(mut s: Stone, spans: u64) {
+    s.spans = std.num.clamp(spans, 1, 9000)
+    while s.edges.len() > s.spans + 1 { s.edges = s.edges.slice(0, s.spans + 1) }
+    while s.edges.len() < s.spans + 1 { s.edges.push(s.sound) }
+    while s.edge_banks.len() > s.spans + 1 { s.edge_banks = s.edge_banks.slice(0, s.spans + 1) }
+    while s.edge_banks.len() < s.spans + 1 { s.edge_banks.push(s.bank) }
+}
+
+// Gives one slider its own speed. The sliders after it keep theirs.
+pub fn Draft.hasten(mut d: Draft, i: u64, speed: f64) {
+    let start = d.stones[i].start
+    let was = d.pin_at(start)
+    let next: Option<f64> = .None
+    for k in i + 1..d.stones.len() { if d.stones[k].make is .Slide && d.stones[k].start > start + 0.5 && next is .None { next = .Some(d.stones[k].start) } }
+    if next is .Some(at) && d.pin_at(at).at <= was.at + 0.5 { d.set_speed(at, was.speed(), was) }
+    d.set_speed(start, speed, was)
+}
+
+fn Draft.set_speed(mut d: Draft, at: f64, speed: f64, like: Pin) {
+    for p in mut d.pins { if !p.red && (p.at - at).abs() <= 0.5 {
+        p.beat = -100.0 / speed
+        p.broken = false
+        return
+    } }
+    let p = like
+    p.at = at
+    p.red = false
+    p.broken = false
+    p.beat = -100.0 / speed
+    p.marks = like.marks & 1
+    d.pins.push(p)
+    d.put_in_line()
+}
+
+fn Draft.preempt(d: Draft) -> f64 { ranged(d.number("Difficulty", "ApproachRate", d.number("Difficulty", "OverallDifficulty", 5.0)).clamp(0.0, 10.0), 1800.0, 1200.0, 450.0) }
+
+// Breaks where nothing happens for long enough, as osu!lazer puts them.
+pub fn Draft.quiet(d: Draft) -> Vec<Rest> {
+    let out: Vec<Rest> = []
+    let last = -std.f64.INFINITY
+    for s in d.stones {
+        let first = last.is_infinite()
+        if !first && s.start - last >= REST_GAP + REST_SHORT + REST_AFTER {
+            let from = last + REST_GAP
+            let to = s.start - (if d.mode == 0 || d.mode == CATCH { d.preempt() } else { REST_AFTER.max(d.tempo_at(s.start).length() * 2.0) })
+            if to - from >= REST_SHORT { out.push(Rest { from, to }) }
+        }
+        last = last.max(d.end_of(s))
+    }
+    out
+}
+
+fn Rest.meets(a: Rest, b: Rest) -> bool { a.from <= b.to && b.from <= a.to }
+
+// Puts the breaks anew and keeps those the mapper made.
+pub fn Draft.renew_rests(mut d: Draft, own: Vec<Rest>) {
+    let out: Vec<Rest> = []
+    for r in own {
+        let busy = false
+        for s in d.stones { busy = busy || (s.start <= r.to && d.end_of(s) >= r.from) }
+        if !busy && !d.stones.is_empty() && r.to > d.stones[0].start && r.from < d.stones[d.stones.len() - 1].start { out.push(r) }
+    }
+    for q in d.quiet() {
+        let free = true
+        for r in own { free = free && !r.meets(q) }
+        if free { out.push(q) }
+    }
+    out.sort_by { a, b => order(a.from, b.from) }
+    d.rests = out
+}
+
+pub fn Draft.own_rests(d: Draft) -> Vec<Rest> {
+    let made = d.quiet()
+    let out: Vec<Rest> = []
+    for r in d.rests {
+        let known = false
+        for q in made { known = known || ((q.from - r.from).abs() < 2.0 && (q.to - r.to).abs() < 2.0) }
+        if !known { out.push(r) }
+    }
+    out
+}
+
+pub fn Draft.fresh_map(mode: u64, audio: str, by: str) -> Draft {
+    let d = Draft { mode }
+    for name in MADE_IN { let _ = d.chapter(name) }
+    let _ = d.chapter(STONES)
+    for (k, v) in [("AudioFilename", audio.clone()), ("AudioLeadIn", "0"), ("PreviewTime", "-1"), ("Countdown", "0"), ("SampleSet", "Normal"), ("StackLeniency", "0.7"), ("Mode", "$mode"), ("LetterboxInBreaks", "0"), ("WidescreenStoryboard", "1")] { d.put("General", k, v) }
+    for (k, v) in [("DistanceSpacing", "1"), ("BeatDivisor", "4"), ("GridSize", "32"), ("TimelineZoom", "1")] { d.put("Editor", k, v) }
+    for (k, v) in [("Title", "Unknown"), ("TitleUnicode", ""), ("Artist", "Unknown"), ("ArtistUnicode", ""), ("Creator", by.clone()), ("Version", "Normal"), ("Source", ""), ("Tags", ""), ("BeatmapID", "0"), ("BeatmapSetID", "-1")] { d.put("Metadata", k, v) }
+    for (k, v) in [("HPDrainRate", "5"), ("CircleSize", if mode == MANIA { "4" } else { "4" }), ("OverallDifficulty", "5"), ("ApproachRate", "5"), ("SliderMultiplier", "1.4"), ("SliderTickRate", "1")] { d.put("Difficulty", k, v) }
+    d.pins.push(Pin { at: 0.0, beat: 500.0 })
+    d
+}

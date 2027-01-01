@@ -3,7 +3,7 @@ namespace bloosu
 pub const MANIA: u64 = 3
 pub const MODE_NAMES: [str; 4] = ["standard", "taiko", "catch", "mania"]
 const MODE_PICS: [str; 4] = ["mode-osu-small", "mode-taiko-small", "mode-fruits-small", "mode-mania-small"]
-const MODE_ICONS: [u32; 4] = [ICON_RING, ICON_RING, ICON_RING, ICON_LANES]
+const MODE_ICONS: [u32; 4] = [ICON_RING, ICON_DRUM, ICON_FRUIT, ICON_LANES]
 pub const MOST_LANES: u64 = 18
 pub const MOST_KEYS: u64 = 10
 const HOLDS: u64 = 128

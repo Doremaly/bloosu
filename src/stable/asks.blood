@@ -20,7 +20,7 @@ fn ask_area(r: Room, y: f32) -> Area {
 fn App.asks(a: App) -> Vec<Ask> {
     match a.panel {
         .Quit => [Ask { word: "Yes", tone: ASK_RED }, Ask { word: "No", tone: ASK_GREY }],
-        .Deeds => [Ask { word: "Manage Collections", tone: ASK_GREEN }, Ask { word: if a.pile.is_empty() { "Show One Collection" } else { "Show All Beatmaps" }, tone: ASK_VIOLET }, Ask { word: "Options", tone: ASK_VIOLET }, Ask { word: "Cancel", tone: ASK_GREY }],
+        .Deeds => [Ask { word: "Manage Collections", tone: ASK_GREEN }, Ask { word: if a.pile.is_empty() { "Show One Collection" } else { "Show All Beatmaps" }, tone: ASK_VIOLET }, Ask { word: "Edit Beatmap", tone: ASK_RED }, Ask { word: "Options", tone: ASK_VIOLET }, Ask { word: "Cancel", tone: ASK_GREY }],
         _ => [],
     }
 }
@@ -48,7 +48,11 @@ fn App.reply(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
             a.panel = .None
             if a.pile.is_empty() { a.turn_fold(.Pile) } else { a.pick_pile("") }
         }
-        2 => a.toggle_panel(.Options),
+        2 => {
+            a.panel = .None
+            a.edit_chosen()
+        }
+        3 => a.toggle_panel(.Options),
         _ => { a.panel = .None }
     }
 }

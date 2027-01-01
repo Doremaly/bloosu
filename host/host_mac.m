@@ -901,16 +901,15 @@ static void take(NSEvent *e) {
     Touch t = { .at = e.timestamp };
     bool ours = e.window == g.window;
     if (ours && (type == NSEventTypeKeyDown || type == NSEventTypeKeyUp)) {
-        if (type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) {
-            [NSApp sendEvent:e];
-            return;
-        }
-        if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE) return;
+        bool command = e.modifierFlags & NSEventModifierFlagCommand;
+        if (type == NSEventTypeKeyDown && command && [NSApp.mainMenu performKeyEquivalent:e]) return;
+        if (type == NSEventTypeKeyDown && e.isARepeat && e.keyCode < 123 && e.keyCode != BACKSPACE && !command) return;
         t.kind = type == NSEventTypeKeyDown ? PRESSED : RELEASED;
         t.code = e.keyCode;
         t.x = e.modifierFlags & NSEventModifierFlagOption ? 1.0f : 0.0f;
+        t.y = (e.modifierFlags & NSEventModifierFlagShift ? 1 : 0) | (e.modifierFlags & NSEventModifierFlagControl ? 2 : 0) | (command ? 6 : 0);
         push(t);
-        NSString *text = type == NSEventTypeKeyDown ? e.characters : @"";
+        NSString *text = type == NSEventTypeKeyDown && !command ? e.characters : @"";
         for (NSUInteger i = 0; i < text.length; i++) {
             unichar c = [text characterAtIndex:i];
             if (c >= 32 && c != 127 && c < 0xD800) push((Touch){ t.at, 0, 0, TYPED, c });
@@ -919,7 +918,7 @@ static void take(NSEvent *e) {
     }
     if (type == NSEventTypeFlagsChanged) {
         // The bits that tell the left and the right one of these keys apart.
-        static const struct { uint16_t code; NSUInteger bit; } sides[] = { { 56, 0x2 }, { 60, 0x4 }, { 59, 0x1 }, { 62, 0x2000 }, { 58, 0x20 }, { 61, 0x40 } };
+        static const struct { uint16_t code; NSUInteger bit; } sides[] = { { 56, 0x2 }, { 60, 0x4 }, { 59, 0x1 }, { 62, 0x2000 }, { 58, 0x20 }, { 61, 0x40 }, { 55, 0x8 }, { 54, 0x10 } };
         for (size_t i = 0; i < sizeof sides / sizeof sides[0]; i++)
             if (e.keyCode == sides[i].code && ours) push((Touch){ t.at, 0, 0, e.modifierFlags & sides[i].bit ? PRESSED : RELEASED, e.keyCode });
     }
@@ -1271,14 +1270,14 @@ void bc_pick(uint32_t folder) {
     @autoreleasepool {
         NSOpenPanel *panel = [NSOpenPanel openPanel];
         panel.allowsMultipleSelection = !folder;
-        panel.canChooseDirectories = folder;
-        panel.canChooseFiles = !folder;
+        panel.canChooseDirectories = folder == 1;
+        panel.canChooseFiles = folder != 1;
         NSMutableArray<UTType *> *kinds = [NSMutableArray array];
-        for (NSString *end in @[ @"osz", @"osk", @"osr" ]) {
+        for (NSString *end in folder == 2 ? @[ @"mp3", @"ogg", @"wav", @"jpg", @"jpeg", @"png", @"mp4", @"avi" ] : @[ @"osz", @"osk", @"osr" ]) {
             UTType *kind = [UTType typeWithFilenameExtension:end];
             if (kind) [kinds addObject:kind];
         }
-        if (!folder) panel.allowedContentTypes = kinds;
+        if (folder != 1) panel.allowedContentTypes = kinds;
         if ([panel runModal] != NSModalResponseOK) return;
         [g.brought addObjectsFromArray:panel.URLs];
         g.flags |= TOUCHED;
@@ -2157,6 +2156,57 @@ void bc_song_sink(double seconds) {
     a.afloat = 1.0;
     a.part = 0.0;
     os_unfair_lock_unlock(&a.lock);
+}
+
+// How loud a song is every 5 ms, read on a thread of its own.
+enum { PEAK_RATE = 11000, PEAK_FRAMES = 55, PEAKS = 360000 };
+static struct { float all[PEAKS]; _Atomic(uint32_t) turn, ready; } peaks;
+typedef struct { char *path; uint32_t turn; } Heard;
+
+static void *hear(void *ctx) {
+    Heard *h = ctx;
+    double pad = 0.0;
+    Plain plain = { 0 };
+    ExtAudioFileRef file = open_song(h->path, PEAK_RATE, &pad, &plain);
+    uint32_t at = (uint32_t)MAX(0.0, pad * PEAK_RATE / PEAK_FRAMES);
+    float chunk[PEAK_FRAMES * 20 * 2];
+    while (file && at + 20 < PEAKS && atomic_load(&peaks.turn) == h->turn) {
+        UInt32 n = PEAK_FRAMES * 20, got = 0;
+        while (got < PEAK_FRAMES * 20) {
+            n = PEAK_FRAMES * 20 - got;
+            AudioBufferList list = { 1, { { 2, n * 8, chunk + got * 2 } } };
+            if (ExtAudioFileRead(file, &n, &list) || n == 0) break;
+            got += n;
+        }
+        if (!got || atomic_load(&peaks.turn) != h->turn) break;
+        for (UInt32 b = 0; b * PEAK_FRAMES < got; b++, at++) {
+            float most = 0.0f;
+            for (UInt32 i = b * PEAK_FRAMES; i < MIN(got, (b + 1) * PEAK_FRAMES); i++) most = MAX(most, MAX(fabsf(chunk[i * 2]), fabsf(chunk[i * 2 + 1])));
+            peaks.all[at] = most;
+        }
+        if (atomic_load(&peaks.turn) == h->turn) atomic_store(&peaks.ready, at);
+    }
+    close_song(file, &plain);
+    free(h->path);
+    free(h);
+    return NULL;
+}
+
+void bc_peaks_open(const uint8_t *path, size_t len) {
+    Heard *h = calloc(1, sizeof *h);
+    h->path = calloc(len + 1, 1);
+    memcpy(h->path, path, len);
+    h->turn = atomic_fetch_add(&peaks.turn, 1) + 1;
+    atomic_store(&peaks.ready, 0);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, hear, h) == 0) pthread_detach(thread);
+}
+
+// Copies the peaks from a place on and says how many there are in all.
+uint32_t bc_peaks(uint32_t from, float *out, size_t n) {
+    uint32_t ready = atomic_load(&peaks.ready);
+    for (size_t i = 0; i < n; i++) out[i] = from + i < ready ? peaks.all[from + i] : 0.0f;
+    return ready;
 }
 
 uint32_t bc_song_over(void) { return atomic_load(&a.ended) && atomic_load(&a.read) == atomic_load(&a.wrote); }
