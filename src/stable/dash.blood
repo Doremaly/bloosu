@@ -78,7 +78,7 @@ fn App.draw_digits(a: App, mut c: Paint, s: Sheet, at: f64) needs { Mac } {
         y += 20.0
     }
     if o.unstable { c.words(s, "${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR", right, y, 16.0, .Plain, faded(WHITE, 0.75), 1.0) }
-    a.draw_badges(mut c, p.game.map.mods, s.at(s.w - 48.0, a.crawl_at() + 44.0), s.k, -1.0, 300.0 * s.k)
+    if o.names { a.draw_badges(mut c, p.game.map.mods, s.at(s.w - 48.0, a.crawl_at() + 44.0), s.k, -1.0, 300.0 * s.k) }
     let combo = p.combo_seen.round().to_u64()
     if !o.combo || combo == 0 || p.game.map.lanes > 0 { return }
     let swell = part_of(at, p.popped, 300.0)

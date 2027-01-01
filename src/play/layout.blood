@@ -1,0 +1,194 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub enum Gadget { Errors, Score, Share, Combo, Pay, Steady, Names, Life, Progress, Keys }
+
+pub struct Widget { id: Gadget, key: str, name: str, shows: Tweak }
+
+const WIDGETS: [Widget; 10] = [
+    Widget { id: .Errors, key: "errors", name: "Hit error bar", shows: .Errors },
+    Widget { id: .Score, key: "score", name: "Score", shows: .Total },
+    Widget { id: .Share, key: "accuracy", name: "Accuracy", shows: .Share },
+    Widget { id: .Combo, key: "combo", name: "Combo", shows: .Combo },
+    Widget { id: .Pay, key: "pp", name: "Performance points", shows: .Pp },
+    Widget { id: .Steady, key: "unstable", name: "Unstable rate", shows: .Unstable },
+    Widget { id: .Names, key: "mods", name: "Mods", shows: .ModNames },
+    Widget { id: .Life, key: "health", name: "Health", shows: .HealthBar },
+    Widget { id: .Progress, key: "progress", name: "Progress", shows: .Progress },
+    Widget { id: .Keys, key: "keys", name: "Pressed keys", shows: .Keys },
+]
+const LEAST_SIZE: f64 = 0.5
+const MOST_SIZE: f64 = 3.0
+
+// The point of the widget at (ax, ay), from 0 to 1 in each direction, is kept (x, y) away from the same point of the screen.
+@derive(Copy, Eq, std.Json) pub struct Place { ax: f64 = 0.0, ay: f64 = 0.0, x: f64 = 0.0, y: f64 = 0.0, size: f64 = 1.0 }
+
+@derive(std.Json) pub struct Placed { key: str = "", place: Place = Place {} }
+
+pub fn Settings.place_of(s: Settings, key: str) -> Option<Place> {
+    for p in s.places { if p.key == key { return .Some(p.place) } }
+    .None
+}
+
+pub fn Settings.set_place(mut s: Settings, key: str, place: Option<Place>) {
+    s.places = [p.clone() for p in s.places if p.key != key]
+    if place is .Some(one) { s.places.push(Placed { key: key.clone(), place: one }) }
+}
+
+fn Settings.size_of(s: Settings, key: str) -> f32 { if s.place_of(key) is .Some(p) { p.size.clamp(LEAST_SIZE, MOST_SIZE).to_f32() } else { 1.0 } }
+
+fn third(part: f32) -> f32 { if part < 1.0 / 3.0 { 0.0 } else if part > 2.0 / 3.0 { 1.0 } else { 0.5 } }
+
+pub fn Place.of(r: Room, a: Area, size: f32) -> Place {
+    let (ax, ay) = (third((a.x + a.w / 2.0) / r.w), third((a.y + a.h / 2.0) / r.h))
+    Place { ax: ax.to_f64(), ay: ay.to_f64(), x: (a.x + a.w * ax - r.w * ax).to_f64(), y: (a.y + a.h * ay - r.h * ay).to_f64(), size: size.to_f64() }
+}
+
+pub fn Place.area(p: Place, r: Room, w: f32, h: f32) -> Area {
+    let (ax, ay) = (p.ax.to_f32(), p.ay.to_f32())
+    let (x, y) = (r.w * ax + p.x.to_f32() - w * ax, r.h * ay + p.y.to_f32() - h * ay)
+    Area { x: x.clamp(0.0, (r.w - w).max(0.0)), y: y.clamp(0.0, (r.h - h).max(0.0)), w, h }
+}
+
+fn Play.has_part(p: Play, o: Settings, w: Widget) -> bool {
+    if o.value(w.shows) == 0.0 { return false }
+    let falls = p.game.map.lanes > 0
+    match w.id {
+        .Errors | .Keys => !falls,
+        .Combo => !falls && (p.posing || p.combo_seen.round() > 0.0),
+        .Pay => p.game.map.whole is .None,
+        .Names => p.posing || p.game.map.mods.bits != 0,
+        .Life => !falls || p.album.rig.on,
+        _ => true,
+    }
+}
+
+fn Play.part_text(p: Play, id: Gadget, skinned: bool) -> str {
+    match id {
+        .Score => if skinned { "${p.total_seen.round().to_u64()}" } else { grouped(p.total_seen.round().to_u64()) },
+        .Share => "${fixed(p.share_seen * 100.0, 2)}%",
+        .Combo => "${if p.posing { p.combo_seen.round().max(1.0).to_u64() } else { p.combo_seen.round().to_u64() }}${if skinned { "x" } else { "×" }}",
+        .Pay => "${fixed(p.pp_seen, 0)} pp",
+        .Steady => "${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR",
+        .Names => if p.game.map.mods.bits == 0 { "mods" } else { p.game.map.mods.names() },
+        _ => "",
+    }
+}
+
+@derive(Copy) struct Script { at: P, size: f32, weight: Weight, much: f32, align: f32 }
+
+// Where the text stands when nobody has moved it, and how big it is.
+fn Play.part_script(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f32, at: f64) -> Script {
+    let right = r.w - 28.0
+    let k = r.h / 768.0
+    let pop = 1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))
+    let pays = o.pp && p.game.map.whole is .None
+    let below: f32 = 98.0 + (if pays && !(id is .Pay) { 24.0 } else { 0.0 }) + (if o.unstable && id is .Names { 24.0 } else { 0.0 })
+    match id {
+        .Score => if l.score.is_empty() { Script { at: P { x: right, y: 40.0 }, size: 32.0 * size, weight: .Bold, much: 1.0, align: 1.0 } } else { Script { at: P { x: right, y: 36.0 }, size: k * 0.96 * size, weight: .Bold, much: 1.0, align: 1.0 } },
+        .Share => if l.score.is_empty() { Script { at: P { x: right, y: 70.0 }, size: 17.0 * size, weight: .Bold, much: 0.6, align: 1.0 } } else { Script { at: P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, size: k * 0.58 * size, weight: .Bold, much: 1.0, align: 1.0 } },
+        .Combo => if l.combo.is_empty() { Script { at: P { x: 28.0, y: r.h - 44.0 }, size: 44.0 * pop * size, weight: .Round, much: 1.0, align: 0.0 } } else { Script { at: P { x: 24.0, y: r.h - 14.0 - l.combo[0].h * k * 0.64 * size }, size: k * 1.28 * pop * size, weight: .Round, much: 1.0, align: 0.0 } },
+        .Names => Script { at: P { x: right, y: below }, size: 14.0 * size, weight: .Bold, much: 0.75, align: 1.0 },
+        _ => Script { at: P { x: right, y: below }, size: 15.0 * size, weight: .Bold, much: 0.6, align: 1.0 },
+    }
+}
+
+fn Look.font_of(l: Look, id: Gadget) -> Vec<Pic> {
+    match id {
+        .Score | .Share => l.score,
+        .Combo => l.combo,
+        _ => [],
+    }
+}
+
+fn life_area(r: Room, size: f32) -> Area { Area { x: 28.0, y: 28.0, w: (r.w * 0.24).clamp(180.0, 340.0) * size, h: 7.0 * size } }
+
+fn errors_at(r: Room, size: f32) -> P { P { x: r.w / 2.0, y: r.h - 14.0 - 12.0 * size } }
+
+fn Play.keys_area(p: Play, r: Room, size: f32) -> Area {
+    let (shown, side): (f32, f32) = (if p.reel is .Some(_) { 2.0 } else { 4.0 }, 46.0 * size)
+    let tall = shown * (side + 4.0)
+    Area { x: r.w - side - 8.0, y: r.h / 2.0 - tall / 2.0, w: side, h: tall - 4.0 }
+}
+
+// The box of a widget in its own place.
+fn Play.part_area(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f32) -> Area needs { Mac } {
+    match id {
+        .Errors => {
+            let k = o.error_size.to_f32() * size
+            let middle = errors_at(r, k)
+            Area { x: middle.x - 130.0 * k, y: middle.y - 21.0 * k, w: 260.0 * k, h: 33.0 * k }
+        }
+        .Life => life_area(r, size),
+        .Progress => Area { x: 0.0, y: 0.0, w: r.w, h: 2.5 * size },
+        .Keys => p.keys_area(r, size),
+        _ => {
+            let s = p.part_script(r, l, o, id, size, std.f64.INFINITY)
+            let (font, lap) = (l.font_of(id), if id is .Combo { l.combo_lap } else { l.score_lap })
+            let (w, h) = if !font.is_empty() { (wide(font, marks_of(p.part_text(id, true)), lap) * s.size, font[0].h * s.size) } else { (measure(p.part_text(id, false), s.size, s.weight), s.size * 1.1) }
+            Area { x: s.at.x - w * s.align, y: s.at.y - h / 2.0, w, h }
+        }
+    }
+}
+
+// The box of a widget on the screen, after it was moved.
+fn Play.part_box(p: Play, r: Room, l: Look, o: Settings, w: Widget) -> Area needs { Mac } {
+    let own = p.part_area(r, l, o, w.id, o.size_of(w.key))
+    if o.place_of(w.key) is .Some(place) { place.area(r, own.w, own.h) } else { own }
+}
+
+fn Play.draw_part(p: Play, mut c: Paint, l: Look, o: Settings, w: Widget, at: f64, entry: P) needs { Mac } {
+    let size = o.size_of(w.key)
+    c.slide = entry
+    if o.place_of(w.key) is .Some(place) {
+        let own = p.part_area(c.room, l, o, w.id, size)
+        let to = place.area(c.room, own.w, own.h)
+        c.slide = P { x: entry.x + c.room.snap(to.x - own.x), y: entry.y + c.room.snap(to.y - own.y) }
+    }
+    match w.id {
+        .Errors => p.draw_errors(mut c, at, o.error_size.to_f32() * size),
+        .Life => p.draw_life(mut c, life_area(c.room, size)),
+        .Progress => {
+            let first = p.game.map.objects[0].start
+            let last = p.game.map.objects[p.game.map.objects.len() - 1].end
+            c.plate(Area { x: 0.0, y: 0.0, w: c.room.w * part_of(at, first, (last - first).max(1.0)), h: 2.5 * size }, 0.0, faded(WHITE, 0.75))
+        }
+        .Keys => p.draw_keys(mut c, p.keys_area(c.room, size), size),
+        _ => {
+            let s = p.part_script(c.room, l, o, w.id, size, at)
+            let (font, lap) = (l.font_of(w.id), if w.id is .Combo { l.combo_lap } else { l.score_lap })
+            if !font.is_empty() { c.figures(font, p.part_text(w.id, true), lap, s.at, s.size, s.align, WHITE) } else { c.write(p.part_text(w.id, false), s.at, s.size, s.weight, faded(WHITE, s.much), s.align) }
+        }
+    }
+    c.slide = P {}
+}
+
+fn Play.draw_life(p: Play, mut c: Paint, bar: Area) {
+    let round = bar.h / 2.0
+    c.plate(bar, round, 0x40FFFFFF)
+    let tone = if p.life > 0.5 { WHITE } else { mixed(BAD, WHITE, p.life * 2.0) }
+    if p.lag > p.life + 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.lag).max(bar.h), h: bar.h }, round, faded(BAD, 0.75)) }
+    if p.life > 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.life).max(bar.h), h: bar.h }, round, tone) }
+}
+
+fn Play.draw_keys(p: Play, mut c: Paint, all: Area, size: f32) needs { Mac } {
+    let names = ["K1", "K2", "M1", "M2"]
+    let shown: u64 = if p.reel is .Some(_) { 2 } else { 4 }
+    for i in 0..shown {
+        let k = p.sunk_keys[i]
+        let box = Area { x: all.x, y: all.y + i.to_f32() * (all.w + 4.0), w: all.w, h: all.w }
+        c.frame(box.inset(3.0 * k * size), 8.0 * size, mixed(0x90000000, faded(ROSE, 0.9), k), faded(WHITE, 0.35 + 0.55 * k), 2.0 * size)
+        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else { names[i] }, P { x: box.x + all.w / 2.0, y: box.y + all.w / 2.0 }, 14.0 * size, .Bold, WHITE, 0.5)
+    }
+}
+
+fn Play.draw_widgets(p: Play, mut c: Paint, l: Look, o: Settings, at: f64, come: f32) needs { Mac } {
+    for w in WIDGETS {
+        if !p.has_part(o, w) { continue }
+        let entry = match w.id {
+            .Errors => P { y: (1.0 - come) * 40.0 },
+            .Keys => P { x: (1.0 - come) * 60.0 },
+            _ => P { y: (come - 1.0) * 40.0 },
+        }
+        p.draw_part(mut c, l, o, w, at, entry)
+    }
+}

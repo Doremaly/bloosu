@@ -156,6 +156,8 @@ fn App.toggle_panel(mut a: App, panel: Panel) needs { Mac } {
     a.fold = .None
     a.naming = .None
     a.doomed = .None
+    a.stock.naming = false
+    a.stock.doomed = .None
 }
 
 fn App.select_spots(a: App, r: Room) -> Vec<Button> {
@@ -198,7 +200,11 @@ fn App.do_select(mut a: App, id: u64) needs { Mac, std.sys.Fs } {
             a.keep()
             a.peek()
         }
-        SPOT_TUNE => { a.tuning = !a.tuning && !a.turns().is_empty() }
+        SPOT_TUNE => {
+            a.tuning = !a.tuning && !a.turns().is_empty()
+            a.stock.open = false
+        }
+        SPOT_PRESETS => a.toggle_presets(),
         SPOT_CLEAR => {
             a.tuning = false
             a.mods = Mods {}

@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results }
 
-@derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
+@derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still, Layout }
 
 @derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds }
 
@@ -114,6 +114,8 @@ pub struct App {
     stack: Drift = Drift {}
     slid: Drift = Drift {}
     tuning: bool = false
+    stock: Stock = Stock {}
+    desk: Desk = Desk {}
     tuned: Drift = Drift {}
     typing: Option<u64> = .None
     facts: Facts = Facts {}
@@ -529,6 +531,10 @@ fn App.bit_of(a: App, code: u32) -> u8 {
 
 fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let at = P { x: t.x, y: t.y }
+    if a.halt is .Layout {
+        a.touch_desk(t, r)
+        return
+    }
     let falls = a.play.game.map.lanes > 0
     if falls && !a.watches() {
         if t.kind == LOST { a.play.stage.held = 0 }
@@ -540,6 +546,10 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         }
     }
     if a.halt is .Menu | .Failed {
+        if a.asks_layout(t, r) {
+            a.open_desk()
+            return
+        }
         if a.touch_aside(t, r) { return }
         if a.touch_drill(t, r) { return }
         let n = a.orders().len()
@@ -671,11 +681,11 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.retro() { a.draw_dash(mut c, at) }
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
-    if !(a.halt is .Aim) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
+    if !(a.halt is .Aim | .Layout) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
     let map = a.play.game.map
     let over = map.objects[map.objects.len() - 1].end + OUTRO * a.rate()
     let ended = a.play.game.finished() && live > over
-    if a.watches() && (now < a.awake || !map.mods.has(.Cinema)) {
+    if !(a.halt is .Layout) && a.watches() && (now < a.awake || !map.mods.has(.Cinema)) {
         a.draw_seek(mut c, at)
         if a.retro() { a.draw_watching(mut c, now) } else {
             c.write(a.replay_name(), P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5)
@@ -684,6 +694,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     }
     if a.halt is .None && a.drill is .Some(d) { c.write("practice, ${clock(d.starts[d.from])} – ${clock(d.close())}", P { x: c.room.w / 2.0, y: 54.0 }, 14.0, .Bold, faded(WHITE, 0.6), 0.5) }
     a.draw_halt(mut c)
+    a.draw_desk(mut c)
     if a.retro() { a.draw_tray(mut c) }
     if a.halt is .None && a.drill is .Some(_) {
         if a.play.game.finished() && live > map.objects[map.objects.len() - 1].end + LAP * a.rate() { a.lap() }
@@ -813,6 +824,7 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.clear_filter()
     a.wear()
     a.fill_piles()
+    a.fill_presets()
     a.rank()
     a.sift()
     if a.library.songs.is_empty() { a.opened = true } else {

@@ -51,10 +51,63 @@ fn App.shoot_lobby(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs 
     shoot(c, path)?
 }
 
+fn App.point(mut a: App, r: Room, kind: u32, code: u32, at: P) needs { Mac, std.sys.Fs } { a.touch(Touch { at: Mac.now(), x: at.x, y: at.y, kind, code }, r) }
+
+fn App.shoot_desk(mut a: App, mut c: Paint, path: str) needs { Mac } fails { Broken } {
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
+    a.draw_desk(mut c)
+    shoot(c, path)?
+}
+
+// Goes through the presets and the layout with the same clicks a player makes.
+fn App.shoot_presets(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    let r = c.room
+    a.panel = .Mods
+    for mods in [Mods {}.toggled(.DoubleTime).with(DT_SPEED, 1.3), Mods {}.toggled(.Hidden).toggled(.HardRock), Mods {}.toggled(.Easy).toggled(.Flashlight)] {
+        a.mods = mods
+        if !a.stock.open { a.do_select(SPOT_PRESETS) }
+        a.point(r, PRESSED, MOUSE, a.preset_line(r, a.stock.all.len()).corner(40.0, 20.0))
+        if mods.has(.Hidden) { for code in "Tournament".chars() { a.point(r, TYPED, code, P {}) } }
+        a.point(r, PRESSED, ENTER, P {})
+    }
+    for i in 0..a.stock.all.len() { if a.stock.all[i].name == "Tournament" { a.point(r, PRESSED, MOUSE, a.preset_line(r, i).corner(40.0, 20.0)) } }
+    a.shoot_lobby(mut c, path)?
+    a.do_select(SPOT_PRESETS)
+    a.do_select(SPOT_CLEAR)
+    a.panel = .None
+}
+
+fn App.shoot_layout(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    let r = c.room
+    a.point(r, PRESSED, MOUSE, layout_button(r).corner(74.0, 19.0))
+    a.shoot_desk(mut c, "$out/layout.png")?
+    for (i, to) in [(3u64, P { x: 640.0, y: 690.0 }), (0, P { x: 640.0, y: 60.0 }), (7, P { x: 1100.0, y: 740.0 })] {
+        let box = a.box_of(r, i)
+        a.point(r, PRESSED, MOUSE, box.corner(box.w / 2.0, box.h / 2.0))
+        a.point(r, MOVED, 0, to)
+        a.point(r, RELEASED, MOUSE, to)
+    }
+    let corner = far_corner(r, a.box_of(r, 7))
+    a.point(r, PRESSED, MOUSE, corner)
+    a.point(r, MOVED, 0, P { x: corner.x - 60.0, y: corner.y - 1.0 })
+    a.point(r, RELEASED, MOUSE, P { x: corner.x - 60.0, y: corner.y - 1.0 })
+    a.point(r, PRESSED, MOUSE, desk_line(r, 9).corner(12.0, 12.0))
+    a.shoot_desk(mut c, "$out/layout-moved.png")?
+    a.point(r, PRESSED, ESCAPE, P {})
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
+    shoot(c, "$out/layout-play.png")?
+    a.settings.places = []
+    a.settings.keys = false
+}
+
+fn Area.corner(a: Area, x: f32, y: f32) -> P { P { x: a.x + x, y: a.y + y } }
+
 pub fn take_shots(move library: Library, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
     if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
     let c = Paint {}
-    let a = App { library: move library, home: "", settings: Settings {}, play: Play.new(Beatmap {}), today: Mac.wall() }
+    let a = App { library: move library, home: out.clone(), settings: Settings {}, play: Play.new(Beatmap {}), today: Mac.wall() }
     c.start()
     a.height = c.room.h
     a.sift()
@@ -77,7 +130,7 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?
     }
-    a.panel = .None
+    a.shoot_presets(mut c, "$out/presets.png")?
     a.screen = .Load
     a.shoot_lobby(mut c, "$out/load.png")?
     a.screen = .Play
@@ -87,6 +140,7 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.move_on()
     a.draw_halt(mut c)
     shoot(c, "$out/pause.png")?
+    a.shoot_layout(mut c, out)?
     a.play.reach(std.f64.INFINITY)
     a.play.drain(a.kit, 0.0, 0.0)
     a.play.earn(a.play.game.map.objects.len())

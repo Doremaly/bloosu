@@ -1,0 +1,255 @@
+namespace bloosu
+
+@derive(std.Json) pub struct Preset { name: str = "", mods: str = "", own: bool = false }
+
+@derive(std.Json) pub struct PresetsKept { presets: Vec<Preset> = [], gone: Vec<str> = [] }
+
+pub struct Stock { open: bool = false, naming: bool = false, draft: str = "", doomed: Option<u64> = .None, all: Vec<Preset> = [], gone: Vec<str> = [] }
+
+const PRESET_LINE: f32 = 54.0
+const PRESET_PAD: f32 = 12.0
+
+fn told_mods(text: str) -> Option<Mods> {
+    let m = Mods.told(std.json.Cursor.new(std.bytes.of_str(text))) catch { std.json.Bad { .. } => .None }
+    if m is .Some(one) && one.bits != 0 { m } else { .None }
+}
+
+pub fn Preset.mods_of(p: Preset) -> Mods { told_mods(p.mods) ?? Mods {} }
+
+fn gather_presets(db: realm.Db) -> Vec<Preset> fails { realm.Error } {
+    let names = db.texts("class_ModPreset", "Name")?
+    let mods = db.texts("class_ModPreset", "Mods")?
+    let gone = db.ints("class_ModPreset", "DeletePending")?
+    let modes = db.ints("class_Ruleset", "OnlineID")?
+    let mode_link = db.ints("class_ModPreset", "Ruleset")?
+    let out: Vec<Preset> = []
+    for key in names.keys_view() {
+        let mode = if linked(mode_link, key) is .Some(k) { modes.lookup(k) ?? -1 } else { -1 }
+        if (gone.lookup(key) ?? 0) != 0 || (mode != 0 && mode != 3) { continue }
+        if told_mods(text_of(mods, key)) is .Some(m) { out.push(Preset { name: text_of(names, key), mods: m.json() }) }
+    }
+    out
+}
+
+pub fn all_presets(theirs: Vec<Preset>, kept: PresetsKept) -> Vec<Preset> {
+    let out: Vec<Preset> = []
+    let known: Set<str> = Set.new()
+    for name in kept.gone { known.insert(name.clone()) }
+    for p in kept.presets {
+        if told_mods(p.mods) is .None { continue }
+        known.insert(p.name.clone())
+        out.push(p.clone())
+    }
+    for given in theirs {
+        let p = given.clone()
+        if p.name.is_empty() { p.name = p.mods_of().label() }
+        if known.contains(p.name) { continue }
+        known.insert(p.name.clone())
+        out.push(move p)
+    }
+    out.sort_by { x, y => std.text.ascii_lower_str(x.name).cmp(std.text.ascii_lower_str(y.name)) }
+    out
+}
+
+pub fn read_presets(home: str) -> PresetsKept needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let path = "${folder(home)}/presets.json"
+    if std.sys.Fs.exists(path)? { std.json.decode<PresetsKept>(std.sys.Fs.read_text(path)?)? } else { PresetsKept {} }
+}
+
+pub fn write_presets(home: str, kept: PresetsKept) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(folder(home))?
+    std.sys.Fs.write_atomic("${folder(home)}/presets.json", std.bytes.of_str(std.json.encode(kept)))?
+}
+
+fn App.fill_presets(mut a: App) needs { Mac, std.sys.Fs } {
+    let kept = read_presets(a.home) catch {
+        std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
+            a.say("your mod presets cannot be read")
+            PresetsKept {}
+        }
+    }
+    a.stock.gone = kept.gone.clone()
+    a.stock.all = all_presets(a.library.presets, kept)
+}
+
+// Keeps the mods under this name, in place of an older preset with the same name.
+pub fn Stock.store(mut s: Stock, name: str, mods: Mods) {
+    s.all = [p.clone() for p in s.all if p.name != name]
+    s.all.push(Preset { name: name.clone(), mods: mods.json(), own: true })
+    s.all.sort_by { x, y => std.text.ascii_lower_str(x.name).cmp(std.text.ascii_lower_str(y.name)) }
+}
+
+pub fn Stock.drop(mut s: Stock, i: u64) {
+    let name = s.all[i].name.clone()
+    if !s.gone.contains(name) { s.gone.push(name) }
+    s.all = [s.all[k].clone() for k in 0..s.all.len() if k != i]
+}
+
+pub fn Stock.kept(s: Stock) -> PresetsKept {
+    let own = [p.clone() for p in s.all if p.own]
+    PresetsKept { presets: own, gone: s.gone.clone() }
+}
+
+fn App.keep_presets(mut a: App) needs { Mac, std.sys.Fs } { write_presets(a.home, a.stock.kept()) catch { std.sys.IoError { .. } => a.say("cannot save in ${folder(a.home)}") } }
+
+fn App.settle_preset(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.stock.naming { return }
+    a.stock.naming = false
+    let typed = a.stock.draft.trim()
+    a.stock.draft = ""
+    if a.mods.bits == 0 { return }
+    a.stock.store(if typed.is_empty() { a.mods.label() } else { typed }, a.mods)
+    a.keep_presets()
+}
+
+fn App.takes_preset(a: App, m: Mods) -> bool {
+    for i in 0..MODS.len() { if m.has(MODS[i].id) && !a.offers(i) { return false } }
+    true
+}
+
+fn App.wears_preset(a: App, p: Preset) -> bool { a.mods.bits != 0 && a.mods.json() == p.mods }
+
+fn App.take_preset(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    let m = a.stock.all[i].mods_of()
+    if !a.takes_preset(m) { return }
+    a.mods = if a.wears_preset(a.stock.all[i]) { Mods {} } else { m }
+    a.typing = .None
+    a.peek()
+}
+
+fn App.toggle_presets(mut a: App) {
+    a.stock.open = !a.stock.open
+    a.stock.naming = false
+    a.stock.doomed = .None
+    a.tuning = false
+    a.slid.jump(0.0)
+}
+
+fn App.preset_step(a: App) -> f32 { if a.retro() { PRESET_LINE * a.grow } else { PRESET_LINE } }
+
+fn App.presets_tall(a: App) -> f32 { (a.stock.all.len() + 1).to_f32() * a.preset_step() + PRESET_PAD * 2.0 - 6.0 }
+
+fn App.presets_area(a: App, r: Room) -> Area {
+    if a.retro() {
+        let s = r.sheet()
+        let area = s.area((s.w - ASK_WIDE) / 2.0, 90.0, ASK_WIDE, s.h - 380.0)
+        return Area { x: area.x, y: area.y, w: area.w, h: a.presets_tall().min(area.h) }
+    }
+    let clear = clear_area(r)
+    let y = clear.y + clear.h + 10.0
+    Area { x: (clear.x + clear.w - TUNER).max(8.0), y, w: TUNER, h: a.presets_tall().min(r.h - 200.0 - y) }
+}
+
+fn App.preset_line(a: App, r: Room, i: u64) -> Area {
+    let box = a.presets_area(r)
+    Area { x: box.x + PRESET_PAD, y: box.y + PRESET_PAD + i.to_f32() * a.preset_step() - a.slid.at, w: box.w - PRESET_PAD * 2.0, h: a.preset_step() - 6.0 }
+}
+
+fn App.click_presets(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    let doomed = a.stock.doomed.take()
+    let n = a.stock.all.len()
+    if a.stock.naming {
+        a.settle_preset()
+        return
+    }
+    for i in 0..=n {
+        let line = a.preset_line(r, i)
+        if !line.holds(a.pointer) { continue }
+        if i == n { a.stock.naming = a.mods.bits != 0 } else if doom_area(line, doomed == .Some(i)).holds(a.pointer) {
+            if doomed == .Some(i) {
+                a.stock.drop(i)
+                a.slid.aim(a.slid.to.min((a.presets_tall() - a.presets_area(r).h).max(0.0)), 0.05)
+                a.keep_presets()
+            } else { a.stock.doomed = .Some(i) }
+        } else { a.take_preset(i) }
+        return
+    }
+}
+
+fn App.touch_presets(mut a: App, t: Touch, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    if !a.stock.open { return false }
+    if t.kind == SCROLLED { a.slid.aim((a.slid.to - t.y).clamp(0.0, (a.presets_tall() - a.presets_area(r).h).max(0.0)), t.pace()) }
+    if t.kind == TYPED && a.stock.naming && a.stock.draft.len() < NAME_ROOM && t.code >= 32 { std.text.push_scalar(mut a.stock.draft, t.code) }
+    if t.kind != PRESSED { return false }
+    if t.code == MOUSE {
+        if !a.presets_area(r).holds(a.pointer) {
+            a.settle_preset()
+            a.stock.doomed = .None
+            return false
+        }
+        a.click_presets(r)
+        return true
+    }
+    if a.stock.naming {
+        match t.code {
+            ESCAPE => {
+                a.stock.naming = false
+                a.stock.draft = ""
+            }
+            ENTER | KEYPAD_ENTER => a.settle_preset(),
+            BACKSPACE => {
+                let end: u64 = 0
+                for (at, _) in a.stock.draft.char_indices() { end = at }
+                a.stock.draft = a.stock.draft[..end].clone()
+            }
+            _ => {}
+        }
+        return true
+    }
+    if t.code != ESCAPE { return false }
+    if a.stock.doomed is .Some(_) { a.stock.doomed = .None } else { a.stock.open = false }
+    true
+}
+
+fn App.draw_presets(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.stock * a.flow.mods
+    if k <= 0.01 { return }
+    let veil = c.veil
+    let box = a.presets_area(c.room)
+    c.veil = veil * k
+    c.slide = P { y: (k - 1.0) * 24.0 }
+    if a.retro() { c.frame(box, 0.0, 0xFA000000, faded(WHITE, 0.45), 1.5) } else {
+        c.shadow(box, 12.0, 22.0, 0xB0000000, 0.0)
+        c.frame(box, 12.0, BASE, BRIGHT, 1.5)
+    }
+    for i in 0..=a.stock.all.len() {
+        let line = a.preset_line(c.room, i)
+        let over = (box.y + 4.0 - line.y).max(line.y + line.h - box.y - box.h + 4.0)
+        if over > FRINGE { continue }
+        c.veil = veil * k * (1.0 - over.max(0.0) / FRINGE)
+        if i == a.stock.all.len() { a.draw_new_preset(mut c, line) } else { a.draw_preset(mut c, line, i) }
+    }
+    c.slide = P {}
+    c.veil = veil
+}
+
+fn App.draw_new_preset(a: App, mut c: Paint, line: Area) needs { Mac } {
+    let (y, naming, some) = (line.y + line.h / 2.0, a.stock.naming, a.mods.bits != 0)
+    let round: f32 = if a.retro() { 0.0 } else { 9.0 }
+    c.frame(line, round, if naming { DEEP } else if some && line.holds(a.pointer) { BRIGHT } else { RAISED }, if naming { ROSE } else { 0 }, if naming { 1.5 } else { 0.0 })
+    let word = if naming { a.stock.draft.clone() } else if some { "Save ${a.mods.label()} as a preset" } else { "Choose some mods to save them as a preset" }
+    let shown = fitted(word, 14.5, .Bold, line.w - 32.0)
+    if naming && word.is_empty() { c.write(fitted("Name, or Enter for ${a.mods.label()}", 14.5, .Plain, line.w - 36.0), P { x: line.x + 20.0, y }, 14.5, .Plain, faded(WHITE, 0.45), 0.0) }
+    c.write(shown, P { x: line.x + 16.0, y }, 14.5, .Bold, faded(WHITE, if naming { 1.0 } else if some { 0.8 } else { 0.45 }), 0.0)
+    if naming && (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: line.x + 17.0 + measure(shown, 14.5, .Bold), y: y - 9.0, w: 2.0, h: 18.0 }, 1.0, WHITE) }
+}
+
+fn App.draw_preset(a: App, mut c: Paint, line: Area, i: u64) needs { Mac } {
+    let p = a.stock.all[i]
+    let m = p.mods_of()
+    let (y, worn, fits) = (line.y + line.h / 2.0, a.wears_preset(p), a.takes_preset(m))
+    let round: f32 = if a.retro() { 0.0 } else { 9.0 }
+    let near = line.holds(a.pointer)
+    c.plate(line, round, if worn { PINK } else if near && fits { BRIGHT } else { RAISED })
+    let sure = a.stock.doomed == .Some(i)
+    let doom = doom_area(line, sure)
+    let (room, much) = (doom.x - line.x - 26.0, if fits { 1.0f32 } else { 0.4 })
+    let (label, plain_name) = (m.label(), p.name == m.label())
+    c.write(fitted(p.name, 14.5, .Bold, room), P { x: line.x + 16.0, y: if plain_name { y } else { y - 9.0 } }, 14.5, .Bold, faded(WHITE, much), 0.0)
+    if !plain_name { c.write(fitted(label, 12.0, .Plain, room), P { x: line.x + 16.0, y: y + 10.0 }, 12.0, .Plain, faded(WHITE, 0.7 * much), 0.0) }
+    let hot = doom.holds(a.pointer)
+    if sure {
+        c.plate(doom, round, if hot { lit(BAD, 1.0) } else { BAD })
+        c.write("delete?", P { x: doom.x + doom.w / 2.0, y }, 13.0, .Bold, WHITE, 0.5)
+    } else { c.icon(ICON_CLOSE, P { x: doom.x + 19.0, y }, 12.0, faded(WHITE, if hot { 1.0 } else { 0.55 })) }
+}

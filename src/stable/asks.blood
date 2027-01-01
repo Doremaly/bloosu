@@ -70,7 +70,8 @@ fn App.touch_asks(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn Paint.ask(mut c: Paint, area: Area, word: str, tone: u32, warm: f32, flash: f32) needs { Mac } {
     let s = c.room.sheet()
     c.plate(area, 2.0 * s.k, mixed(lit(tone, warm * 1.3), WHITE, 0.4 * flash))
-    let size = s.letter(38.0)
+    let whole = s.letter(38.0)
+    let size = (whole * ((area.w - 24.0 * s.k) / measure(word, whole, .Plain)).min(1.0)).max(whole * 0.6)
     c.print(fitted(word, size, .Plain, area.w - 20.0 * s.k), P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, size, .Plain, WHITE, 0.5)
 }
 

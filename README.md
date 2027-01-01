@@ -76,12 +76,17 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 78 settings with a search and a way back to the default for each one
+- 79 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
+- mod presets: keep the mods you use together, with their settings, under a name and put them on with one click; the
+  presets of osu!lazer are there too
+- a layout of your own during play: move, resize or hide the score, accuracy, combo, pp, unstable rate, mods, health,
+  progress, hit errors and pressed keys. Pause and choose edit layout. It is for the lazer look; the hit errors and the
+  combo of mania stay with the lanes
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
@@ -141,6 +146,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | A S D F G H J K L | from Hard Rock to Blinds, in order |
 | Z X C V B | from Autoplay to Spun Out, in order |
 | arrows, Enter | choose any mod |
+| presets | put on a preset, save the mods that are on as one, or delete one |
 | customise | the settings of the mods that are on |
 | Backspace | turn all mods off |
 
@@ -158,6 +164,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
+| when paused: E | edit the layout |
+| in the layout: arrows, − and =, H, R | move by 1 point, resize, hide, put back |
 | on the results: F2 | save the replay as an `.osr` file |
 | on the results: S, or click the grade | the statistics |
 

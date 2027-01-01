@@ -17,7 +17,7 @@ fn App.sense(a: App, t: Touch) -> Sense {
     if a.panel is .Options && (t.kind == PRESSED || t.kind == RELEASED) { for k in KNOBS { if k.dial is .Flag | .Words(_) { flags.push(a.settings.value(k.id)) } } }
     if a.screen is .Load && t.kind == PRESSED { for h in [Handle.Set(.MapSkin), .Set(.MapColours), .Set(.MapSounds), .Set(.Story), .Set(.Video), .Scenery, .Clicks] { flags.push(a.level_of(h)) } }
     if a.panel is .Mods && t.kind == PRESSED { for v in a.mods.dials { flags.push(v) } }
-    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
+    Sense { screen: a.screen, panel: a.panel, fold: a.fold, song: a.song, chart: a.chart, shelf: a.shelf, bits: a.mods.bits, letters: a.query.len() + a.hunt.len() + a.draft.len() + a.stock.draft.len(), flags, dial: a.dial(), opened: a.opened, tuning: a.tuning || a.stock.open, detailed: a.detailed, row: a.row, halt: a.halt, listed: a.unfurled }
 }
 
 fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
@@ -30,8 +30,8 @@ fn App.click_of(a: App, was: Sense, t: Touch, r: Room) -> u32 {
     if a.chart != was.chart { return LEVEL }
     if a.mods.bits != was.bits { return if a.mods.bits & was.bits == was.bits { SWITCH_ON } else { SWITCH_OFF } }
     if a.fold != was.fold { return if a.fold is .None { PRESS } else { OPEN } }
-    if a.shelf != was.shelf || a.opened != was.opened || a.tuning != was.tuning { return if a.shelf == NOWHERE || was.opened && !a.opened || was.tuning && !a.tuning { SHUT } else { OPEN } }
-    if a.query.len() + a.hunt.len() + a.draft.len() != was.letters { return LETTER }
+    if a.shelf != was.shelf || a.opened != was.opened || (a.tuning || a.stock.open) != was.tuning { return if a.shelf == NOWHERE || was.opened && !a.opened || was.tuning && !a.tuning && !a.stock.open { SHUT } else { OPEN } }
+    if a.query.len() + a.hunt.len() + a.draft.len() + a.stock.draft.len() != was.letters { return LETTER }
     if a.dial() != was.dial && was.dial != 0.0 { return NOTCH }
     let now = a.sense(t).flags
     if now.len() == was.flags.len() { for i in 0..now.len() { if now[i] != was.flags[i] { return if now[i] > was.flags[i] { SWITCH_ON } else { SWITCH_OFF } } } }
@@ -64,6 +64,10 @@ fn App.touching(a: App, r: Room) -> u64 {
     }
     if a.panel is .Piles {
         for i in 0..=a.piles.len() { if a.pile_line(r, i).holds(a.pointer) && a.piles_area(r).holds(a.pointer) { return 2000 + i } }
+        return NOWHERE
+    }
+    if a.panel is .Mods && a.stock.open && a.presets_area(r).holds(a.pointer) {
+        for i in 0..=a.stock.all.len() { if a.preset_line(r, i).holds(a.pointer) { return 6000 + i } }
         return NOWHERE
     }
     if a.panel is .Mods && a.tuning { for t in a.turns() { if a.turn_area(r, t).holds(a.pointer) { return 1300 + t.at } } }

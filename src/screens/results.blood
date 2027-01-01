@@ -15,7 +15,7 @@ fn halt_area(r: Room, i: u64, n: u64) -> Area {
 }
 
 fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
-    if a.halt is .None | .Still { return }
+    if a.halt is .None | .Still | .Layout { return }
     let r = c.room
     if a.halt is .Aim && a.play.game.map.lanes > 0 {
         let left = (COUNTDOWN - (a.now - a.since)).max(0.0)
@@ -56,7 +56,10 @@ fn App.draw_halt(a: App, mut c: Paint) needs { Mac } {
         c.choice(place, h, P { x: (1.0 - soften(stagger(k, i))) * (if i % 2 == 0 { -260.0 } else { 260.0 }) }, word, tone, icon)
     }
     c.slide = P {}
-    if !failed { a.draw_drill(mut c) }
+    if !failed {
+        a.draw_drill(mut c)
+        a.draw_layout_button(mut c)
+    }
     c.veil = 1.0
 }
 

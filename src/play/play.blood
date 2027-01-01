@@ -58,6 +58,7 @@ pub struct Play {
     mean_seen: f32 = 0.0
     shade_by: Option<(f32, f32)> = .None
     back_at: Option<Area> = .None
+    posing: bool = false
 }
 
 const COLOURS: [u32; 4] = [0xFFC000, 0x00CA00, 0x127CFF, 0xF21839]
@@ -630,7 +631,7 @@ fn Play.draw_errors(p: Play, mut c: Paint, at: f64, size: f32) {
     let w = p.game.windows
     let wide = 260.0 * size
     let k = wide / 2.0 / w.meh.to_f32()
-    let (x, y) = (c.room.w / 2.0, c.room.h - 14.0 - 12.0 * size)
+    let P { x, y } = errors_at(c.room, size)
     for (reach, tone) in [(w.meh, WARN), (w.ok, GOOD), (w.great, WHITE)] {
         let half = reach.to_f32() * k
         c.plate(Area { x: x - half, y: y - 1.5 * size, w: half * 2.0, h: 3.0 * size }, 1.5 * size, faded(tone, 0.35))
@@ -672,55 +673,6 @@ pub fn fixed(v: f64, places: u64) -> str {
     let tail = "${n % unit}"
     while tail.len() < places { tail = "0$tail" }
     "$sign${n / unit}.$tail"
-}
-
-fn Play.draw_scores(p: Play, mut c: Paint, l: Look, o: Settings, at: f64) needs { Mac } {
-    let right = c.room.w - 28.0
-    let accuracy = "${fixed(p.share_seen * 100.0, 2)}%"
-    let total = p.total_seen.round().to_u64()
-    let combo = p.combo_seen.round().to_u64()
-    let k = c.room.h / 768.0
-    let pop = 1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))
-    if o.total { if l.score.is_empty() { c.write(grouped(total), P { x: right, y: 40.0 }, 32.0, .Bold, WHITE, 1.0) } else { c.figures(l.score, "$total", l.score_lap, P { x: right, y: 36.0 }, k * 0.96, 1.0, WHITE) } }
-    if o.share { if l.score.is_empty() { c.write(accuracy, P { x: right, y: 70.0 }, 17.0, .Bold, faded(WHITE, 0.6), 1.0) } else { c.figures(l.score, accuracy, l.score_lap, P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, k * 0.58, 1.0, WHITE) } }
-    if o.combo && combo > 0 && p.game.map.lanes == 0 { if l.combo.is_empty() { c.write("${combo}×", P { x: 28.0, y: c.room.h - 44.0 }, 44.0 * pop, .Round, WHITE, 0.0) } else { c.figures(l.combo, "${combo}x", l.combo_lap, P { x: 24.0, y: c.room.h - 14.0 - l.combo[0].h * k * 0.64 }, k * 1.28 * pop, 0.0, WHITE) } }
-    let names = p.game.map.mods.names()
-    let pays = o.pp && p.game.map.whole is .None
-    let y: f32 = 98.0
-    if pays {
-        c.write("${fixed(p.pp_seen, 0)} pp", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0)
-        y += 24.0
-    }
-    if o.unstable {
-        c.write("${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR", P { x: right, y }, 15.0, .Bold, faded(WHITE, 0.6), 1.0)
-        y += 24.0
-    }
-    if !names.is_empty() { c.write(names, P { x: right, y }, 14.0, .Bold, faded(WHITE, 0.75), 1.0) }
-    if o.health_bar && (p.game.map.lanes == 0 || p.album.rig.on) {
-        let bar = Area { x: 28.0, y: 28.0, w: (c.room.w * 0.24).clamp(180.0, 340.0), h: 7.0 }
-        c.plate(bar, 3.5, 0x40FFFFFF)
-        let tone = if p.life > 0.5 { WHITE } else { mixed(BAD, WHITE, p.life * 2.0) }
-        if p.lag > p.life + 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.lag).max(7.0), h: 7.0 }, 3.5, faded(BAD, 0.75)) }
-        if p.life > 0.004 { c.plate(Area { x: bar.x, y: bar.y, w: (bar.w * p.life).max(7.0), h: 7.0 }, 3.5, tone) }
-    }
-    if o.progress {
-        let first = p.game.map.objects[0].start
-        let last = p.game.map.objects[p.game.map.objects.len() - 1].end
-        c.plate(Area { x: 0.0, y: 0.0, w: c.room.w * part_of(at, first, (last - first).max(1.0)), h: 2.5 }, 0.0, faded(WHITE, 0.75))
-    }
-}
-
-fn Play.draw_keys(p: Play, mut c: Paint) needs { Mac } {
-    let names = ["K1", "K2", "M1", "M2"]
-    let shown: u64 = if p.reel is .Some(_) { 2 } else { 4 }
-    let side: f32 = 46.0
-    let y = c.room.h / 2.0 - shown.to_f32() * (side + 4.0) / 2.0
-    for i in 0..shown {
-        let k = p.sunk_keys[i]
-        let box = Area { x: c.room.w - side - 8.0, y: y + i.to_f32() * (side + 4.0), w: side, h: side }
-        c.frame(box.inset(3.0 * k), 8.0, mixed(0x90000000, faded(ROSE, 0.9), k), faded(WHITE, 0.35 + 0.55 * k), 2.0)
-        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else { names[i] }, P { x: box.x + side / 2.0, y: box.y + side / 2.0 }, 14.0, .Bold, WHITE, 0.5)
-    }
 }
 
 fn draw_border(mut c: Paint, f: Field, kind: u64) {
@@ -839,7 +791,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
 
 fn Play.arrived(p: Play) -> f32 { if p.shade_by is .Some(_) { p.entry } else { 1.0 } }
 
-fn Play.dash_seen(p: Play, s: Settings, at: f64) -> f32 { (if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }) * p.arrived() * (1.0 - 0.6 * p.fall) }
+fn Play.dash_seen(p: Play, s: Settings, at: f64) -> f32 { if p.posing { 1.0 } else { (if s.hud == 0 { 1.0 } else if s.hud == 1 { p.calm(at) } else { 0.0 }) * p.arrived() * (1.0 - 0.6 * p.fall) } }
 
 pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { Mac } {
     let f = p.field(c.room, at)
@@ -864,12 +816,8 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
     c.veil = p.dash_seen(s, at)
     if c.veil > 0.0 && s.style == 0 {
         c.slide = P { y: (1.0 - come) * 40.0 }
-        if s.errors { if g.map.lanes > 0 { p.draw_slips(mut c, s, at) } else { p.draw_errors(mut c, at, s.error_size.to_f32()) } }
-        c.slide = P { y: (come - 1.0) * 40.0 }
-        p.draw_scores(mut c, l, s, at)
-        c.slide = P { x: (1.0 - come) * 60.0 }
-        if s.keys && g.map.lanes == 0 { p.draw_keys(mut c) }
-        c.slide = P {}
+        if s.errors && g.map.lanes > 0 { p.draw_slips(mut c, s, at) }
+        p.draw_widgets(mut c, l, s, at, come)
     }
     c.veil = 1.0
 }

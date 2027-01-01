@@ -1,0 +1,69 @@
+namespace bloosu
+
+const DESK_ROOM: Room = Room { w: 1280.0, h: 800.0 }
+const LEAST_ROOM: Room = Room { w: 900.0, h: 600.0 }
+
+fn close_to(a: f32, b: f32) -> bool { (a - b).abs() < 0.01 }
+
+test "a widget that was moved keeps its distance from the nearest edge in every window" {
+    let box = Area { x: 1100.0, y: 700.0, w: 120.0, h: 40.0 }
+    let p = Place.of(DESK_ROOM, box, 1.0)
+    let same = p.area(DESK_ROOM, 120.0, 40.0)
+    assert close_to(same.x, 1100.0) && close_to(same.y, 700.0)
+    let small = p.area(LEAST_ROOM, 120.0, 40.0)
+    assert close_to(small.x + small.w, 840.0) && close_to(small.y + small.h, 540.0)
+    let longer = p.area(DESK_ROOM, 200.0, 40.0)
+    assert close_to(longer.x + longer.w, 1220.0)
+}
+
+test "a widget in the middle stays in the middle" {
+    let p = Place.of(DESK_ROOM, Area { x: 590.0, y: 380.0, w: 100.0, h: 40.0 }, 1.0)
+    let box = p.area(LEAST_ROOM, 60.0, 20.0)
+    assert close_to(box.x + 30.0, 450.0) && close_to(box.y + 10.0, 300.0)
+}
+
+test "a widget never leaves the screen" {
+    let p = Place { ax: 0.5, ay: 0.0, x: 9000.0, y: -9000.0 }
+    let box = p.area(DESK_ROOM, 100.0, 40.0)
+    assert close_to(box.x, 1180.0) && close_to(box.y, 0.0)
+    assert close_to(p.area(DESK_ROOM, 2000.0, 40.0).x, 0.0)
+}
+
+test "dragging sticks to the middle and to the margins" {
+    assert close_to(steadied(DESK_ROOM, Area { x: 593.0, y: 31.0, w: 100.0, h: 40.0 }).x, 590.0)
+    assert close_to(steadied(DESK_ROOM, Area { x: 593.0, y: 31.0, w: 100.0, h: 40.0 }).y, 28.0)
+    assert close_to(steadied(DESK_ROOM, Area { x: 300.0, y: 200.0, w: 100.0, h: 40.0 }).x, 300.0)
+}
+
+test "the dot makes a widget bigger away from the edge it is kept at" {
+    let low_right = Area { x: 1100.0, y: 700.0, w: 120.0, h: 40.0 }
+    let h = Tow { at: 0, sizing: true, off: P {}, from: low_right, size: 1.0 }
+    assert close_to(sized(DESK_ROOM, h, P { x: 1100.0, y: 700.0 }), 1.0)
+    assert close_to(sized(DESK_ROOM, h, P { x: 980.0, y: 660.0 }), 2.0)
+    assert close_to(sized(DESK_ROOM, h, P { x: 1220.0, y: 740.0 }), 0.5)
+}
+
+test "places are kept with the settings, and older settings have none" {
+    let s = Settings {}
+    s.set_place("score", .Some(Place { ax: 0.5, ay: 1.0, x: 3.0, y: -40.0, size: 1.5 }))
+    s.set_place("score", .Some(Place { ax: 0.5, ay: 1.0, x: 4.0, y: -40.0, size: 1.5 }))
+    let back = Settings.told(std.json.encode(s))
+    assert back.places.len() == 1 && back.place_of("score") == .Some(Place { ax: 0.5, ay: 1.0, x: 4.0, y: -40.0, size: 1.5 })
+    assert Settings.told("{\"hud\":1}").places.is_empty()
+    s.set_place("score", .None)
+    assert s.places.is_empty()
+}
+
+test "a size out of reach is brought back" {
+    let s = Settings {}
+    s.set_place("combo", .Some(Place { size: 900.0 }))
+    assert s.size_of("combo") == 3.0 && s.size_of("score") == 1.0
+}
+
+test "the list of widgets fits the smallest window and no row overlaps another" {
+    let box = desk_area(LEAST_ROOM)
+    assert box.y >= 0.0 && box.y + box.h <= LEAST_ROOM.h
+    let last = desk_line(LEAST_ROOM, WIDGETS.len() - 1)
+    assert last.y + last.h <= desk_button(LEAST_ROOM, true).y
+    for i in 0..WIDGETS.len() { for k in 0..i { assert WIDGETS[i].key != WIDGETS[k].key && WIDGETS[i].id != WIDGETS[k].id } }
+}

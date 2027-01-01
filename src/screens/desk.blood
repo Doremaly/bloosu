@@ -1,0 +1,270 @@
+namespace bloosu
+
+@derive(Copy) pub struct Tow { at: u64, sizing: bool, off: P, from: Area, size: f32 }
+
+pub struct Desk { picked: u64 = NOWHERE, haul: Option<Tow> = .None, bare: bool = false, sure: bool = false }
+
+const KEY_E: u32 = 14
+const KEY_R: u32 = 15
+const KEY_H: u32 = 4
+const DESK_WIDE: f32 = 330.0
+const DESK_LINE: f32 = 30.0
+const DESK_HEAD: f32 = 74.0
+const DESK_FOOT: f32 = 54.0
+const DESK_EDGE: f32 = 28.0
+const DESK_SNAP: f32 = 6.0
+const HANDLE: f32 = 7.0
+
+fn layout_button(r: Room) -> Area { Area { x: r.w - 172.0, y: 24.0, w: 148.0, h: 38.0 } }
+
+fn App.asks_layout(a: App, t: Touch, r: Room) -> bool { a.halt is .Menu && !a.retro() && t.kind == PRESSED && (t.code == KEY_E || (t.code == MOUSE && layout_button(r).catches(P { x: t.x, y: t.y }))) }
+
+fn App.open_desk(mut a: App) {
+    a.halt = .Layout
+    a.desk = Desk {}
+    a.play.posing = true
+}
+
+fn App.close_desk(mut a: App) needs { Mac, std.sys.Fs } {
+    a.halt = .Menu
+    a.row = 0
+    a.desk = Desk {}
+    a.play.posing = false
+    a.keep()
+}
+
+fn App.draw_layout_button(a: App, mut c: Paint) needs { Mac } {
+    let area = layout_button(c.room)
+    c.slab(area, 8.0, lit(BRIGHT, if area.catches(a.pointer) { 1.0 } else { 0.0 }))
+    c.icon(ICON_SLIDERS, P { x: area.x + 26.0, y: area.y + 19.0 }, 14.0, WHITE)
+    c.write("edit layout", P { x: area.x + 43.0, y: area.y + 19.0 }, 14.0, .Bold, WHITE, 0.0)
+}
+
+fn desk_area(r: Room) -> Area {
+    let h = DESK_HEAD + WIDGETS.len().to_f32() * DESK_LINE + DESK_FOOT
+    Area { x: (r.w - DESK_WIDE) / 2.0, y: (r.h - h) / 2.0, w: DESK_WIDE, h }
+}
+
+fn desk_line(r: Room, i: u64) -> Area {
+    let box = desk_area(r)
+    Area { x: box.x + 10.0, y: box.y + DESK_HEAD + i.to_f32() * DESK_LINE, w: box.w - 20.0, h: DESK_LINE - 2.0 }
+}
+
+fn desk_button(r: Room, last: bool) -> Area {
+    let box = desk_area(r)
+    let w = (box.w - 30.0) / 2.0
+    Area { x: box.x + 10.0 + (if last { w + 10.0 } else { 0.0 }), y: box.y + box.h - 44.0, w, h: 34.0 }
+}
+
+fn App.box_of(a: App, r: Room, i: u64) -> Area needs { Mac } { a.play.part_box(r, a.play.album.look, a.settings, WIDGETS[i]) }
+
+// What the pointer can take hold of: thin widgets are made thicker.
+fn grabbed(a: Area) -> Area {
+    let more = ((18.0 - a.h) / 2.0).max(3.0)
+    Area { x: a.x - 4.0, y: a.y - more, w: a.w + 8.0, h: a.h + more * 2.0 }
+}
+
+fn App.under_pointer(a: App, r: Room) -> u64 needs { Mac } {
+    let (best, least) = (NOWHERE, std.f32.INFINITY)
+    for i in 0..WIDGETS.len() {
+        if !a.play.has_part(a.settings, WIDGETS[i]) { continue }
+        let box = grabbed(a.box_of(r, i))
+        if !box.holds(a.pointer) || box.w * box.h >= least { continue }
+        best = i
+        least = box.w * box.h
+    }
+    best
+}
+
+// The corner that moves when the size changes, across from the one that stays.
+fn far_corner(r: Room, a: Area) -> P {
+    let p = Place.of(r, a, 1.0)
+    P { x: if p.ax > 0.75 { a.x } else { a.x + a.w }, y: if p.ay > 0.75 { a.y } else { a.y + a.h } }
+}
+
+pub fn sized(r: Room, h: Tow, to: P) -> f32 {
+    let from = far_corner(r, h.from)
+    let p = Place.of(r, h.from, 1.0)
+    let hub = P { x: h.from.x + h.from.w * p.ax.to_f32(), y: h.from.y + h.from.h * p.ay.to_f32() }
+    let (v, d) = (from.minus(hub), to.minus(h.off).minus(hub))
+    let k = (v.x * d.x + v.y * d.y) / (v.x * v.x + v.y * v.y).max(1.0)
+    ((h.size * k * 20.0).round() / 20.0).clamp(LEAST_SIZE.to_f32(), MOST_SIZE.to_f32())
+}
+
+fn nearest(from: f32, stops: [f32]) -> f32 {
+    let out = from
+    let least = DESK_SNAP
+    for s in stops { if (s - from).abs() < least {
+        out = s
+        least = (s - from).abs()
+    } }
+    out
+}
+
+// Sticks to the middle of the screen and to the edge the widgets start from.
+pub fn steadied(r: Room, a: Area) -> Area { Area { x: nearest(a.x, [(r.w - a.w) / 2.0, DESK_EDGE, r.w - DESK_EDGE - a.w]), y: nearest(a.y, [(r.h - a.h) / 2.0, DESK_EDGE, r.h - DESK_EDGE - a.h]), w: a.w, h: a.h } }
+
+fn App.put_widget(mut a: App, r: Room, i: u64, area: Area, size: f32) {
+    let inside = Place.of(r, area, size).area(r, area.w, area.h)
+    a.settings.set_place(WIDGETS[i].key, .Some(Place.of(r, inside, size)))
+}
+
+fn App.size_widget(mut a: App, r: Room, i: u64, size: f32) needs { Mac } {
+    let place = a.settings.place_of(WIDGETS[i].key) ?? Place.of(r, a.box_of(r, i), 1.0)
+    place.size = size.to_f64().clamp(LEAST_SIZE, MOST_SIZE)
+    a.settings.set_place(WIDGETS[i].key, .Some(place))
+}
+
+fn App.nudge_widget(mut a: App, r: Room, x: f32, y: f32) needs { Mac } {
+    let i = a.desk.picked
+    if i >= WIDGETS.len() || !a.play.has_part(a.settings, WIDGETS[i]) { return }
+    let box = a.box_of(r, i)
+    a.put_widget(r, i, Area { x: box.x + x, y: box.y + y, w: box.w, h: box.h }, a.settings.size_of(WIDGETS[i].key))
+}
+
+fn App.flip_widget(mut a: App, i: u64) {
+    let id = WIDGETS[i].shows
+    a.settings.put(id, 1.0 - a.settings.value(id))
+}
+
+fn App.click_desk(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    let sure = a.desk.sure
+    a.desk.sure = false
+    if desk_button(r, true).holds(a.pointer) {
+        a.close_desk()
+        return
+    }
+    if desk_button(r, false).holds(a.pointer) {
+        if sure { a.settings.places = [] } else { a.desk.sure = !a.settings.places.is_empty() }
+        return
+    }
+    for i in 0..WIDGETS.len() {
+        let line = desk_line(r, i)
+        if !line.holds(a.pointer) { continue }
+        if tick_area(line).holds(a.pointer) { a.flip_widget(i) } else if doom_area(line, false).holds(a.pointer) { a.settings.set_place(WIDGETS[i].key, .None) } else { a.desk.picked = i }
+        return
+    }
+}
+
+fn App.take_widget(mut a: App, r: Room) needs { Mac } {
+    let i = a.desk.picked
+    a.desk.sure = false
+    if i < WIDGETS.len() && a.sizes(i) {
+        let box = a.box_of(r, i)
+        let corner = far_corner(r, box)
+        if a.pointer.far(corner) <= HANDLE + 5.0 {
+            a.desk.haul = .Some(Tow { at: i, sizing: true, off: a.pointer.minus(corner), from: box, size: a.settings.size_of(WIDGETS[i].key) })
+            return
+        }
+    }
+    let i = a.under_pointer(r)
+    a.desk.picked = i
+    if i == NOWHERE { return }
+    let box = a.box_of(r, i)
+    a.desk.haul = .Some(Tow { at: i, sizing: false, off: a.pointer.minus(P { x: box.x, y: box.y }), from: box, size: a.settings.size_of(WIDGETS[i].key) })
+}
+
+fn App.sizes(a: App, i: u64) -> bool { a.play.has_part(a.settings, WIDGETS[i]) && !(WIDGETS[i].id is .Progress) }
+
+fn App.haul_widget(mut a: App, r: Room, h: Tow) needs { Mac } {
+    let to = a.pointer
+    if h.sizing {
+        if to.far(far_corner(r, h.from).plus(h.off)) < 2.0 && a.settings.size_of(WIDGETS[h.at].key) == h.size { return }
+        a.size_widget(r, h.at, sized(r, h, to))
+        return
+    }
+    let corner = to.minus(h.off)
+    let still = a.settings.place_of(WIDGETS[h.at].key) is .None
+    if still && corner.far(P { x: h.from.x, y: h.from.y }) < 2.0 { return }
+    a.put_widget(r, h.at, steadied(r, Area { x: corner.x, y: corner.y, w: h.from.w, h: h.from.h }), h.size)
+}
+
+fn App.touch_desk(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if a.desk.haul is .Some(h) {
+        if t.kind == MOVED || t.kind == RELEASED { a.haul_widget(r, h) }
+        if (t.kind == RELEASED && t.code == MOUSE) || t.kind == LOST {
+            a.desk.haul = .None
+            a.keep()
+        }
+        return
+    }
+    let i = a.desk.picked
+    if t.kind == SCROLLED && i < WIDGETS.len() && a.play.has_part(a.settings, WIDGETS[i]) { a.size_widget(r, i, a.settings.size_of(WIDGETS[i].key) * (t.y * 0.004).exp()) }
+    if t.kind != PRESSED { return }
+    match t.code {
+        MOUSE => if !a.desk.bare && desk_area(r).holds(a.pointer) { a.click_desk(r) } else { a.take_widget(r) },
+        ESCAPE | ENTER | KEYPAD_ENTER | KEY_E => a.close_desk(),
+        TAB => { a.desk.bare = !a.desk.bare }
+        LEFT_ARROW => a.nudge_widget(r, -1.0, 0.0),
+        RIGHT_ARROW => a.nudge_widget(r, 1.0, 0.0),
+        UP => a.nudge_widget(r, 0.0, -1.0),
+        DOWN => a.nudge_widget(r, 0.0, 1.0),
+        MINUS | PLUS => if i < WIDGETS.len() && a.play.has_part(a.settings, WIDGETS[i]) { a.size_widget(r, i, a.settings.size_of(WIDGETS[i].key) + (if t.code == PLUS { 0.05 } else { -0.05 })) },
+        KEY_R => if i < WIDGETS.len() { a.settings.set_place(WIDGETS[i].key, .None) },
+        KEY_H => if i < WIDGETS.len() { a.flip_widget(i) },
+        _ => {}
+    }
+}
+
+fn App.draw_desk(a: App, mut c: Paint) needs { Mac } {
+    if !(a.halt is .Layout) { return }
+    let r = c.room
+    let held = a.desk.haul.is_some()
+    let inside = !a.desk.bare && !held && desk_area(r).holds(a.pointer)
+    let under = if held || inside { NOWHERE } else { a.under_pointer(r) }
+    if a.desk.haul is .Some(h) && !h.sizing {
+        let box = a.box_of(r, h.at)
+        if (box.x + box.w / 2.0 - r.w / 2.0).abs() < 0.6 { c.plate(Area { x: r.w / 2.0 - 0.5, y: 0.0, w: 1.0, h: r.h }, 0.0, faded(ROSE, 0.8)) }
+        if (box.y + box.h / 2.0 - r.h / 2.0).abs() < 0.6 { c.plate(Area { x: 0.0, y: r.h / 2.0 - 0.5, w: r.w, h: 1.0 }, 0.0, faded(ROSE, 0.8)) }
+    }
+    for i in 0..WIDGETS.len() {
+        if !a.play.has_part(a.settings, WIDGETS[i]) { continue }
+        let (box, picked) = (a.box_of(r, i), i == a.desk.picked)
+        let ring = grabbed(box)
+        c.frame(ring, 5.0, faded(ROSE, if picked { 0.16 } else if i == under { 0.1 } else { 0.0 }), if picked { ROSE } else { faded(WHITE, if i == under { 0.9 } else { 0.35 }) }, if picked { 2.0 } else { 1.0 })
+        if !picked { continue }
+        let word = "${WIDGETS[i].name}, ${fixed(a.settings.size_of(WIDGETS[i].key).to_f64() * 100.0, 0)}%"
+        let wide = measure(word, 12.0, .Bold) + 16.0
+        let tag = Area { x: ring.x.clamp(4.0, (r.w - wide - 4.0).max(4.0)), y: if ring.y + ring.h + 30.0 > r.h { ring.y - 26.0 } else { ring.y + ring.h + 6.0 }, w: wide, h: 20.0 }
+        c.plate(tag, 5.0, PINK)
+        c.write(word, P { x: tag.x + 8.0, y: tag.y + 10.0 }, 12.0, .Bold, WHITE, 0.0)
+        if a.sizes(i) {
+            let corner = far_corner(r, box)
+            c.disc(corner, HANDLE, WHITE)
+            c.disc(corner, HANDLE - 2.5, PINK)
+        }
+    }
+    if a.desk.bare || held { return }
+    a.draw_desk_list(mut c)
+}
+
+fn App.draw_desk_list(a: App, mut c: Paint) needs { Mac } {
+    let r = c.room
+    let box = desk_area(r)
+    c.shadow(box, 12.0, 24.0, 0xB0000000, 0.0)
+    c.frame(box, 12.0, BASE, BRIGHT, 1.5)
+    c.write("Layout", P { x: box.x + 16.0, y: box.y + 24.0 }, 20.0, .Bold, WHITE, 0.0)
+    c.write("Drag to move. Scroll, or drag the dot, to resize. Tab hides this", P { x: box.x + 16.0, y: box.y + 52.0 }, 10.5, .Plain, faded(WHITE, 0.7), 0.0)
+    for i in 0..WIDGETS.len() {
+        let (line, w) = (desk_line(r, i), WIDGETS[i])
+        let (y, on_it) = (line.y + line.h / 2.0, a.settings.value(w.shows) > 0.0)
+        let near = line.holds(a.pointer)
+        if i == a.desk.picked || near { c.plate(line, 7.0, if i == a.desk.picked { lit(BRIGHT, 0.6) } else { RAISED }) }
+        let tick = P { x: line.x + line.h / 2.0, y }
+        c.ring(tick, 8.0, 2.0, if on_it { ROSE } else { faded(WHITE, 0.5) })
+        if on_it { c.disc(tick, 4.5, ROSE) }
+        c.write(w.name, P { x: line.x + line.h + 6.0, y }, 13.5, .Bold, faded(WHITE, if on_it { 1.0 } else { 0.45 }), 0.0)
+        let moved = a.settings.place_of(w.key).is_some()
+        if !moved { continue }
+        let undo = doom_area(line, false)
+        c.write("${fixed(a.settings.size_of(w.key).to_f64() * 100.0, 0)}%", P { x: undo.x - 4.0, y }, 12.0, .Plain, faded(WHITE, 0.65), 1.0)
+        c.icon(ICON_RETRY, P { x: undo.x + 20.0, y }, 12.0, faded(WHITE, if undo.holds(a.pointer) { 1.0 } else { 0.6 }))
+    }
+    for last in [false, true] {
+        let area = desk_button(r, last)
+        let some = last || !a.settings.places.is_empty()
+        let tone = if last { PINK } else if a.desk.sure { BAD } else { BRIGHT }
+        c.plate(area, 8.0, lit(tone, if some && area.holds(a.pointer) { 1.0 } else { 0.0 }))
+        c.write(if last { "Done" } else if a.desk.sure { "Really reset?" } else { "Reset all" }, P { x: area.x + area.w / 2.0, y: area.y + 17.0 }, 14.0, .Bold, faded(WHITE, if some { 1.0 } else { 0.4 }), 0.5)
+    }
+}

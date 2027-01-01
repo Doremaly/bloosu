@@ -81,22 +81,23 @@ fn App.charm_of(a: App, r: Room, one: u64) -> Option<Area> {
 }
 
 fn App.charm_asks(a: App) -> Vec<(u64, Ask)> {
-    let out = [(SPOT_CLEAR, Ask { word: "Reset All Mods", tone: ASK_RED }), (SPOT_BACK, Ask { word: "Close", tone: ASK_GREY }), (SPOT_MORE, Ask { word: if a.more { "Main Mods" } else { "More Mods" }, tone: ASK_VIOLET })]
+    let out = [(SPOT_CLEAR, Ask { word: "Reset All Mods", tone: ASK_RED }), (SPOT_BACK, Ask { word: "Close", tone: ASK_GREY }), (SPOT_MORE, Ask { word: if a.more { "Main Mods" } else { "More Mods" }, tone: ASK_VIOLET }), (SPOT_PRESETS, Ask { word: "Presets", tone: ASK_GREEN })]
     if !a.turns().is_empty() { out.push((SPOT_TUNE, Ask { word: "Mod Settings", tone: ASK_GREEN })) }
     out
 }
 
 fn App.charm_ask_area(a: App, r: Room, i: u64) -> Area {
     let area = ask_area(r, 541.0 + std.num.min(i, 2).to_f32() * ASK_STEP + r.sheet().h - PAGE.1)
-    if i < 2 || a.turns().is_empty() { return area }
-    let half = (area.w - 16.0 * r.sheet().k) / 2.0
-    Area { x: area.x + (i - 2).to_f32() * (area.w - half), y: area.y, w: half, h: area.h }
+    if i < 2 { return area }
+    let (more, gap) = ((a.charm_asks().len() - 2).to_f32(), 16.0 * r.sheet().k)
+    let part = (area.w - gap * (more - 1.0)) / more
+    Area { x: area.x + (i - 2).to_f32() * (part + gap), y: area.y, w: part, h: area.h }
 }
 
 fn App.charm_spots(a: App, r: Room) -> Vec<Button> {
     let asks = a.charm_asks()
     let out = [Button { id: asks[i].0, area: a.charm_ask_area(r, i), lean: false } for i in 0..asks.len()]
-    if a.tuning && a.tuner_area(r).holds(a.pointer) { return out }
+    if (a.tuning && a.tuner_area(r).holds(a.pointer)) || (a.stock.open && a.presets_area(r).holds(a.pointer)) { return out }
     let rows = a.charm_rows()
     for n in 0..rows.len() { for i in 0..rows[n].charms.len() { out.push(Button { id: SPOT_MOD + a.charm_worn(rows[n].charms[i]), area: a.charm_area(r, n, i), lean: false }) } }
     out
@@ -168,7 +169,8 @@ fn App.draw_charms(a: App, mut c: Paint) needs { Mac } {
     c.slide = P {}
     c.veil = 1.0
     a.draw_tuner(mut c)
-    if a.tuning && a.tuner_area(r).holds(a.pointer) { return }
+    a.draw_presets(mut c)
+    if (a.tuning && a.tuner_area(r).holds(a.pointer)) || (a.stock.open && a.presets_area(r).holds(a.pointer)) { return }
     for row in rows { for charm in row.charms {
         let i = a.charm_worn(charm)
         let near = a.warm[SPOT_MOD + i]
