@@ -136,6 +136,7 @@ fn App.sort_word(a: App, e: Seat) -> str { if a.settings.sort == 8 { a.library.s
 
 fn App.fits(a: App, c: Chart) -> bool {
     if c.stars < a.low || (a.high < MOST && c.stars > a.high) { return false }
+    if a.memos.get_view(c.hash) is .Some(m) && m.hidden { return false }
     if a.kept is .Some(k) { k.contains(c.md5) } else { true }
 }
 

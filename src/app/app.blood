@@ -117,6 +117,7 @@ pub struct App {
     stock: Stock = Stock {}
     desk: Desk = Desk {}
     studio: Studio = Studio {}
+    slip: Option<Chit> = .None
     tuned: Drift = Drift {}
     typing: Option<u64> = .None
     facts: Facts = Facts {}

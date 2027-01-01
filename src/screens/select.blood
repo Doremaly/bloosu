@@ -374,6 +374,10 @@ fn App.start_chosen(mut a: App) needs { Mac, std.sys.Fs } {
 }
 
 fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if a.slip is .Some(_) {
+        a.touch_slip(t, r)
+        return
+    }
     if a.dragged is .Some(DRAG_LOW | DRAG_HIGH) {
         if t.kind == MOVED || t.kind == RELEASED { a.drag_stars(r) }
         if t.kind == RELEASED { a.dragged = .None }
@@ -381,7 +385,10 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
     if a.grip is .Some(g) && a.panel is .None {
         if t.kind == MOVED { a.haul(r, t.at) }
-        if g.freed(t) && a.let_go(r, t.at) {
+        if g.freed(t) && g.right {
+            a.grip = .None
+            if !g.moved { a.open_slip(r) }
+        } else if g.freed(t) && a.let_go(r, t.at) {
             let under = a.touching(r)
             a.strike(under)
             a.click(r)
@@ -420,7 +427,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
             let id = a.spot_at(r) ?? WARMS
             if id == SPOT_MODS { a.do_select(SPOT_CLEAR) }
             if id >= SPOT_PLUS && id < SPOT_TAB { a.flip_pile(a.fold_from + id - SPOT_PLUS - 1, true) }
-            if a.roll_at(r) is .Some(.Songs) { a.grab(r, .Songs, t) }
+            if a.roll_at(r) is .Some(.Songs) { a.grab(r, .Songs, t) } else if a.panel is .None && a.past_at(r) is .Some(_) { a.open_slip(r) }
         }
         _ => {}
     }

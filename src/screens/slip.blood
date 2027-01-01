@@ -1,0 +1,214 @@
+namespace bloosu
+
+// The list that opens with the right button on a song, a difficulty or a score.
+
+@derive(Copy, Eq) pub enum Chore { Play, Edit, Collect, Mark, Hide, HideSong, ShowHidden, Export, Delete, Forget, Watch, DeleteScore }
+
+@derive(Copy) pub struct Chit { at: P, song: u64, chart: u64, whole: bool = false, past: u64 = NOWHERE, sure: Option<Chore> = .None }
+
+const SLIP_WIDE: f32 = 226.0
+const SLIP_TALL: f32 = 30.0
+
+fn App.hidden_count(a: App) -> u64 {
+    let n: u64 = 0
+    for hash in a.memos.keys_view() { if a.memos.get_view(hash) is .Some(m) && m.hidden { n += 1 } }
+    n
+}
+
+fn App.is_own(a: App, song: u64) -> bool { a.library.songs[song].folder.starts_with("${own_songs(a.home)}/") }
+
+fn App.chores(a: App, s: Chit) -> Vec<(Chore, str)> {
+    let sure = s.sure
+    if s.past != NOWHERE {
+        let out: Vec<(Chore, str)> = [(.Watch, "Results and replay")]
+        if a.library.pasts[s.past].own { out.push((.DeleteScore, if sure is .Some(_) { "Press again to delete it" } else { "Delete this score" })) }
+        return out
+    }
+    let out: Vec<(Chore, str)> = [(.Play, "Play"), (.Edit, "Edit"), (.Collect, "Collections"), (.Mark, "Mark as played"), (.Export, "Export as .osz")]
+    if !s.whole { out.push((.Hide, "Hide this difficulty")) }
+    out.push((.HideSong, "Hide the song"))
+    let hidden = a.hidden_count()
+    if hidden > 0 { out.push((.ShowHidden, "Show $hidden hidden again")) }
+    if !a.own_scores(s).is_empty() { out.push((.Forget, if sure == .Some(Chore.Forget) { "Press again to delete them" } else { "Delete my scores on it" })) }
+    if a.is_own(s.song) { out.push((.Delete, if sure == .Some(Chore.Delete) { "Press again to delete it" } else { "Delete the song" })) }
+    out
+}
+
+// Scores made in Bloosu. Those of osu! stay.
+fn App.own_scores(a: App, s: Chit) -> Vec<u64> {
+    let charts = a.library.songs[s.song].charts
+    let out: Vec<u64> = []
+    for i in 0..a.library.pasts.len() {
+        if !a.library.pasts[i].own { continue }
+        for k in 0..charts.len() { if (s.whole || k == s.chart) && charts[k].is(a.library.pasts[i].chart) { out.push(i) } }
+    }
+    out
+}
+
+fn App.slip_area(a: App, r: Room, s: Chit) -> Area {
+    let h = a.chores(s).len().to_f32() * SLIP_TALL + 10.0
+    Area { x: s.at.x.min(r.w - SLIP_WIDE - 8.0), y: s.at.y.min(r.h - h - 8.0).max(8.0), w: SLIP_WIDE, h }
+}
+
+fn Area.slip_row(b: Area, i: u64) -> Area { Area { x: b.x + 5.0, y: b.y + 5.0 + i.to_f32() * SLIP_TALL, w: b.w - 10.0, h: SLIP_TALL } }
+
+// What is under the pointer, if it has such a list.
+fn App.open_slip(mut a: App, r: Room) {
+    if a.past_at(r) is .Some(place) && !(a.detailed && !a.retro()) {
+        a.slip = .Some(Chit { at: a.pointer, song: a.song, chart: a.chart, past: a.board[place] })
+        return
+    }
+    match a.item_at(r) {
+        .Chart(i) => { a.slip = .Some(Chit { at: a.pointer, song: a.song, chart: a.shown[i] }) }
+        .Song(i) => {
+            let e = a.shelves[a.shelf].entries[i]
+            let (song, chart, solo) = (e.song, e.charts[0], e.solo)
+            a.slip = .Some(Chit { at: a.pointer, song, chart, whole: !solo })
+        }
+        _ => {}
+    }
+}
+
+fn App.touch_slip(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    let .Some(s) = a.slip else { return }
+    if t.kind == SCROLLED || (t.kind == PRESSED && t.code < MOUSE) {
+        a.slip = .None
+        return
+    }
+    if t.kind != PRESSED { return }
+    let box = a.slip_area(r, s)
+    let all = a.chores(s)
+    a.slip = .None
+    for i in 0..all.len() { if t.code == MOUSE && box.slip_row(i).holds(a.pointer) { a.do_chore(all[i].0, s) } }
+    if t.code == CLICK_RIGHT { a.open_slip(r) }
+}
+
+fn App.do_chore(mut a: App, c: Chore, s: Chit) needs { Mac, std.sys.Fs } {
+    if c is .Delete | .Forget | .DeleteScore && s.sure != .Some(c) {
+        a.slip = .Some(Chit { at: s.at, song: s.song, chart: s.chart, whole: s.whole, past: s.past, sure: .Some(c) })
+        return
+    }
+    match c {
+        .Play => {
+            a.choose(s.song, s.chart)
+            a.enter()
+        }
+        .Edit => {
+            a.choose(s.song, s.chart)
+            a.edit_chosen()
+        }
+        .Collect => {
+            a.choose(s.song, s.chart)
+            a.panel = .Piles
+        }
+        .Mark => {
+            let now = Mac.wall()
+            for hash in a.hashes_of(s) {
+                let m = a.memo_of(hash)
+                m.last = now
+                a.memos.insert(hash.clone(), m)
+            }
+            a.keep_memos()
+            a.resift()
+            a.say("marked as played")
+        }
+        .Hide | .HideSong => {
+            let all = Chit { at: s.at, song: s.song, chart: s.chart, whole: s.whole || c is .HideSong }
+            a.hide(all)
+        }
+        .ShowHidden => {
+            let all = [hash.clone() for hash in a.memos.keys_view()]
+            for hash in all {
+                let m = a.memo_of(hash)
+                if !m.hidden { continue }
+                m.hidden = false
+                a.memos.insert(hash.clone(), m)
+            }
+            a.keep_memos()
+            a.resift()
+        }
+        .Export => a.export_song(s.song),
+        .Delete => a.delete_song(s.song),
+        .Forget => a.cut_scores(a.own_scores(s)),
+        .Watch => { let _ = a.open_past(s.past, true) }
+        .DeleteScore => a.cut_scores([s.past]),
+    }
+}
+
+fn App.hashes_of(a: App, s: Chit) -> Vec<str> {
+    let charts = a.library.songs[s.song].charts
+    [charts[k].hash.clone() for k in 0..charts.len() if s.whole || k == s.chart]
+}
+
+fn App.hide(mut a: App, s: Chit) needs { Mac, std.sys.Fs } {
+    for hash in a.hashes_of(s) {
+        let m = a.memo_of(hash)
+        m.hidden = true
+        a.memos.insert(hash.clone(), m)
+    }
+    a.keep_memos()
+    a.resift()
+    a.say("hidden. The right button on any song shows it again")
+}
+
+fn App.cut_scores(mut a: App, all: Vec<u64>) needs { Mac, std.sys.Fs } {
+    for i in all { std.sys.Fs.remove(play_file(a.home, a.library.pasts[i].replay)) catch { std.sys.IoError { .. } => {} } }
+    a.library.pasts = [a.library.pasts[i].clone() for i in 0..a.library.pasts.len() if !all.contains(i)]
+    write_scores(a.home, [p.clone() for p in a.library.pasts if p.own]) catch { std.sys.IoError { path, .. } => a.say("cannot write $path") }
+    a.rank()
+    a.sift()
+}
+
+fn App.delete_song(mut a: App, song: u64) needs { Mac, std.sys.Fs } {
+    if !a.is_own(song) { return }
+    let dir = a.library.songs[song].folder.clone()
+    let rest = [s.clone() for s in a.library.songs if s.folder != dir]
+    a.discard(dir)
+    if rest.is_empty() {
+        a.say("deleted. It leaves the list when Bloosu starts again")
+        return
+    }
+    a.library.songs = rest
+    a.song = 0
+    a.chart = 0
+    a.heard = .None
+    a.trail = []
+    a.list_bare()
+    a.sift()
+    let next = a.any_song()
+    a.choose(next, 0)
+}
+
+fn App.export_song(mut a: App, song: u64) needs { Mac, std.sys.Fs } {
+    a.library.open(song)
+    let one = a.library.songs[song].clone()
+    let files = one.files.clone()
+    let there: Vec<str> = []
+    for name in files.keys_view() { if files.lookup(name) is .Some(path) { there.push(path) } }
+    for c in one.charts { if !there.contains(c.file) { files.insert("${bare_name("${one.artist} - ${one.title} (${one.mapper}) [${c.name}]")}.osu", c.file.clone()) } }
+    let to = pack_files(a.home, files, bare_name("${one.artist} - ${one.title} (${one.mapper})")) catch {
+        std.sys.IoError { path, .. } => {
+            a.say("cannot use $path")
+            return
+        }
+        _ => {
+            a.say("this map is too large for an .osz file")
+            return
+        }
+    }
+    a.say("exported to $to")
+}
+
+fn App.draw_slip(a: App, mut c: Paint) needs { Mac } {
+    let .Some(s) = a.slip else { return }
+    let box = a.slip_area(c.room, s)
+    c.shadow(box, 8.0, 16.0, 0x90000000, 0.0)
+    c.plate(box, 8.0, BASE)
+    let all = a.chores(s)
+    for i in 0..all.len() {
+        let row = box.slip_row(i)
+        let doom = all[i].0 is .Delete | .Forget | .DeleteScore
+        if row.holds(a.pointer) { c.plate(row, 5.0, BRIGHT) }
+        c.write(fitted(all[i].1, 13.0, .Plain, row.w - 20.0), P { x: row.x + 10.0, y: row.y + row.h / 2.0 }, 13.0, if s.sure == .Some(all[i].0) { .Bold } else { .Plain }, if doom { BAD } else { WHITE }, 0.0)
+    }
+}

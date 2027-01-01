@@ -255,6 +255,11 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.pointer = P {}
     a.screen = .Select
     a.shoot_lobby(mut c, "$out/select.png")?
+    a.slip = .Some(Chit { at: P { x: 800.0, y: 330.0 }, song: a.song, chart: a.chart })
+    a.pointer = P { x: 850.0, y: 350.0 }
+    a.shoot_lobby(mut c, "$out/list.png")?
+    a.slip = .None
+    a.pointer = P {}
     a.detailed = true
     a.turn_fold(.Group)
     a.shoot_lobby(mut c, "$out/details.png")?

@@ -128,6 +128,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
   and tapping, setup, and a check of the map for mistakes. Maps of osu! stay as they are: a changed one is saved as a map of your own
 - a search for new maps: covers, previews and downloads straight into the library, from the menu (add map) or F6 in song
   select
+- gamepads, and MIDI keyboards on a Mac: choose their buttons like keys in the settings
 - graphics tablets without a driver: 369 models of Wacom, Huion, XP-Pen, Gaomon, Veikk and others, with an area that can keep its shape
   or take that of the window, a turn and the pressure of a press: Settings → Input
 - your osu!lazer settings on the first start: keys, skin, volumes, dim, blur, mouse and what is on the screen
@@ -163,7 +164,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | click a score | see its results, and watch the replay from there |
 | right click on Mods | turn all mods off |
 | drag a list or its bar | scroll; a list let go in motion rolls on |
-| hold the right button on the songs | go straight to that place of the list |
+| drag the right button on the songs | go straight to that place of the list |
+| right click on a song, a difficulty or a score | play, edit, hide, export, mark as played, delete what is yours |
 | F11, on Mac ⌃⌘F | full screen |
 
 | On the mod screen | |

@@ -133,3 +133,21 @@ test "standard maps have their own stars in every mode, and the missing ones are
     a.turn_stars()
     assert a.library.songs[0].charts[0].stars == own && a.turns.is_empty()
 }
+
+test "a hidden difficulty is not listed until it is shown again" {
+    let a = three_songs()
+    a.sift()
+    let all = a.found
+    let s = Chit { at: P {}, song: 0, chart: 0, whole: true }
+    for hash in a.hashes_of(s) { a.memos.insert(hash.clone(), Memo { chart: hash.clone(), hidden: true }) }
+    a.sift()
+    assert a.found == all - 1 && a.hidden_count() == a.library.songs[0].charts.len()
+    let jobs = [c.0 for c in a.chores(s)]
+    assert jobs.contains(Chore.ShowHidden) && !jobs.contains(Chore.Delete) && !jobs.contains(Chore.Forget)
+    let r = Room { w: 1024.0, h: 768.0, scale: 1.0 }
+    let low = Chit { at: P { x: 1020.0, y: 760.0 }, song: 0, chart: 0 }
+    let box = a.slip_area(r, low)
+    assert box.x + box.w <= r.w && box.y + box.h <= r.h && box.slip_row(a.chores(low).len() - 1).y < box.y + box.h
+}
+
+test "buttons of gamepads and MIDI keys have names" { assert key_name(720) == "Pad 1" && key_name(784) == "Pad up" && key_name(789) == "Pad axis 1 +" && key_name(820 + 60) == "MIDI C4" }

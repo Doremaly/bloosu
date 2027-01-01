@@ -94,6 +94,12 @@ fn App.haul(mut a: App, r: Room, at: f64) {
     let .Some(g) = a.grip else { return }
     let s = a.reach_of(r, g.roll)
     let d = a.drift(g.roll)
+    if g.right && !g.moved {
+        // Without a way the right button opens a list of things to do.
+        if (a.pointer.y - g.from.y).abs() < NUDGED { return }
+        g.moved = true
+        a.grip = .Some(g)
+    }
     if g.bar || g.right {
         let h = s.thumb().h
         let to = ((a.pointer.y - s.rail.y - h / 2.0) / (s.rail.h - h).max(1.0)).clamp(0.0, 1.0) * s.most

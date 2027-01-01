@@ -533,7 +533,9 @@ static bool start(void) {
     SDL_SetHint(SDL_HINT_WINDOWS_RAW_KEYBOARD, "1");
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "0");
     SDL_SetAppMetadata("Bloosu", "0.9.0", "io.github.blazee5.bloosu");
-    return SDL_Init(SDL_INIT_VIDEO);
+    if (!SDL_Init(SDL_INIT_VIDEO)) return false;
+    SDL_InitSubSystem(SDL_INIT_JOYSTICK);
+    return true;
 }
 
 static void put_icon(void) {
@@ -863,6 +865,16 @@ void bc_pick(uint32_t folder) {
     SDL_ShowOpenFileDialog(chosen, NULL, g.window, folder ? media : kinds, 1, NULL, !folder);
 }
 
+// Buttons of gamepads are keys too, with numbers that no keyboard has.
+enum { PAD_BUTTONS = 720, PAD_HAT = 784, PAD_AXES = 788, PAD_END = 820 };
+
+static void far_key(uint32_t code, bool down, double at) {
+    static bool held[PAD_END - PAD_BUTTONS];
+    if (held[code - PAD_BUTTONS] == down) return;
+    held[code - PAD_BUTTONS] = down;
+    push((Touch){ at, 0, 0, down ? PRESSED : RELEASED, code });
+}
+
 static void take(const SDL_Event *e) {
     double now = bc_now();
     Touch t = { .at = e->common.timestamp * 1e-9 };
@@ -928,6 +940,29 @@ static void take(const SDL_Event *e) {
             t.kind = moved ? MOVED : e->button.down ? PRESSED : RELEASED;
             if (!moved) t.code = e->button.button == SDL_BUTTON_RIGHT ? MOUSE_RIGHT : MOUSE_LEFT;
             push(t);
+            break;
+        }
+        case SDL_EVENT_JOYSTICK_ADDED:
+            SDL_OpenJoystick(e->jdevice.which);
+            break;
+        case SDL_EVENT_JOYSTICK_REMOVED:
+            for (uint32_t code = PAD_BUTTONS; code < PAD_END; code++) far_key(code, false, t.at);
+            break;
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        case SDL_EVENT_JOYSTICK_BUTTON_UP:
+            if (e->jbutton.button < 64) far_key(PAD_BUTTONS + e->jbutton.button, e->jbutton.down, t.at);
+            break;
+        case SDL_EVENT_JOYSTICK_HAT_MOTION:
+            for (uint32_t k = 0; k < 4; k++) far_key(PAD_HAT + k, e->jhat.value >> k & 1, t.at);
+            break;
+        case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
+            // A trigger rests at the end of its way and a stick in the middle.
+            Sint16 rest = 0;
+            SDL_GetJoystickAxisInitialState(SDL_GetJoystickFromID(e->jaxis.which), e->jaxis.axis, &rest);
+            int part = e->jaxis.value - (rest < -16384 ? -32768 : 0);
+            if (e->jaxis.axis >= 16) break;
+            far_key(PAD_AXES + e->jaxis.axis * 2, part < -16384, t.at);
+            far_key(PAD_AXES + e->jaxis.axis * 2 + 1, part > 16384, t.at);
             break;
         }
         case SDL_EVENT_MOUSE_WHEEL:

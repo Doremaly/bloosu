@@ -2,6 +2,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CoreText/CoreText.h>
+#import <CoreMIDI/CoreMIDI.h>
 #import <GameController/GameController.h>
 #import <IOKit/IOCFPlugIn.h>
 #import <IOKit/hid/IOHIDLib.h>
@@ -518,6 +519,100 @@ void bc_tablet(uint32_t on, const float *patch, size_t len) {
     IOHIDManagerScheduleWithRunLoop(pen.manager, CFRunLoopGetMain(), kCFRunLoopCommonModes);
 }
 
+// Buttons of gamepads and keys of MIDI keyboards are keys too, with numbers that no keyboard has.
+enum { PAD_BUTTONS = 720, PAD_HAT = 784, PAD_AXES = 788, PAD_END = 820, MIDI_KEYS = 820, FAR_END = 948 };
+
+static bool far_down[FAR_END - PAD_BUTTONS];
+
+static void far_key(uint32_t code, bool down, double at) {
+    if (far_down[code - PAD_BUTTONS] == down) return;
+    if (down && !g.window.isKeyWindow) return;
+    far_down[code - PAD_BUTTONS] = down;
+    double now = bc_now();
+    push((Touch){ at > now - 1.0 && at <= now ? at : now, 0, 0, down ? PRESSED : RELEASED, code });
+    poke();
+}
+
+static double ticks_at(uint64_t ticks) {
+    static mach_timebase_info_data_t base;
+    if (!base.denom) mach_timebase_info(&base);
+    return (double)ticks * base.numer / base.denom * 1e-9;
+}
+
+static void hear_pad(void *ctx, IOReturn result, void *sender, IOHIDValueRef value) {
+    static struct { IOHIDElementRef of; int rest; } kept[64];
+    static int kept_len;
+    if (result != kIOReturnSuccess || IOHIDValueGetLength(value) > 8) return;
+    IOHIDElementRef e = IOHIDValueGetElement(value);
+    uint32_t page = IOHIDElementGetUsagePage(e), usage = IOHIDElementGetUsage(e);
+    CFIndex v = IOHIDValueGetIntegerValue(value), low = IOHIDElementGetLogicalMin(e), high = IOHIDElementGetLogicalMax(e);
+    double at = ticks_at(IOHIDValueGetTimeStamp(value));
+    if (page == kHIDPage_Button && usage >= 1 && usage <= 64) far_key(PAD_BUTTONS + usage - 1, v != 0, at);
+    if (page != kHIDPage_GenericDesktop) return;
+    if (usage == kHIDUsage_GD_Hatswitch) {
+        // Eight ways clockwise from the top, anything else is the middle.
+        CFIndex way = v - low;
+        bool on = v >= low && v <= high && way < 8;
+        if (high - low == 3) way *= 2;
+        far_key(PAD_HAT, on && (way == 7 || way <= 1), at);
+        far_key(PAD_HAT + 1, on && way >= 1 && way <= 3, at);
+        far_key(PAD_HAT + 2, on && way >= 3 && way <= 5, at);
+        far_key(PAD_HAT + 3, on && way >= 5 && way <= 7, at);
+    } else if (usage >= kHIDUsage_GD_X && usage <= kHIDUsage_GD_Wheel && high > low) {
+        // A stick rests in the middle and a trigger at its end, so where it was first seen counts as its rest.
+        double part = 2.0 * (double)(v - low) / (double)(high - low) - 1.0;
+        int i = 0;
+        while (i < kept_len && kept[i].of != e) i++;
+        if (i == 64) return;
+        if (i == kept_len) {
+            kept[i].of = (IOHIDElementRef)CFRetain(e);
+            kept[i].rest = (int)lround(part);
+            kept_len++;
+        }
+        uint32_t code = PAD_AXES + (usage - kHIDUsage_GD_X) * 2;
+        far_key(code, part - kept[i].rest < -0.5, at);
+        far_key(code + 1, part - kept[i].rest > 0.5, at);
+    }
+}
+
+static void pad_left(void *ctx, IOReturn result, void *sender, IOHIDDeviceRef device) {
+    for (uint32_t code = PAD_BUTTONS; code < PAD_END; code++) far_key(code, false, 0.0);
+}
+
+static void join_midi(MIDIPortRef port) {
+    for (ItemCount i = 0; i < MIDIGetNumberOfSources(); i++) MIDIPortConnectSource(port, MIDIGetSource(i), NULL);
+}
+
+static void open_pads(void) {
+    IOHIDManagerRef pads = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
+    NSMutableArray *kinds = [NSMutableArray array];
+    for (NSNumber *kind in @[ @(kHIDUsage_GD_Joystick), @(kHIDUsage_GD_GamePad), @(kHIDUsage_GD_MultiAxisController) ]) [kinds addObject:@{ @kIOHIDDeviceUsagePageKey : @(kHIDPage_GenericDesktop), @kIOHIDDeviceUsageKey : kind }];
+    IOHIDManagerSetDeviceMatchingMultiple(pads, (__bridge CFArrayRef)kinds);
+    IOHIDManagerRegisterInputValueCallback(pads, hear_pad, NULL);
+    IOHIDManagerRegisterDeviceRemovalCallback(pads, pad_left, NULL);
+    IOHIDManagerScheduleWithRunLoop(pads, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+    IOHIDManagerOpen(pads, kIOHIDOptionsTypeNone);
+    // The first talk to the MIDI service can take a while.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        static MIDIClientRef client;
+        static MIDIPortRef port;
+        if (MIDIClientCreateWithBlock(CFSTR("Bloosu"), &client, ^(const MIDINotification *n) { if (n->messageID == kMIDIMsgObjectAdded && port) join_midi(port); })) return;
+        OSStatus bad = MIDIInputPortCreateWithProtocol(client, CFSTR("Keys"), kMIDIProtocol_1_0, &port, ^(const MIDIEventList *list, void *source) {
+            const MIDIEventPacket *p = list->packet;
+            for (UInt32 i = 0; i < list->numPackets; i++, p = MIDIEventPacketNext(p)) {
+                double at = p->timeStamp ? ticks_at(p->timeStamp) : 0.0;
+                for (UInt32 k = 0; k < p->wordCount; k++) {
+                    UInt32 w = p->words[k], what = w >> 20 & 15, note = w >> 8 & 127;
+                    if (w >> 28 != 2 || (what != 8 && what != 9)) continue;
+                    bool down = what == 9 && (w & 127);
+                    dispatch_async(dispatch_get_main_queue(), ^{ far_key(MIDI_KEYS + note, down, at); });
+                }
+            }
+        });
+        if (!bad) join_midi(port);
+    });
+}
+
 uint64_t bc_tablet_name(uint8_t *out, size_t len) { return tablet_told(pen.state, pen.seat, out, len); }
 
 static void let_go(void) {
@@ -837,6 +932,7 @@ uint32_t bc_open(float w, float h) {
         [NSApp finishLaunching];
         [NSApp activate];
         hear_mice();
+        open_pads();
         signal(SIGTERM, SIG_IGN);
         g.term = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
         dispatch_source_set_event_handler(g.term, ^{ [NSApp terminate:nil]; });

@@ -32,10 +32,22 @@ const NICKNAMES: [(Tweak, str); 23] = [
 ]
 @derive(Copy) struct Line { at: u64, y: f32, h: f32, opens: bool, heads: bool = false, part: u64 = 0, row: u64 = 0 }
 
+const PAD_BUTTONS: u32 = 720
+const PAD_HAT: u32 = 784
+const PAD_AXES: u32 = 788
+const MIDI_KEYS: u32 = 820
+
 pub fn key_name(code: u32) -> str {
     if code == NO_KEY { return "none" }
     if code.to_u64() < KEYS.len() { return KEYS[code.to_u64()].clone() }
     for (n, name) in MORE_KEYS { if n == code { return name.clone() } }
+    if code >= PAD_BUTTONS && code < PAD_HAT { return "Pad ${code - PAD_BUTTONS + 1}" }
+    if code >= PAD_HAT && code < PAD_AXES { return ["Pad up", "Pad right", "Pad down", "Pad left"][(code - PAD_HAT).to_u64()].clone() }
+    if code >= PAD_AXES && code < MIDI_KEYS { return "Pad axis ${(code - PAD_AXES) / 2 + 1} ${if code % 2 == 0 { "−" } else { "+" }}" }
+    if code >= MIDI_KEYS && code < MIDI_KEYS + 128 {
+        let note = (code - MIDI_KEYS).to_u64()
+        return "MIDI ${["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][note % 12]}${(note / 12).to_i64() - 1}"
+    }
     "key $code"
 }
 
