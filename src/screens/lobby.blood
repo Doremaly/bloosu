@@ -81,6 +81,7 @@ fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_mark(mut c)
     if a.retro() && a.screen is .Select { a.draw_charms(mut c) }
     a.draw_piles(mut c)
+    a.draw_finds(mut c)
     a.draw_options(mut c)
     a.draw_quit(mut c)
     a.draw_asks(mut c)

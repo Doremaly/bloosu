@@ -388,6 +388,7 @@ fn App.touch_select(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         F3 => if a.retro() { a.toggle_panel(.Deeds) } else { a.turn_sort() },
         F4 => a.toggle_panel(.Options),
         F5 => a.flip_mode(),
+        F6 => a.open_finds(),
         MOUSE => if a.roll_at(r) is .Some(roll) { a.grab(r, roll, t) } else { a.click(r) },
         CLICK_RIGHT => {
             let id = a.spot_at(r) ?? WARMS
@@ -695,6 +696,7 @@ fn App.draw_list(a: App, mut c: Paint) needs { Mac } {
     }
     c.veil = veil
     if a.flow.empty > 0.0 { c.print("Nothing found", P { x: shelf(r) + 240.0, y: list_middle(r) - 40.0 }, 20.0, .Bold, faded(WHITE, 0.8 * a.flow.empty), 0.5) }
+    if a.flow.empty > 0.0 { c.print("F6 looks for maps online", P { x: shelf(r) + 240.0, y: list_middle(r) - 12.0 }, 14.0, .Plain, faded(WHITE, 0.6 * a.flow.empty), 0.5) }
 }
 
 fn Paint.handle(mut c: Paint, x: f32, y: f32, label: str) needs { Mac } {

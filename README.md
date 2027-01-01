@@ -115,6 +115,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
 - raw mouse input with sensitivity
+- a search for new maps: covers, previews and downloads straight into the library, from the menu (add map) or F6 in song
+  select
 - graphics tablets without a driver: 346 models of Wacom, Huion, XP-Pen, Gaomon, Veikk and others, with an area, a turn and
   the pressure of a press: Settings → Input
 - your osu!lazer settings on the first start: keys, skin, volumes, dim, blur, mouse and what is on the screen
@@ -143,6 +145,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
 | F5 | standard or mania maps |
+| F6 | look for new maps |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
 | click a score | see its results, and watch the replay from there |
@@ -219,6 +222,10 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.
 - **Collections** of osu! are only read. The first change to one in Bloosu makes a copy next to your settings, and from
   then on Bloosu shows the copy.
+- **New maps** come from [catboy.best](https://catboy.best), a mirror that needs no login, because osu! lets only its own
+  game download from its servers. Bloosu tells the mirror its name and this page, loads at most four files at once, waits
+  when it is asked to, and has no button to download everything. Maps are kept next to your settings, not in osu!. On
+  Windows and Linux `curl` does the loading.
 - **Tablets** are found by the list of [OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver), as in
   osu!lazer. Bloosu takes the tablet over, so close the driver of its maker. macOS asks for Input Monitoring for some
   models. The pen moves the pointer only while Bloosu is in front. The pen tip is the left mouse button, and its other

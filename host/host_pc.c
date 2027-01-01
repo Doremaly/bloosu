@@ -38,6 +38,7 @@
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "film.c"
 #include "tablet.c"
+#include "fetch.h"
 #include "sounds/clips.h"
 
 enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
@@ -1307,6 +1308,132 @@ static void hang_film(const uint8_t *bits, int w, int h) {
 void bc_film_open(const uint8_t *path, size_t len) { film_open(text_of(path, len)); }
 
 float bc_film(double at) { return film_at(at, g.target.id != 0, hang_film); }
+
+typedef struct { SDL_Process *process; char *url, *to, *part, *head; int state; bool used, mirror; } Fetch;
+static struct { Fetch all[FETCHES]; double shut; bool refused; } net;
+
+static char *joined(const char *a, const char *b) {
+    size_t n = strlen(a) + strlen(b) + 1;
+    char *out = malloc(n);
+    snprintf(out, n, "%s%s", a, b);
+    return out;
+}
+
+static void start_fetch(Fetch *f) {
+    const char *ask[24];
+    int n = 0;
+    ask[n++] = "curl"; ask[n++] = "--silent"; ask[n++] = "--location"; ask[n++] = "--globoff";
+    ask[n++] = "--proto"; ask[n++] = "=https"; ask[n++] = "--proto-redir"; ask[n++] = "=https";
+    ask[n++] = "--connect-timeout"; ask[n++] = "30"; ask[n++] = "--max-time"; ask[n++] = "900"; ask[n++] = "--create-dirs";
+    if (f->mirror) { ask[n++] = "--user-agent"; ask[n++] = FETCH_NAME; }
+    ask[n++] = "--dump-header"; ask[n++] = f->head; ask[n++] = "--output"; ask[n++] = f->part; ask[n++] = "--url"; ask[n++] = f->url;
+    ask[n] = NULL;
+    SDL_PropertiesID how = SDL_CreateProperties();
+    SDL_SetPointerProperty(how, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)ask);
+    SDL_SetNumberProperty(how, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetNumberProperty(how, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetNumberProperty(how, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetBooleanProperty(how, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, false);
+    f->process = SDL_CreateProcessWithProperties(how);
+    SDL_DestroyProperties(how);
+    if (!f->process) f->state = FETCH_FAILED;
+}
+
+// Reads the last answer in the headers curl kept: its code, how long it will be and when to ask again.
+static int read_head(const char *path, double *whole, double *again) {
+    size_t len = 0;
+    char *text = SDL_LoadFile(path, &len);
+    int code = 0;
+    *whole = 0.0;
+    *again = 60.0;
+    for (char *line = text; line && *line;) {
+        char *end = strchr(line, '\n');
+        if (end) *end = 0;
+        if (!SDL_strncasecmp(line, "HTTP/", 5)) {
+            char *space = strchr(line, ' ');
+            code = space ? atoi(space) : 0;
+            *whole = 0.0;
+        }
+        if (!SDL_strncasecmp(line, "content-length:", 15)) *whole = atof(line + 15);
+        if (!SDL_strncasecmp(line, "retry-after:", 12)) *again = atof(line + 12) > 0.0 ? atof(line + 12) : 60.0;
+        line = end ? end + 1 : NULL;
+    }
+    SDL_free(text);
+    return code;
+}
+
+// Only so many requests go to the mirror at once. The others wait for their turn here.
+static void run_fetches(void) {
+    int busy = 0;
+    for (int i = 0; i < FETCHES; i++) busy += net.all[i].used && net.all[i].process;
+    for (int i = 0; i < FETCHES; i++) {
+        Fetch *f = &net.all[i];
+        if (!f->used || f->state) continue;
+        if (f->mirror && !f->process && (net.refused || bc_now() < net.shut)) f->state = net.refused ? FETCH_REFUSED : FETCH_LIMITED;
+        else if (!f->process && busy < MIRROR_LINES * 2) {
+            start_fetch(f);
+            busy++;
+        }
+    }
+}
+
+uint32_t bc_fetch(const uint8_t *url, size_t url_len, const uint8_t *path, size_t path_len) {
+    if (url_len < 8 || memcmp(url, "https://", 8)) return 0;
+    uint32_t at = 0;
+    while (at < FETCHES && net.all[at].used) at++;
+    if (at == FETCHES) return 0;
+    Fetch *f = &net.all[at];
+    *f = (Fetch){ .used = true, .url = text_of(url, url_len), .to = text_of(path, path_len) };
+    f->part = joined(f->to, ".part");
+    f->head = joined(f->to, ".head");
+    size_t name = strlen(MIRROR);
+    f->mirror = url_len > 8 + name && !memcmp(url + 8, MIRROR, name) && url[8 + name] == '/';
+    char *slash = strrchr(f->to, '/');
+    if (slash) {
+        *slash = 0;
+        SDL_CreateDirectory(f->to);
+        *slash = '/';
+    }
+    run_fetches();
+    return at + 1;
+}
+
+double bc_fetched(uint32_t id) {
+    if (!id || id > FETCHES || !net.all[id - 1].used) return FETCH_FAILED;
+    Fetch *f = &net.all[id - 1];
+    run_fetches();
+    double whole, again;
+    int left = 0;
+    if (!f->state) {
+        if (!f->process) return 0.0;
+        if (!SDL_WaitProcess(f->process, false, &left)) {
+            SDL_PathInfo info;
+            read_head(f->head, &whole, &again);
+            return whole > 0.0 && SDL_GetPathInfo(f->part, &info) ? MIN(1.0, (double)info.size / whole) : 0.0;
+        }
+        int code = read_head(f->head, &whole, &again);
+        if (f->mirror && code == 429) net.shut = bc_now() + again;
+        if (f->mirror && code == 403) net.refused = true;
+        f->state = left ? FETCH_FAILED : f->mirror && code == 429 ? FETCH_LIMITED : f->mirror && code == 403 ? FETCH_REFUSED : code == 404 ? FETCH_MISSING : code != 200 ? FETCH_FAILED : SDL_RenamePath(f->part, f->to) ? FETCH_READY : FETCH_FAILED;
+    }
+    int state = f->state;
+    if (f->process) SDL_DestroyProcess(f->process);
+    SDL_RemovePath(f->head);
+    if (state != FETCH_READY) SDL_RemovePath(f->part);
+    free(f->url);
+    free(f->to);
+    free(f->part);
+    free(f->head);
+    *f = (Fetch){ 0 };
+    return state;
+}
+
+void bc_browse(const uint8_t *url, size_t len) {
+    if (len < 8 || memcmp(url, "https://", 8)) return;
+    char *to = text_of(url, len);
+    SDL_OpenURL(to);
+    free(to);
+}
 
 uint64_t bc_dropped(uint8_t *out, size_t len) {
     if (!g.brought_len) return 0;

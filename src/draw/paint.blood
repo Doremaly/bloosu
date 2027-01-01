@@ -57,6 +57,9 @@ extern service Mac {
     fn film_open(path: [u8]) = "bc_film_open";
     fn film(at: f64) -> f32 = "bc_film";
     fn dropped(mut out: [u8]) -> u64 = "bc_dropped";
+    fn fetch(url: [u8], path: [u8]) -> u32 = "bc_fetch";
+    fn fetched(id: u32) -> f64 = "bc_fetched";
+    fn browse(url: [u8]) = "bc_browse";
     fn pick(folder: u32) = "bc_pick";
     fn full(on: u32) -> u32 = "bc_full";
     fn zoom(k: f32) = "bc_zoom";

@@ -1,0 +1,27 @@
+namespace bloosu
+
+const ANSWER: str = "[{\"SetID\":25824,\"RankedStatus\":-2,\"ChildrenBeatmaps\":[{\"FileMD5\":\"3e58\",\"TotalLength\":138,\"Playcount\":595,\"Mode\":0,\"HP\":6,\"ParentSetID\":25824,\"DifficultyRating\":6.32491,\"DiffName\":\"N0RM\",\"BPM\":222.22},{\"FileMD5\":\"aa\",\"TotalLength\":138,\"Mode\":0,\"DifficultyRating\":2.5,\"DiffName\":\"Easy\",\"BPM\":222.22},{\"FileMD5\":\"bb\",\"Mode\":3,\"DifficultyRating\":3}],\"ApprovedDate\":null,\"Artist\":\"xi\",\"Title\":\"FREEDOM / DiVE?\",\"Creator\":\"TKiller\",\"Genre\":{\"ID\":1,\"Name\":\"Unspecified\"},\"Favourites\":9,\"HasVideo\":false}]"
+
+test "an answer of the mirror is read, and a map is known by any of its difficulties" {
+    let all = read_finds(ANSWER)?
+    assert all.len() == 1 && all[0].SetID == 25824 && all[0].RankedStatus == -2
+    assert pack_name(all[0]) == "25824 xi - FREEDOM  DiVE"
+    let plain_ones = all[0].charts_of(0)
+    assert plain_ones.len() == 2 && plain_ones[0].DiffName == "Easy" && plain_ones[1].DiffName == "N0RM" && all[0].charts_of(3).len() == 1
+    let f = Finds {}
+    assert !f.has(all[0])
+    f.own.insert("bb")
+    assert f.has(all[0])
+    assert read_finds("[]")?.is_empty()
+}
+
+test "the mirror is asked with the words, the state and the order" {
+    let f = Finds {}
+    assert f.link(0) == "https://catboy.best/api/search?query=&limit=40&offset=0&mode=0&status=1,2&sort=ranked"
+    f.words = "freedom & dive "
+    f.mode = 1
+    f.status = 5
+    assert f.link(40) == "https://catboy.best/api/search?query=freedom%20%26%20dive&limit=40&offset=40&mode=3"
+    f.sort = 1
+    assert f.link(0).ends_with("&sort=newest")
+}

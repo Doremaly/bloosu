@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still, Layout }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Finds, Quit, Deeds }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -138,6 +138,7 @@ pub struct App {
     said: str = ""
     said_at: f64 = -100.0
     dials: Meters = Meters {}
+    finds: Finds = Finds {}
     snaps: bool = false
     rates: Map<str, Rate> = Map.new()
     rules: str = ""
@@ -778,6 +779,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         a.take_dropped()
         a.keep_music()
     }
+    a.tick_finds(c.room)
     a.swell()
     a.appraise()
     if now >= a.wears_at { a.wear() }
@@ -892,7 +894,7 @@ fn App.move_library(mut a: App, roots: Vec<str>, path: str) needs { Mac, std.sys
 fn App.astray(a: App) -> bool { if a.heard is .Some(i) { i != a.song || a.library.songs[i].sound(a.chart) != a.tune } else { true } }
 
 fn App.keep_music(mut a: App) needs { Mac, std.sys.Fs } {
-    if a.library.songs.is_empty() || a.held || a.greets() { return }
+    if a.library.songs.is_empty() || a.held || a.greets() || a.finds.hears is .Some(_) { return }
     let stale = a.astray()
     let mods = if a.screen is .Select && a.settings.mod_music { a.mods } else { Mods {} }
     let speed = Speed { pitch: mods.pitch(mods.rate()), rate: mods.rate() }

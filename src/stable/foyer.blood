@@ -63,7 +63,7 @@ fn App.do_plank(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
     }
     match i {
         0 => { a.lining = true }
-        1 => Mac.pick(0),
+        1 => a.open_finds(),
         2 => a.toggle_panel(.Options),
         _ => { a.quit = true }
     }

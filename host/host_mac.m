@@ -27,6 +27,7 @@
 #undef R
 #include "film.c"
 #include "tablet.c"
+#include "fetch.h"
 #include "sounds/clips.h"
 
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
@@ -1293,6 +1294,94 @@ uint64_t bc_stable(uint8_t *out, size_t len) {
     (void)out;
     (void)len;
     return 0;
+}
+
+typedef struct { CFTypeRef task; _Atomic int state; bool used; } Fetch;
+static struct { NSURLSession *session; Fetch all[FETCHES]; _Atomic double shut; atomic_bool refused; } net;
+
+static double retry_after(NSHTTPURLResponse *answer) {
+    NSString *text = [answer valueForHTTPHeaderField:@"Retry-After"];
+    if (!text.length) return 60.0;
+    if (text.doubleValue > 0.0) return text.doubleValue;
+    NSDateFormatter *dates = [NSDateFormatter new];
+    dates.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    dates.dateFormat = @"EEE, dd MMM yyyy HH:mm:ss zzz";
+    NSDate *when = [dates dateFromString:text];
+    return when ? MAX(1.0, when.timeIntervalSinceNow) : 60.0;
+}
+
+static int keep_fetched(NSURL *from, NSURLResponse *answer, NSError *error, NSString *to, bool mirror) {
+    if (error || ![answer isKindOfClass:NSHTTPURLResponse.class]) return FETCH_FAILED;
+    NSInteger code = ((NSHTTPURLResponse *)answer).statusCode;
+    if (mirror && code == 429) {
+        atomic_store(&net.shut, bc_now() + retry_after((NSHTTPURLResponse *)answer));
+        return FETCH_LIMITED;
+    }
+    if (mirror && code == 403) {
+        atomic_store(&net.refused, true);
+        return FETCH_REFUSED;
+    }
+    if (code == 404) return FETCH_MISSING;
+    if (code != 200) return FETCH_FAILED;
+    NSFileManager *files = NSFileManager.defaultManager;
+    [files createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [files removeItemAtPath:to error:nil];
+    return [files moveItemAtURL:from toURL:[NSURL fileURLWithPath:to] error:nil] ? FETCH_READY : FETCH_FAILED;
+}
+
+// Starts to load a file from the web. Returns its number, or 0 when it cannot be asked for.
+uint32_t bc_fetch(const uint8_t *url, size_t url_len, const uint8_t *path, size_t path_len) {
+    @autoreleasepool {
+        NSURL *from = [NSURL URLWithString:[[NSString alloc] initWithBytes:url length:url_len encoding:NSUTF8StringEncoding] ?: @""];
+        NSString *to = [[NSString alloc] initWithBytes:path length:path_len encoding:NSUTF8StringEncoding];
+        if (![from.scheme isEqualToString:@"https"] || !to) return 0;
+        uint32_t at = 0;
+        while (at < FETCHES && net.all[at].used) at++;
+        if (at == FETCHES) return 0;
+        Fetch *f = &net.all[at];
+        bool mirror = [from.host isEqualToString:@(MIRROR)];
+        f->used = true;
+        if (mirror && (atomic_load(&net.refused) || bc_now() < atomic_load(&net.shut))) {
+            atomic_store(&f->state, atomic_load(&net.refused) ? FETCH_REFUSED : FETCH_LIMITED);
+            return at + 1;
+        }
+        if (!net.session) {
+            NSURLSessionConfiguration *how = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+            how.HTTPMaximumConnectionsPerHost = MIRROR_LINES;
+            how.timeoutIntervalForRequest = 60.0;
+            net.session = [NSURLSession sessionWithConfiguration:how];
+        }
+        NSMutableURLRequest *ask = [NSMutableURLRequest requestWithURL:from];
+        if (mirror) [ask setValue:@(FETCH_NAME) forHTTPHeaderField:@"User-Agent"];
+        atomic_store(&f->state, 0);
+        NSURLSessionDownloadTask *task = [net.session downloadTaskWithRequest:ask completionHandler:^(NSURL *came, NSURLResponse *answer, NSError *error) {
+            atomic_store(&f->state, keep_fetched(came, answer, error, to, mirror));
+            dispatch_async(dispatch_get_main_queue(), ^{ g.flags |= TOUCHED; poke(); });
+        }];
+        f->task = CFBridgingRetain(task);
+        [task resume];
+        return at + 1;
+    }
+}
+
+double bc_fetched(uint32_t id) {
+    if (!id || id > FETCHES || !net.all[id - 1].used) return FETCH_FAILED;
+    Fetch *f = &net.all[id - 1];
+    int state = atomic_load(&f->state);
+    if (!state) {
+        NSURLSessionDownloadTask *task = (__bridge NSURLSessionDownloadTask *)f->task;
+        int64_t whole = task.countOfBytesExpectedToReceive;
+        return whole > 0 ? MIN(1.0, (double)task.countOfBytesReceived / (double)whole) : 0.0;
+    }
+    if (f->task) CFRelease(f->task);
+    f->task = NULL;
+    f->used = false;
+    return state;
+}
+
+void bc_browse(const uint8_t *url, size_t len) {
+    NSURL *to = [NSURL URLWithString:[[NSString alloc] initWithBytes:url length:len encoding:NSUTF8StringEncoding] ?: @""];
+    if ([to.scheme isEqualToString:@"https"]) [NSWorkspace.sharedWorkspace openURL:to];
 }
 
 uint64_t bc_dropped(uint8_t *out, size_t len) {

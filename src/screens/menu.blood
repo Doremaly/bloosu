@@ -98,7 +98,7 @@ fn App.do_menu(mut a: App, id: u64, r: Room) needs { Mac, std.sys.Fs } {
             0 => a.toggle_panel(.Options),
             1 => a.to_select(),
             2 => a.shuffle(),
-            3 => Mac.pick(0),
+            3 => a.open_finds(),
             _ => { a.quit = true }
         },
     }
@@ -204,7 +204,7 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     if a.library.songs.is_empty() {
         let y = menu_middle(r) + (if a.opened { 170.0 } else { 270.0 })
         c.print("No maps yet", P { x: r.w / 2.0, y }, 26.0, .Bold, WHITE, 0.5)
-        c.print("Drop an .osz file here or press add map. Maps are at osu.ppy.sh/beatmapsets", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
+        c.print("Press add map to look for some, or drop an .osz file here", P { x: r.w / 2.0, y: y + 32.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.5)
         c.print("If you have osu!, drop its folder here or choose it in the settings", P { x: r.w / 2.0, y: y + 54.0 }, 14.0, .Plain, faded(WHITE, 0.6), 0.5)
     } else {
         let song = a.library.songs[a.song]

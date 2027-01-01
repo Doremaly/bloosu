@@ -1,0 +1,516 @@
+namespace bloosu
+
+// What the mirror says about a map. The names are those of its answer.
+@derive(std.Json) pub struct FindChart { FileMD5: str = "", Mode: u64 = 0, DifficultyRating: f64 = 0.0, DiffName: str = "", TotalLength: f64 = 0.0, BPM: f64 = 0.0 }
+
+@derive(std.Json) pub struct FindSet { SetID: u64 = 0, RankedStatus: i64 = 0, Artist: str = "", Title: str = "", Creator: str = "", Favourites: i64 = 0, ChildrenBeatmaps: Vec<FindChart> = [] }
+
+@derive(Copy, Eq) enum Arrival { Loading, Here, Broken }
+
+struct Getting { set: u64, id: u32, path: str, share: f32 = 0.0, stage: Arrival = .Loading }
+
+pub struct Finds {
+    sets: Vec<FindSet> = []
+    words: str = ""
+    status: u64 = 0
+    sort: u64 = 0
+    mode: u64 = 0
+    asks_at: f64 = std.f64.INFINITY
+    ask: Option<u32> = .None
+    asked: str = ""
+    turn: u64 = 0
+    more: bool = false
+    trouble: str = ""
+    own: Set<str> = Set.new()
+    gets: Vec<Getting> = []
+    covers: Map<u64, u32> = Map.new()
+    hears: Option<u64> = .None
+    tape: u32 = 0
+    clean: bool = false
+}
+
+@derive(Copy, Eq) enum Spotted { Nothing, Outside, Status(u64), Sort(u64), Mode(u64), File, Open(u64), Hear(u64), Get(u64), Card(u64) }
+
+const MIRROR: str = "https://catboy.best"
+const FIND_PAGE: u64 = 40
+const FIND_HEAD: f32 = 176.0
+const FIND_CARD: f32 = 98.0
+const FIND_GAP: f32 = 10.0
+const TYPED_LAST: f64 = 0.45
+const COVER_READY: u32 = 1000
+const COVER_NONE: u32 = 1001
+const MOST_GETS: u64 = 20
+const F6: u32 = 97
+const FIND_STATES: [(str, str); 6] = [("ranked", "1,2"), ("loved", "4"), ("qualified", "3"), ("pending", "0,-1"), ("graveyard", "-2"), ("any", "")]
+const FIND_SORTS: [(str, str); 5] = [("best match", ""), ("newest", "newest"), ("ranked", "ranked"), ("played", "played"), ("favourites", "favourites")]
+const FIND_MODES: [(str, u64); 2] = [("standard", 0), ("mania", 3)]
+
+fn read_finds(text: str) -> Vec<FindSet> fails { std.json.Bad } { std.json.decode<Vec<FindSet>>(text)? }
+
+// Without words there is no best match, so the last ranked maps come first.
+fn Finds.link(f: Finds, from: u64) -> str {
+    let out = "$MIRROR/api/search?query="
+    let words = f.words.trim()
+    std.url.encode_component(mut out, words)
+    out.push("&limit=$FIND_PAGE&offset=$from&mode=${FIND_MODES[f.mode].1}")
+    let (status, sort) = (FIND_STATES[f.status].1, FIND_SORTS[f.sort].1)
+    if !status.is_empty() { out.push("&status=$status") }
+    if !sort.is_empty() { out.push("&sort=$sort") } else if words.is_empty() { out.push("&sort=${if f.status < 2 { "ranked" } else { "newest" }}") }
+    out
+}
+
+// A name for the file that every system takes.
+fn pack_name(s: FindSet) -> str { "${s.SetID} ${file_name("${s.Artist} - ${s.Title}").trim()}" }
+
+fn FindSet.charts_of(s: FindSet, mode: u64) -> Vec<FindChart> {
+    let out = [c.clone() for c in s.ChildrenBeatmaps if c.Mode == mode]
+    out.sort_by { a, b => order(a.DifficultyRating, b.DifficultyRating) }
+    out
+}
+
+fn Finds.has(f: Finds, s: FindSet) -> bool {
+    for c in s.ChildrenBeatmaps { if f.own.contains(c.FileMD5) { return true } }
+    false
+}
+
+fn App.cache(a: App) -> str { "${folder(a.home)}/cache" }
+
+fn App.know_own(mut a: App) {
+    a.finds.own = Set.new()
+    for s in a.library.songs { for c in s.charts { a.finds.own.insert(c.md5.clone()) } }
+}
+
+fn App.open_finds(mut a: App) needs { Mac, std.sys.Fs } {
+    a.toggle_panel(.Finds)
+    if !(a.panel is .Finds) { return }
+    if !a.finds.clean {
+        a.finds.clean = true
+        std.sys.Fs.remove_tree(a.cache()) catch { std.sys.IoError { .. } => {} }
+        a.finds.mode = if a.falls() { 1 } else { 0 }
+    }
+    a.know_own()
+    if a.finds.sets.is_empty() { a.finds.asks_at = Mac.now() }
+}
+
+// Forgets the list and asks for a new one, a little later while the player still types.
+fn App.seek_finds(mut a: App, wait: f64) needs { Mac } {
+    a.finds.turn += 1
+    a.finds.asks_at = Mac.now() + wait
+}
+
+fn App.ask_finds(mut a: App, from: u64) needs { Mac } {
+    a.finds.asks_at = std.f64.INFINITY
+    a.finds.trouble = ""
+    a.finds.asked = "${a.finds.turn} $from"
+    let id = Mac.fetch(a.finds.link(from), "${a.cache()}/search.json")
+    if id == 0 { a.finds.trouble = "The list could not be asked for" } else { a.finds.ask = .Some(id) }
+}
+
+fn trouble_of(state: f64) -> str { if state == -2.0 { "The mirror asks to wait a minute" } else if state == -3.0 { "The mirror turned Bloosu away. Maps are at osu.ppy.sh/beatmapsets" } else if state == -4.0 { "The mirror does not have this map" } else { "The mirror does not answer" } }
+
+fn App.take_answer(mut a: App) needs { Mac, std.sys.Fs } {
+    let .Some(id) = a.finds.ask else { return }
+    let state = Mac.fetched(id)
+    if state >= 0.0 && state <= 1.0 { return }
+    a.finds.ask = .None
+    let fresh = a.finds.asked == "${a.finds.turn} 0"
+    if !fresh && a.finds.asked != "${a.finds.turn} ${a.finds.sets.len()}" { return }
+    if state < 0.0 {
+        a.finds.trouble = trouble_of(state)
+        a.finds.more = false
+        if fresh { a.finds.sets = [] }
+        return
+    }
+    let found = read_finds(std.sys.Fs.read_text("${a.cache()}/search.json") catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }) catch { std.json.Bad { .. } => {
+        a.finds.trouble = "The answer of the mirror cannot be read"
+        a.finds.more = false
+        return
+    } }
+    a.finds.more = found.len() == FIND_PAGE
+    if fresh {
+        a.finds.sets = []
+        a.slid.jump(0.0)
+    }
+    for s in found {
+        let known = false
+        for old in a.finds.sets { known = known || old.SetID == s.SetID }
+        if !known { a.finds.sets.push(s.clone()) }
+    }
+    if a.finds.sets.is_empty() { a.finds.trouble = "Nothing found" }
+}
+
+fn App.cover_file(a: App, set: u64) -> str { "${a.cache()}/covers/$set.jpg" }
+
+fn App.want_covers(mut a: App, r: Room) needs { Mac } {
+    for i in 0..a.finds.sets.len() {
+        let area = a.find_card(r, i)
+        if area.y > r.h + 200.0 { break }
+        if area.y + area.h < FIND_HEAD { continue }
+        let set = a.finds.sets[i].SetID
+        let state = a.finds.covers.lookup(set) ?? 0
+        if state == 0 {
+            let id = Mac.fetch("https://assets.ppy.sh/beatmaps/$set/covers/card.jpg", a.cover_file(set))
+            if id == 0 { return }
+            a.finds.covers.insert(set, id)
+        } else if state < COVER_READY {
+            let come = Mac.fetched(state)
+            if come < 0.0 || come > 1.0 { a.finds.covers.insert(set, if come == 2.0 { COVER_READY } else { COVER_NONE }) }
+        }
+    }
+}
+
+fn App.get_find(mut a: App, i: u64) needs { Mac } {
+    let s = a.finds.sets[i]
+    if a.finds.has(s) || a.finds.getting(s.SetID) is .Some(_) { return }
+    if a.finds.gets.len() >= MOST_GETS {
+        a.say("wait for the other maps first")
+        return
+    }
+    let path = "${a.cache()}/${pack_name(s)}.osz"
+    let id = Mac.fetch("$MIRROR/d/${s.SetID}", path)
+    if id == 0 { a.say("the map could not be asked for") } else { a.finds.gets.push(Getting { set: s.SetID, id, path }) }
+}
+
+fn Finds.getting(f: Finds, set: u64) -> Option<f32> {
+    for g in f.gets { if g.set == set { return .Some(g.share) } }
+    .None
+}
+
+fn App.stop_hearing(mut a: App) needs { Mac } {
+    if a.finds.hears is .None { return }
+    a.finds.hears = .None
+    a.heard = .None
+    Mac.song_roll(if a.held { 0 } else { 1 })
+    if a.held || a.library.songs.is_empty() { Mac.song_start("", 0.0, 1.0, 1.0, 0) }
+}
+
+fn App.hear_find(mut a: App, i: u64) needs { Mac } {
+    let set = a.finds.sets[i].SetID
+    let same = a.finds.hears == .Some(set)
+    a.stop_hearing()
+    if same || a.finds.tape != 0 { return }
+    a.finds.tape = Mac.fetch("$MIRROR/media/audio/preview/$set/set", "${a.cache()}/$set.mp3")
+    if a.finds.tape != 0 { a.finds.hears = .Some(set) }
+}
+
+fn App.tick_tape(mut a: App) needs { Mac } {
+    if a.finds.tape != 0 {
+        let come = Mac.fetched(a.finds.tape)
+        if come >= 0.0 && come <= 1.0 { return }
+        a.finds.tape = 0
+        let .Some(set) = a.finds.hears else { return }
+        if come != 2.0 {
+            a.say("this map cannot be heard")
+            a.finds.hears = .None
+            return
+        }
+        Mac.song_start("${a.cache()}/$set.mp3", 0.0, 1.0, 1.0, 0)
+        Mac.song_roll(1)
+        a.heard = .None
+        return
+    }
+    if a.finds.hears is .Some(_) && (!(a.panel is .Finds) || Mac.song_over() != 0) { a.stop_hearing() }
+}
+
+// Adds maps and leaves what is chosen as it is. Songs change places when one comes in, so they are found again.
+fn App.welcome(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let dir = unpack(path, "${folder(a.home)}/Songs") catch {
+        std.sys.IoError { path: at, .. } => {
+            a.say("cannot unpack the map: $at")
+            return
+        }
+        e => {
+            a.say("the map came broken: $e")
+            return
+        }
+    }
+    let songs = read_folder(dir)
+    if songs.is_empty() {
+        a.say("there are no osu! standard or mania maps in this file")
+        a.discard(dir)
+        return
+    }
+    let (title, hash) = (songs[0].title.clone(), songs[0].charts[0].hash.clone())
+    if a.library.chart_of(hash) is .Some(k) {
+        if a.library.songs[k.0].folder != dir { a.discard(dir) }
+        a.say("you already have $title")
+        return
+    }
+    let first = a.library.songs.is_empty()
+    let (now, sound) = if first { ("", "") } else { (a.library.songs[a.song].charts[a.chart].hash.clone(), a.tune.clone()) }
+    let plays = !first && !a.astray()
+    let _ = a.library.add(songs)
+    a.list_bare()
+    a.trail = []
+    if first {
+        let at = a.library.chart_of(hash) ?? (0, 0)
+        a.sift()
+        a.choose(at.0, at.1)
+    } else {
+        let at = a.library.chart_of(now) ?? (0, 0)
+        a.song = at.0
+        a.chart = at.1
+        a.tune = sound
+        a.heard = if plays { .Some(at.0) } else { .None }
+        a.sift()
+        if !a.shelves.is_empty() { a.seek_seat() }
+    }
+    a.say("added $title")
+}
+
+fn App.tick_finds(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    a.take_answer()
+    if a.finds.ask is .None && a.now >= a.finds.asks_at { a.ask_finds(0) }
+    let calm = a.screen is .Menu | .Select
+    for g in mut a.finds.gets {
+        if !(g.stage is .Loading) { continue }
+        let come = Mac.fetched(g.id)
+        if come >= 0.0 && come <= 1.0 { g.share = come.to_f32() } else {
+            g.stage = if come == 2.0 { .Here } else { .Broken }
+            g.share = come.to_f32()
+        }
+    }
+    for i in 0..a.finds.gets.len() {
+        if a.finds.gets[i].stage is .Loading || !calm { continue }
+        let path = a.finds.gets[i].path.clone()
+        if a.finds.gets[i].stage is .Here {
+            a.welcome(path)
+            a.know_own()
+            std.sys.Fs.remove(path) catch { std.sys.IoError { .. } => {} }
+        } else { a.say(std.text.ascii_lower_str(trouble_of(a.finds.gets[i].share.to_f64()))) }
+        let _ = a.finds.gets.try_remove(i)
+        break
+    }
+    a.tick_tape()
+    if !(a.panel is .Finds) { return }
+    a.want_covers(r)
+    if a.finds.more && a.finds.ask is .None && a.finds.asks_at == std.f64.INFINITY && a.slid.to > a.finds_end(r) - r.h {
+        let from = a.finds.sets.len()
+        a.ask_finds(from)
+    }
+}
+
+fn finds_area(r: Room) -> Area {
+    let w = (r.w - 60.0).min(1080.0)
+    Area { x: (r.w - w) / 2.0, y: 0.0, w, h: r.h }
+}
+
+fn App.find_card(a: App, r: Room, i: u64) -> Area {
+    let box = finds_area(r)
+    let wide = (box.w - 48.0 - FIND_GAP) / 2.0
+    Area { x: box.x + 24.0 + (i % 2).to_f32() * (wide + FIND_GAP), y: FIND_HEAD + 8.0 + (i / 2).to_f32() * (FIND_CARD + FIND_GAP) - a.slid.at, w: wide, h: FIND_CARD }
+}
+
+fn App.finds_end(a: App, r: Room) -> f32 { (FIND_HEAD + 60.0 + ((a.finds.sets.len() + 1) / 2).to_f32() * (FIND_CARD + FIND_GAP) - r.h).max(0.0) }
+
+// The buttons of a card: its page on the web, its music, and the map itself.
+fn card_button(card: Area, i: u64) -> Area { Area { x: card.x + card.w - 46.0 - (2 - i).to_f32() * 42.0, y: card.y + card.h / 2.0 - 19.0, w: 38.0, h: 38.0 } }
+
+fn chips(r: Room, row: u64) -> Vec<(Area, Spotted, str)> {
+    let box = finds_area(r)
+    let out: Vec<(Area, Spotted, str)> = []
+    let x = box.x + 24.0
+    let y: f32 = if row == 0 { 110.0 } else { 142.0 }
+    let all: Vec<(Spotted, str)> = if row == 0 { [(.Status(i), FIND_STATES[i].0.clone()) for i in 0..FIND_STATES.len()] } else { [(.Sort(i), FIND_SORTS[i].0.clone()) for i in 0..FIND_SORTS.len()] }
+    for (what, word) in all {
+        let w = word.len().to_f32() * 7.5 + 24.0
+        out.push((Area { x, y, w, h: 26.0 }, what, word.clone()))
+        x += w + 6.0
+    }
+    let right = box.x + box.w - 24.0
+    let ends: Vec<(Spotted, str)> = if row == 0 { [(.Mode(1), "mania"), (.Mode(0), "standard")] } else { [(.File, "from a file")] }
+    for (what, word) in ends {
+        let w = word.len().to_f32() * 7.5 + 24.0
+        right -= w
+        out.push((Area { x: right, y, w, h: 26.0 }, what, word.clone()))
+        right -= 6.0
+    }
+    out
+}
+
+fn App.find_at(a: App, r: Room) -> Spotted {
+    if !finds_area(r).holds(a.pointer) { return .Outside }
+    if a.pointer.y < FIND_HEAD {
+        for row in 0..2u64 { for (area, what, _) in chips(r, row) { if area.holds(a.pointer) { return what } } }
+        return .Nothing
+    }
+    for i in 0..a.finds.sets.len() {
+        let card = a.find_card(r, i)
+        if !card.holds(a.pointer) { continue }
+        if card_button(card, 0).holds(a.pointer) { return .Open(i) }
+        if card_button(card, 1).holds(a.pointer) { return .Hear(i) }
+        return if card_button(card, 2).holds(a.pointer) { .Get(i) } else { .Card(i) }
+    }
+    .Nothing
+}
+
+fn Spotted.code(s: Spotted) -> u64 {
+    match s {
+        .Nothing | .Outside => NOWHERE,
+        .Status(i) => 7000 + i,
+        .Sort(i) => 7010 + i,
+        .Mode(i) => 7020 + i,
+        .File => 7030,
+        .Open(i) => 7100 + i * 4,
+        .Hear(i) => 7101 + i * 4,
+        .Get(i) => 7102 + i * 4,
+        .Card(i) => 7103 + i * 4,
+    }
+}
+
+// Goes to a map that is here already.
+fn App.visit(mut a: App, i: u64) needs { Mac, std.sys.Fs } {
+    for c in a.finds.sets[i].charts_of(FIND_MODES[a.finds.mode].1) {
+        if a.library.chart_of(c.FileMD5) is .Some(at) {
+            a.panel = .None
+            a.stop_hearing()
+            a.clear_filter()
+            a.sift()
+            a.choose(at.0, at.1)
+            if a.screen is .Menu { a.to_select() }
+            return
+        }
+    }
+}
+
+fn App.click_finds(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    match a.find_at(r) {
+        .Outside => { a.panel = .None }
+        .Nothing => {}
+        .Status(i) => {
+            a.finds.status = i
+            a.seek_finds(0.0)
+        }
+        .Sort(i) => {
+            a.finds.sort = i
+            a.seek_finds(0.0)
+        }
+        .Mode(i) => {
+            a.finds.mode = i
+            a.seek_finds(0.0)
+        }
+        .File => Mac.pick(0),
+        .Open(i) => Mac.browse("https://osu.ppy.sh/beatmapsets/${a.finds.sets[i].SetID}"),
+        .Hear(i) => a.hear_find(i),
+        .Get(i) | .Card(i) => if a.finds.has(a.finds.sets[i]) { a.visit(i) } else if a.find_at(r) is .Get(_) { a.get_find(i) } else { a.hear_find(i) },
+    }
+}
+
+fn App.touch_finds(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == SCROLLED { a.slid.aim((a.slid.to - t.y).clamp(0.0, a.finds_end(r)), t.pace()) }
+    if t.kind == TYPED && t.code >= 32 && a.finds.words.len() < 100 && !(t.code == 32 && a.finds.words.is_empty()) {
+        std.text.push_scalar(mut a.finds.words, t.code)
+        a.seek_finds(TYPED_LAST)
+    }
+    if t.kind != PRESSED { return }
+    match t.code {
+        ESCAPE => if a.finds.words.is_empty() { a.panel = .None } else {
+            a.finds.words = ""
+            a.seek_finds(0.0)
+        },
+        BACKSPACE => {
+            let end: u64 = 0
+            for (at, _) in a.finds.words.char_indices() { end = at }
+            a.finds.words = a.finds.words[..end].clone()
+            a.seek_finds(TYPED_LAST)
+        }
+        ENTER | KEYPAD_ENTER => a.seek_finds(0.0),
+        F6 => { a.panel = .None }
+        MOUSE => a.click_finds(r),
+        _ => {}
+    }
+}
+
+fn state_of(status: i64) -> (str, u32) {
+    match status {
+        1 | 2 => ("ranked", 0xFF6BC94F),
+        3 => ("qualified", 0xFF5CC8F2),
+        4 => ("loved", 0xFFFF66AB),
+        -2 => ("graveyard", 0xFF8A7F82),
+        _ => ("pending", 0xFFF2C94C),
+    }
+}
+
+fn App.draw_find(a: App, mut c: Paint, r: Room, i: u64, over: Spotted) needs { Mac } {
+    let s = a.finds.sets[i]
+    let card = a.find_card(r, i)
+    let near = over == .Card(i) || over == .Open(i) || over == .Hear(i) || over == .Get(i)
+    c.plate(card, 10.0, if near { BRIGHT } else { RAISED })
+    if a.finds.covers.lookup(s.SetID) == .Some(COVER_READY) { c.thumb(card, 10.0, a.cover_file(s.SetID), if near { 0.62 } else { 0.48 }, 0.0) }
+    c.ramp(card, 10.0, 0xC0140E10, 0x40140E10, true, 0.0)
+    let (x, room) = (card.x + 14.0, card.w - 160.0)
+    c.print(fitted(s.Title, 16.0, .Bold, room), P { x, y: card.y + 19.0 }, 16.0, .Bold, WHITE, 0.0)
+    c.print(fitted(s.Artist, 13.0, .Plain, room), P { x, y: card.y + 38.0 }, 13.0, .Plain, faded(WHITE, 0.9), 0.0)
+    c.print(fitted("mapped by ${s.Creator}", 12.0, .Plain, room), P { x, y: card.y + 56.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.0)
+    let (word, tone) = state_of(s.RankedStatus)
+    let wide = measure(word, 11.0, .Bold) + 16.0
+    let y = card.y + 79.0
+    c.plate(Area { x, y: y - 9.0, w: wide, h: 18.0 }, 9.0, tone)
+    c.write(word, P { x: x + wide / 2.0, y }, 11.0, .Bold, 0xFF1B1315, 0.5)
+    let all = s.charts_of(FIND_MODES[a.finds.mode].1)
+    let at = x + wide + 10.0
+    for k in 0..std.num.min(all.len(), 14) {
+        c.plate(Area { x: at, y: y - 7.0, w: 7.0, h: 14.0 }, 3.5, star_tone(all[k].DifficultyRating))
+        at += 10.0
+    }
+    if !all.is_empty() {
+        let (low, high) = (all[0].DifficultyRating, all[all.len() - 1].DifficultyRating)
+        let told = "${if all.len() == 1 { fixed(high, 2) } else { "${fixed(low, 1)} – ${fixed(high, 1)}" }} ★   ${clock(all[all.len() - 1].TotalLength * 1000.0)}   ${fixed(all[all.len() - 1].BPM, 0)} BPM"
+        c.print(fitted(told, 12.0, .Bold, card.x + card.w - 14.0 - at), P { x: at + 6.0, y }, 12.0, .Bold, faded(WHITE, 0.9), 0.0)
+    }
+    let (has, share) = (a.finds.has(s), a.finds.getting(s.SetID))
+    let hears = a.finds.hears == .Some(s.SetID)
+    for (k, icon, what) in [(0u64, ICON_EYE, Spotted.Open(i)), (1, if hears { ICON_PAUSE } else { ICON_NOTE }, Spotted.Hear(i)), (2, if has { ICON_PLAY } else { ICON_DOWN }, Spotted.Get(i))] {
+        let b = card_button(card, k)
+        let hot = over == what
+        c.plate(b, 19.0, if hot { ROSE } else if k == 2 && has { faded(GOOD, 0.85) } else { 0xB0241A1C })
+        if k == 2 && share is .Some(v) {
+            c.ring(P { x: b.x + 19.0, y: b.y + 19.0 }, 13.0, 3.0, 0x40FFFFFF)
+            if v > 0.0 { c.arc(P { x: b.x + 19.0, y: b.y + 19.0 }, 13.0, 3.0, 0.0, v.min(1.0), WHITE) } else { c.arc(P { x: b.x + 19.0, y: b.y + 19.0 }, 13.0, 3.0, (a.now * 1.1).fract().to_f32(), 0.28, WHITE) }
+        } else { c.icon(icon, P { x: b.x + 19.0, y: b.y + 19.0 }, 16.0, WHITE) }
+    }
+}
+
+fn App.draw_finds(a: App, mut c: Paint) needs { Mac } {
+    let k = a.flow.finds
+    if k <= 0.01 { return }
+    let r = c.room
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xA0000000, k))
+    c.veil = k
+    c.slide = P { y: (1.0 - k) * 60.0 }
+    let box = finds_area(r)
+    c.shadow(Area { x: box.x, y: -40.0, w: box.w, h: box.h + 140.0 }, 0.0, 30.0, 0xB0000000, 0.0)
+    c.plate(Area { x: box.x, y: -40.0, w: box.w, h: box.h + 140.0 }, 0.0, BASE)
+    let over = if a.panel is .Finds { a.find_at(r) } else { Spotted.Nothing }
+    for i in 0..a.finds.sets.len() {
+        let card = a.find_card(r, i)
+        if card.y > r.h { break }
+        if card.y + card.h > FIND_HEAD - 20.0 { a.draw_find(mut c, r, i, over) }
+    }
+    c.plate(Area { x: box.x, y: -40.0, w: box.w, h: FIND_HEAD + 40.0 }, 0.0, BASE)
+    c.ramp(Area { x: box.x, y: FIND_HEAD, w: box.w, h: 10.0 }, 0.0, BASE, faded(BASE, 0.0), false, 0.0)
+    c.write("Find maps", P { x: box.x + 26.0, y: 32.0 }, 24.0, .Bold, WHITE, 0.0)
+    c.write("from catboy.best, a mirror of the maps on osu.ppy.sh", P { x: box.x + box.w - 26.0, y: 33.0 }, 12.5, .Plain, faded(WHITE, 0.6), 1.0)
+    let field = Area { x: box.x + 24.0, y: 58.0, w: box.w - 48.0, h: 38.0 }
+    c.plate(field, 9.0, DEEP)
+    let y = field.y + 19.0
+    let shown = fitted(a.finds.words, 15.0, .Bold, field.w - 70.0)
+    if a.finds.words.is_empty() { c.write("type to search", P { x: field.x + 16.0, y }, 15.0, .Plain, faded(WHITE, 0.5), 0.0) } else { c.write(shown, P { x: field.x + 16.0, y }, 15.0, .Bold, WHITE, 0.0) }
+    if (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: field.x + 18.0 + (if a.finds.words.is_empty() { -5.0 } else { measure(shown, 15.0, .Bold) }), y: y - 9.0, w: 2.0, h: 18.0 }, 1.0, WHITE) }
+    let waits = a.finds.ask is .Some(_) || a.finds.asks_at < std.f64.INFINITY
+    let end = P { x: field.x + field.w - 22.0, y }
+    if waits { c.arc(end, 9.0, 2.5, (a.now * 1.1).fract().to_f32(), 0.28, WHITE) } else { c.icon(ICON_SEARCH, end, 16.0, faded(WHITE, 0.8)) }
+    for row in 0..2u64 {
+        for (area, what, word) in chips(r, row) {
+            let chosen = what == .Status(a.finds.status) || what == .Sort(a.finds.sort) || what == .Mode(a.finds.mode)
+            c.plate(area, 13.0, if chosen { ROSE } else if over == what { BRIGHT } else { RAISED })
+            c.write(word, P { x: area.x + area.w / 2.0, y: area.y + 13.0 }, 13.0, .Bold, faded(WHITE, if chosen { 1.0 } else { 0.8 }), 0.5)
+        }
+    }
+    if a.finds.sets.is_empty() || !a.finds.trouble.is_empty() {
+        let low = if a.finds.sets.is_empty() { r.h / 2.0 } else { r.h - 26.0 }
+        c.print(if !a.finds.trouble.is_empty() { a.finds.trouble.clone() } else { "Looking for maps" }, P { x: box.x + box.w / 2.0, y: low }, 18.0, .Bold, faded(WHITE, 0.85), 0.5)
+    }
+    c.slide = P {}
+    c.veil = 1.0
+}
