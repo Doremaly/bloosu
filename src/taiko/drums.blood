@@ -1,0 +1,162 @@
+namespace bloosu
+
+pub const TAIKO: u64 = 1
+pub const DON: u64 = 0
+pub const KAT: u64 = 1
+const RIM_SOUNDS: u8 = 2 | 8
+const BIG_SOUND: u8 = 4
+const DRUM_PACE: f64 = 1.399999976158142
+const SWELL_HITS: f64 = 1.649999976158142
+
+fn Beatmap.steady(m: Beatmap, o: Object, most: f64) -> f64 {
+    let slow: f32 = (100.0 / m.pace_at(o.start).rate).to_f32()
+    m.beat_of(o.start).length * (slow.to_f64().clamp(10.0, most) / 100.0)
+}
+
+fn Object.drum(o: Object, start: f64, sound: u8, bank: Bank) -> Object { Object { kind: .Drum, start, end: start, at: CENTRE, tip: CENTRE, lane: if sound & RIM_SOUNDS != 0 { KAT } else { DON }, big: sound & BIG_SOUND != 0, sounds: [sound], banks: [bank], custom: o.custom } }
+
+// Scroll changes come from the slider speeds of a standard map. A change of kiai sets the scroll back to 1, as in osu!lazer.
+fn Beatmap.rescroll(mut m: Beatmap) {
+    let marks: Vec<(f64, bool, f64)> = []
+    for p in m.paces {
+        let was = if marks.is_empty() { false } else { marks[marks.len() - 1].1 }
+        if p.kiai != was { marks.push((p.at, p.kiai, 1.0)) }
+    }
+    let last: f64 = 1.0
+    for o in m.objects {
+        if !(o.kind is .Slider) { continue }
+        let rate = m.pace_at(o.start).rate
+        if last == rate { continue }
+        last = rate
+        let n: u64 = 0
+        while n < marks.len() && marks[n].0 <= o.start { n += 1 }
+        let kiai = if n > 0 { marks[n - 1].1 } else { false }
+        if n > 0 && marks[n - 1].0 == o.start { marks[n - 1] = (o.start, kiai, rate) } else {
+            marks.push((o.start, kiai, rate))
+            let k = marks.len() - 1
+            while k > n {
+                marks[k] = marks[k - 1]
+                k -= 1
+            }
+            marks[n] = (o.start, kiai, rate)
+        }
+    }
+    let out: Vec<Pace> = []
+    let (i, k): (u64, u64) = (0, 0)
+    let scroll: f64 = 1.0
+    while i < m.paces.len() || k < marks.len() {
+        let at = (if i < m.paces.len() { m.paces[i].at } else { std.f64.INFINITY }).min(if k < marks.len() { marks[k].0 } else { std.f64.INFINITY })
+        let p = m.pace_at(at)
+        if i < m.paces.len() && m.paces[i].at == at { i += 1 }
+        if k < marks.len() && marks[k].0 == at {
+            scroll = marks[k].2
+            k += 1
+        }
+        out.push(Pace { at, rate: p.rate, scroll, ticks: p.ticks, volume: p.volume, bank: p.bank, custom: p.custom, kiai: p.kiai })
+    }
+    m.paces = move out
+}
+
+fn Beatmap.drum_slider(m: Beatmap, o: Object, mut out: Vec<Object>) {
+    let long = o.reach * DRUM_PACE * o.spans.to_f64()
+    let beat = m.steady(o, 10000.0)
+    let pace = 100.0 * (m.multiplier * DRUM_PACE) / m.tick_rate * m.tick_rate
+    let lasts = (long / pace * beat).trunc()
+    if m.born == 0 {
+        let speed = pace * (1000.0 / beat)
+        let own = if m.version >= 8 { m.beat_of(o.start).length } else { beat }
+        let gap = (own / m.tick_rate).min(lasts / o.spans.to_f64())
+        if gap > 0.0 && long / speed * 1000.0 < 2.0 * own {
+            let n: u64 = 0
+            let at = o.start
+            while at <= o.start + lasts + gap / 8.0 {
+                out.push(o.drum(at, o.sounds[n], o.banks[n]))
+                n = (n + 1) % o.sounds.len()
+                if gap <= 0.0000001 { break }
+                at += gap
+            }
+            return
+        }
+    }
+    out.push(Object { kind: .Roll, start: o.start, end: o.start + lasts, at: CENTRE, tip: CENTRE, big: o.hum & BIG_SOUND != 0, sounds: [o.hum], banks: [o.banks[0]], custom: o.custom })
+}
+
+fn Beatmap.drum_up(mut m: Beatmap) {
+    let own = m.multiplier
+    let hits = ranged(m.own.hard.to_f64(), 3.0, 5.0, 7.5) * SWELL_HITS
+    if m.born == 0 { m.rescroll() }
+    let out: Vec<Object> = []
+    for o in m.objects {
+        match o.kind {
+            .Slider => m.drum_slider(o, mut out),
+            .Spinner => out.push(Object { kind: .Swell, start: o.start, end: o.end, at: CENTRE, tip: CENTRE, sounds: o.sounds.clone(), banks: o.banks.clone(), custom: o.custom, turns: ((o.end - o.start) / 1000.0 * hits).trunc().max(1.0).to_u64() }),
+            _ => out.push(o.drum(o.start, o.sounds[0], o.banks[0])),
+        }
+    }
+    m.objects = move out
+    m.multiplier = own * (if m.mods.has(.Easy) { 0.8 } else { 1.0 }) * (if m.mods.has(.HardRock) { 1.4 * 4.0 / 3.0 } else { 1.0 })
+    if m.mods.has(.DifficultyAdjust) && m.mods.dials[DA_SCROLL] != OWN { m.multiplier *= m.mods.dials[DA_SCROLL] }
+    for i in 0..m.objects.len() {
+        if !(m.objects[i].kind is .Roll) { continue }
+        let (at, end) = (m.objects[i].start, m.objects[i].end)
+        let gap = m.beat_of(at).length / (if m.tick_rate == 3.0 { 3.0 } else { 4.0 })
+        m.objects[i].gap = gap
+        while at < end + gap / 2.0 {
+            m.objects[i].parts.push(Part { stop: .Tick, at, place: CENTRE, along: 0.0 })
+            at += gap
+        }
+    }
+    if m.mods.has(.SimplifiedRhythm) { m.simplify() }
+    if m.mods.has(.Random) {
+        let dice = Dice.of(if m.mods.dials[RD_SEED] == OWN { 0 } else { m.mods.dials[RD_SEED].to_i64() })
+        for o in mut m.objects { if o.kind is .Drum { o.lane = (dice.roll() * 2.0).to_u64() } }
+    }
+    if m.mods.has(.Swap) { for o in mut m.objects { if o.kind is .Drum { o.lane = 1 - o.lane } } }
+    m.objects.sort_by { a, b => order(a.start, b.start) }
+}
+
+const DIVISIONS: [u64; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 16]
+
+// The part of a beat that lies nearest to this moment.
+pub fn Beatmap.snap_at(m: Beatmap, asked: f64) -> u64 {
+    let b = m.beat_of(asked)
+    let at = if asked < 0.0 { asked + (-asked / b.length).ceil() * b.length } else { asked }
+    let (best, least): (u64, f64) = (0, std.f64.INFINITY)
+    for n in DIVISIONS {
+        let step = b.length / n.to_f64()
+        let near = b.at + ((at.max(0.0) - b.at) / step).round() * step
+        let off = (at - (if near >= 0.0 { near } else { near + step })).abs()
+        if least - off <= 0.0000001 { continue }
+        best = n
+        least = off
+    }
+    best
+}
+
+fn Beatmap.simplify(mut m: Beatmap) {
+    let hits = [i for i in 0..m.objects.len() if m.objects[i].kind is .Drum]
+    let gone: Vec<bool> = Vec.filled(m.objects.len(), false)
+    let first: Option<u64> = .None
+    for (on, from, to) in [(SR_EIGHTH, 8u64, 4.0f64), (SR_SIXTH, 6, 4.0), (SR_THIRD, 3, 2.0)] {
+        if !m.mods.on(on) || hits.is_empty() { continue }
+        if first is .Some(_) { first = .Some(0) }
+        for i in 1..hits.len() + 1 {
+            let fits = i < hits.len() && m.snap_at(m.beat_of(m.objects[hits[i - 1]].start).at + (m.objects[hits[i]].start - m.objects[hits[i - 1]].start)) == from
+            if fits {
+                if first is .None { first = .Some(i - 1) }
+                continue
+            }
+            let .Some(start) = first else { continue }
+            if i < hits.len() { first = .None }
+            for j in start..i {
+                let k = j - start
+                if k % (if from == 8 { 2 } else { 3 }) == 1 { gone[hits[j]] = true } else if from != 8 && k % 3 == 2 {
+                    let at = m.objects[hits[j - 2]].start + m.beat_of(m.objects[hits[j]].start).length / to
+                    m.objects[hits[j]].start = at
+                    m.objects[hits[j]].end = at
+                }
+            }
+        }
+    }
+    m.objects = [m.objects[i].clone() for i in 0..m.objects.len() if !gone[i]]
+}

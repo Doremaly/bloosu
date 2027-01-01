@@ -1,0 +1,392 @@
+namespace bloosu
+
+// One note as the star rating of taiko sees it. Everything that depends on the whole map is worked out once.
+@derive(Copy) struct Stroke {
+    at: f64
+    delta: f64
+    hit: bool
+    rim: bool = false
+    window: f64
+    ratio: f64 = 1.0
+    speed: f64 = 0.0
+    run: u64 = 0
+    place: u64 = 0
+    colour: f64 = 0.0
+    rhythm: f64 = 0.0
+    effort: f64 = 0.0
+    reading: f64 = 0.0
+}
+
+struct Toil { base: f64, lone: bool = false, strain: f64 = 0.0, top: f64 = 0.0, to: f64 = 0.0, tops: Vec<f64> = [], all: Vec<f64> = [] }
+
+struct Drumming { rhythm: Toil = Toil { base: 0.4 }, reading: Toil = Toil { base: 0.4 }, colour: Toil = Toil { base: 0.8 }, stamina: Toil = Toil { base: 0.4 }, lone: Toil = Toil { base: 0.4, lone: true }, read: f64 = 0.0 }
+
+struct Run { notes: Vec<u64> = [], kind: u64 }
+struct Chain { runs: Vec<u64> = [] }
+struct Motley { chains: Vec<u64> = [], again: u64 = 17 }
+struct Bunch { notes: Vec<u64>, interval: f64 = std.f64.INFINITY, own: Option<f64> = .None, ratio: f64 = 1.0 }
+
+const RATIOS: [f64; 9] = [1.0, 2.0, 0.5, 3.0, 1.0 / 3.0, 1.5, 2.0 / 3.0, 1.25, 0.8]
+const CLOSE: f64 = 5.0
+const AGAIN_MOST: u64 = 16
+const WAIT: f64 = 300.0
+const DRUM_STARS: f64 = 0.084375
+const RHYTHM_PART: f64 = 0.770 * DRUM_STARS
+const READING_PART: f64 = 0.100 * DRUM_STARS
+const COLOUR_PART: f64 = 0.375 * DRUM_STARS
+const STAMINA_PART: f64 = 0.445 * DRUM_STARS
+
+fn sigmoid(exponent: f64) -> f64 { 1.0 / (1.0 + exponent.exp()) }
+
+fn by_e(n: u64) -> f64 { sigmoid(std.f64.E * n.to_f64() - 2.0 * std.f64.E) }
+
+// Puts neighbours with nearly the same interval together. The same function serves notes and groups of notes.
+fn alike(intervals: Vec<f64>) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let n = intervals.len()
+    let i: u64 = 0
+    while i < n {
+        let from = i
+        i += 1
+        let split = false
+        while i + 1 < n {
+            if !((intervals[i] - intervals[i + 1]).abs() <= CLOSE) {
+                if intervals[i + 1] > intervals[i] + CLOSE { i += 1 }
+                split = true
+                break
+            }
+            i += 1
+        }
+        if !split && n > 2 && i < n && (intervals[n - 1] - intervals[n - 2]).abs() <= CLOSE { i += 1 }
+        out.push((from, i))
+    }
+    out
+}
+
+// The middle of the intervals that lie close to the first one after the head of a group.
+fn middle_of(deltas: Vec<f64>, asked: f64) -> f64 {
+    let all = deltas.clone()
+    all.sort_by { a, b => order(a, b) }
+    let near: Vec<f64> = []
+    for v in all {
+        if !near.is_empty() && near[near.len() - 1] == v { continue }
+        if !near.is_empty() && (v - near[0]).abs() > CLOSE {
+            if near.contains(asked) { break }
+            near.clear()
+        }
+        near.push(v)
+    }
+    let mid = near.len() / 2
+    if near.len() % 2 == 1 { near[mid] } else { (near[mid - 1] + near[mid]) / 2.0 }
+}
+
+fn oddly(given: f64) -> f64 {
+    let ratio = if given.is_finite() && given > 0.0 { given } else { 0.0 }
+    let out: f64 = 0.0
+    for k in 1..9u64 { out -= (k.to_f64() * std.f64.PI * ratio).cos().pow(4.0) }
+    out += 8.0 / (1.0 + ratio) + (-std.f64.E * squared(ratio - 1.0) / squared(0.5)).exp() - (-std.f64.E * squared(ratio - 1.0) / squared(0.3)).exp()
+    out.max(0.0) / 8.0f64.sqrt()
+}
+
+fn bunched(strokes: Vec<Stroke>, notes: Vec<u64>) -> Vec<Bunch> {
+    let out: Vec<Bunch> = []
+    for (from, to) in alike([strokes[i].delta for i in notes]) {
+        let g = Bunch { notes: notes.slice(from, to) }
+        let was: Option<f64> = if out.is_empty() { .None } else { out[out.len() - 1].own }
+        if to - from > 1 {
+            let usual = middle_of([strokes[i].delta for i in g.notes], strokes[g.notes[1]].delta).round_ties_even()
+            g.own = .Some(if was is .Some(w) && (usual - w).abs() <= CLOSE { w } else { usual })
+        }
+        if was is .Some(w) { if g.own is .Some(v) { g.ratio = v / w } }
+        if !out.is_empty() {
+            let apart = strokes[g.notes[0]].at - strokes[out[out.len() - 1].notes[0]].at
+            g.interval = if apart.abs() <= CLOSE { 0.0 } else { apart }
+        }
+        out.push(move g)
+    }
+    out
+}
+
+fn same_again(groups: Vec<Bunch>, from: u64, count: u64) -> f64 {
+    let all: Vec<f64> = []
+    for k in 0..count { if k <= from { if groups[from - k].own is .Some(v) { all.push(v) } } }
+    if all.len() < count { return 1.0 }
+    for i in 0..all.len() { for j in i + 1..all.len() { if (1.0 - all[i] / all[j]).abs() <= 0.1 { return 0.8 } } }
+    1.0
+}
+
+fn rhythms(mut strokes: Vec<Stroke>, notes: Vec<u64>) {
+    let groups = bunched(strokes, notes)
+    let values: Vec<f64> = []
+    let penalties: Vec<f64> = []
+    for k in 0..groups.len() {
+        let g = groups[k]
+        let first = strokes[g.notes[0]]
+        let long = strokes[g.notes[g.notes.len() - 1]].at - first.at
+        let again = same_again(groups, k, 3).min(if g.notes.len() < 6 { same_again(groups, k, 4) } else { 1.0 }) * (1.0 - long * 2.0 / first.window).max(0.5)
+        let v = oddly(g.ratio) * again
+        if k > 0 && g.notes.len() > 1 {
+            if groups[k - 1].own is .Some(was) {
+                let more = long - was * g.notes.len().to_f64()
+                if more > 0.0 { v *= logistic(more / first.window, 0.35, 2.0, 1.0) }
+            }
+        }
+        v *= logistic(long / first.window, 0.3, 2.0, 1.0)
+        let gap: f64 = 1.0
+        if k > 0 {
+            let before = groups[k - 1]
+            let wait = strokes[before.notes[0]].delta
+            gap = 1.0 - 0.75 * logistic(wait / (before.own ?? wait).max(1.0), 1.75, 20.0, 1.0) * unlerp(before.notes.len().to_f64(), 8.0, 2.0)
+        }
+        values.push(10.0 * v.pow(0.75))
+        penalties.push(again * gap)
+    }
+    let was: Option<f64> = .None
+    for (from, to) in alike([g.interval for g in groups]) {
+        let own = groups[if to - from > 1 { from + 1 } else { from }].interval
+        values[from] = values[from].max(1.15 * oddly(if was is .Some(w) { own / w } else { 1.0 }))
+        was = .Some(own)
+    }
+    for k in 0..groups.len() { strokes[groups[k].notes[0]].rhythm = values[k] * penalties[k] }
+}
+
+// Runs of one colour, chains of runs of the same length, and how long ago the same chains were played.
+fn colours(mut strokes: Vec<Stroke>) -> Vec<Run> {
+    let runs: Vec<Run> = []
+    let last: Option<bool> = .None
+    for i in 0..strokes.len() {
+        let s = strokes[i]
+        if runs.is_empty() || last is .None || !s.hit || last != .Some(s.rim) { runs.push(Run { kind: if !s.hit { 2 } else if s.rim { 1 } else { 0 } }) }
+        let k = runs.len() - 1
+        strokes[i].run = k
+        strokes[i].place = runs[k].notes.len()
+        runs[k].notes.push(i)
+        if s.hit { last = .Some(s.rim) }
+    }
+    let chains: Vec<Chain> = []
+    for k in 0..runs.len() {
+        if k == 0 || runs[k].notes.len() != runs[k - 1].notes.len() { chains.push(Chain {}) }
+        let c = chains.len() - 1
+        chains[c].runs.push(k)
+    }
+    let long = [runs[c.runs[0]].notes.len() for c in chains]
+    let kinds = [runs[c.runs[0]].kind for c in chains]
+    let coupled = [i + 2 < chains.len() && long[i] == long[i + 2] && chains[i].runs.len() == chains[i + 2].runs.len() && kinds[i] == kinds[i + 2] for i in 0..chains.len()]
+    let all: Vec<Motley> = []
+    let i: u64 = 0
+    while i < chains.len() {
+        let m = Motley {}
+        if coupled[i] {
+            while coupled[i] {
+                m.chains.push(i)
+                i += 1
+            }
+            m.chains.push(i)
+            i += 1
+        }
+        m.chains.push(i)
+        i += 1
+        let k = all.len()
+        for back in 1..AGAIN_MOST {
+            if back > k { break }
+            let other = all[k - back].chains
+            if other.len() != m.chains.len() || long[other[0]] != long[m.chains[0]] || (other.len() > 1 && long[other[1]] != long[m.chains[1]]) { continue }
+            m.again = back
+            break
+        }
+        let worth = 2.0 * (1.0 - by_e(m.again))
+        strokes[runs[chains[m.chains[0]].runs[0]].notes[0]].colour += worth
+        for c in 0..m.chains.len() {
+            let chain = chains[m.chains[c]].runs
+            strokes[runs[chain[0]].notes[0]].colour += by_e(c) * worth
+            for r in 0..chain.len() { strokes[runs[chain[r]].notes[0]].colour += by_e(r) * by_e(c) * worth * 0.5 }
+        }
+        all.push(move m)
+    }
+    runs
+}
+
+fn hurried(interval: f64) -> f64 { 20.0 / interval.max(1.0) }
+
+fn legibly(s: Stroke) -> f64 {
+    let bpm = s.speed.max(1.0)
+    let dense = logistic(21000.0 / bpm / s.delta.max(1.0), 0.925, 15.0, 1.0)
+    0.5 * logistic(bpm, 420.0, 1.0 / 12.0, 1.0) + (1.0 - 0.33 * dense) * logistic(bpm, 560.0 + 8.0 * dense, (1.0 + 0.5 * dense) / 16.0, 1.0)
+}
+
+pub fn Beatmap.strokes(m: Beatmap) -> Vec<Stroke> {
+    let out: Vec<Stroke> = []
+    let rate = m.mods.rate()
+    let wide = 2.0 * Windows.drums(m).great / rate
+    for i in 2..m.objects.len() {
+        let o = m.objects[i]
+        let (at, delta) = (o.start / rate, (o.start - m.objects[i - 1].start) / rate)
+        let hit = o.kind is .Drum
+        let s = Stroke { at, delta, hit, rim: hit && o.lane == KAT, window: if hit { wide } else { 0.0 } }
+        if !out.is_empty() {
+            let real = delta / out[out.len() - 1].delta
+            let least = std.f64.INFINITY
+            for r in RATIOS {
+                if (r - real).abs() < least {
+                    least = (r - real).abs()
+                    s.ratio = r
+                }
+            }
+        }
+        let heard = at * rate
+        s.speed = 60000.0 / m.beat_of(heard).length * (m.multiplier * m.pace_at(heard).scroll * rate)
+        s.reading = legibly(s)
+        out.push(s)
+    }
+    let runs = colours(mut out)
+    let notes = [i for i in 0..out.len() if out[i].hit]
+    rhythms(mut out, notes)
+    let seen: [Vec<u64>; 2] = [[], []]
+    for n in 0..notes.len() {
+        let i = notes[n]
+        let s = out[i]
+        let k: u64 = if s.rim { 1 } else { 0 }
+        seen[k].push(i)
+        if i < 2 {
+            out[i].effort = 0.5
+            out[i].colour *= 1.0
+            continue
+        }
+        let run = runs[s.run].notes
+        let (head, tail) = (run[0], run[run.len() - 1])
+        let quick_turn = false
+        if out[head].hit { for b in 1..n + 1 { if notes[n - b] < head {
+            quick_turn = s.at - out[notes[n - b]].at < WAIT
+            break
+        } } }
+        if !quick_turn { for b in n + 1..notes.len() { if notes[b] > tail {
+            quick_turn = out[notes[b]].at - s.at < WAIT
+            break
+        } } }
+        let fingers: u64 = if quick_turn { 2 } else { 8 }
+        let count = seen[k].len()
+        out[i].effort = 0.5 + (if count > fingers { hurried(s.at - out[seen[k][count - 1 - fingers]].at) + 0.5 * hurried(s.at - out[i - 2].at) } else { 0.0 })
+    }
+    for i in 2..out.len() { out[i].colour *= if (1.0 - out[i].ratio / out[i - 2].ratio).abs() <= 0.01 { 1.0 - out[i].ratio / 2.0 * 0.8 } else if i < 4 { 1.0 } else { 1.0 - out[i - 2].ratio / 2.0 * 0.8 } }
+    out
+}
+
+fn Toil.step(mut t: Toil, strokes: Vec<Stroke>, i: u64, value: f64, place: u64) {
+    let s = strokes[i]
+    if i == 0 { t.to = (s.at / SECTION).ceil() * SECTION }
+    while s.at > t.to {
+        t.tops.push(t.top)
+        t.top = if t.lone { 0.0 } else { t.strain * t.base.pow((t.to - strokes[i - 1].at) / 1000.0) }
+        t.to += SECTION
+    }
+    t.strain = t.strain * t.base.pow(s.delta / 1000.0) + value
+    let felt = if t.lone { t.strain * sigmoid(-(place.to_f64() - 10.0) / 2.0) } else { t.strain }
+    t.top = t.top.max(felt)
+    t.all.push(felt)
+}
+
+fn heaped(all: Vec<f64>) -> f64 {
+    let down = [v for v in all if v > 0.0]
+    down.sort_by { a, b => order(b, a) }
+    let (sum, weight) = (0.0f64, 1.0f64)
+    for v in down {
+        sum += v * weight
+        weight *= FADED_BY
+    }
+    sum
+}
+
+fn Toil.peaks(t: Toil) -> Vec<f64> {
+    let out = t.tops.clone()
+    out.push(t.top)
+    out
+}
+
+fn Drumming.feed(mut d: Drumming, strokes: Vec<Stroke>, i: u64, native: bool) {
+    let s = strokes[i]
+    d.rhythm.step(strokes, i, s.rhythm * logistic(s.effort - 0.5, 1.0 / 15.0, 50.0, 1.0), 0)
+    if s.hit { d.read = d.read * (logistic(s.place.to_f64(), 4.0, -0.04, 0.5) + 0.5) * 0.4 + s.reading }
+    d.reading.step(strokes, i, if s.hit { d.read } else { 0.0 }, 0)
+    d.colour.step(strokes, i, s.colour * 0.12, 0)
+    d.stamina.step(strokes, i, s.effort * 1.1 * (if native { 1.0 + 0.5 * unlerp(s.place.to_f64(), 5.0, 20.0) } else { 1.0 }), 0)
+    d.lone.step(strokes, i, s.effort * 1.1, s.place)
+}
+
+@derive(Copy) struct Beaten { pattern: f64, long: f64, eased: f64, relaxed: bool }
+
+fn blend(b: Beaten, rhythm: Vec<f64>, reading: Vec<f64>, colour: Vec<f64>, stamina: Vec<f64>) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..colour.len() {
+        let pressed = norm(1.5, [if b.relaxed { 0.0 } else { colour[i] * COLOUR_PART }, stamina[i] * STAMINA_PART * b.long / b.eased])
+        let v = norm(2.0, [pressed, rhythm[i] * RHYTHM_PART * b.pattern, reading[i] * READING_PART])
+        if v > 0.0 { out.push(v) }
+    }
+    out
+}
+
+fn Drumming.weigh(d: Drumming, m: Beatmap, mut s: Strength) {
+    let rhythm = heaped(d.rhythm.peaks()) * RHYTHM_PART
+    let reading = heaped(d.reading.peaks()) * READING_PART
+    let colour = heaped(d.colour.peaks()) * COLOUR_PART
+    let plain = heaped(d.stamina.peaks())
+    let stamina = plain * STAMINA_PART
+    let lone = heaped(d.lone.peaks()) * STAMINA_PART
+    let tops = if plain == 0.0 { d.stamina.all.len().to_f64() } else { heavy(d.stamina.all, plain * (1.0 - FADED_BY), 0.88, 10.0) }
+    let relaxed = m.mods.has(.Relax)
+    let b = Beaten { pattern: (stamina * colour).pow(0.10), long: 1.0 + 0.15 * unlerp(tops, 1000.0, 1555.0), eased: if m.born == 0 || relaxed { 1.5 } else { 1.0 }, relaxed }
+    let sum = heaped(blend(b, d.rhythm.peaks(), d.reading.peaks(), d.colour.peaks(), d.stamina.peaks()))
+    s.stars = 10.43 * (sum * 1.4 / 8.0 + 1.0).ln()
+    let all = blend(b, d.rhythm.all, d.reading.all, d.colour.all, d.stamina.all)
+    if all.is_empty() { return }
+    s.swing = rhythm * s.stars / (rhythm + reading + colour + stamina)
+    s.mono = if stamina == 0.0 { 1.0 } else { (lone / stamina).pow(5.0) }
+    all.sort_by { x, y => order(y, x) }
+    let (whole, top): (f64, f64) = (0.0, 0.0)
+    let few = 1 + all.len() / 20
+    for i in 0..all.len() {
+        whole += all[i]
+        if i < few { top += all[i] }
+    }
+    s.even = whole / (top / few.to_f64() * all.len().to_f64())
+}
+
+// How far off the hits are, at worst, when this part of them was great.
+fn spread_of(hits: f64, part: f64, window: f64) -> f64 {
+    let z = 2.32634787404f64
+    let zz = z * z
+    let low = (hits * part + zz / 2.0) / (hits + zz) - z / (hits + zz) * (hits * part * (1.0 - part) + zz / 4.0).sqrt()
+    window / (1.4142135623730950 * erf_back(low))
+}
+
+fn Strength.drum_pp(s: Strength, m: Beatmap, h: Haul) -> f64 {
+    let mods = m.mods
+    let hits = h.hits()
+    let window = Windows.drums(m).great / mods.rate()
+    if h.great == 0 || window <= 0.0 { return 0.0 }
+    let wobble = spread_of(hits, h.great.to_f64() / hits, window) * 10.0
+    let hard = hits * s.even
+    let (native, classic, hidden, light) = (m.born == TAIKO, mods.has(.Classic), mods.has(.Hidden), mods.has(.Flashlight))
+    let long = 1.0 + 0.25 * hard / (hard + 4000.0)
+    let out: f64 = 0.0
+    if hard > 0.0 {
+        let (best, worst) = (spread_of(hits, 1.0, window) * 10.0, spread_of(hits, 0.8, window) * 10.0)
+        let loss = 1.0 - logistic(wobble, (best + worst) / 2.0, 10.0 / (worst - best), 0.25 * cubed(unlerp(s.swing / s.stars, 0.15, 0.4)))
+        let base = 5.0 * (s.stars * loss / 0.110).max(1.0) - 4.0
+        out = (cubed(base) / 69052.51).min(base.pow(2.25) / 1250.0) * (1.0 + 0.10 * (s.stars - 10.0).max(0.0)) * long
+        out *= (0.97 + 0.03 * hard / (hard + 1500.0)).pow(h.miss.to_f64())
+        if hidden {
+            let more: f64 = if native { 0.1 } else { 0.025 }
+            if !light {
+                if !classic { more *= 0.2 }
+                if classic && mods.has(.Easy) { more *= 0.5 }
+            }
+            out *= 1.0 + more
+        }
+        if light { out *= (1.050 - (s.mono / 50.0).min(1.0) * long).max(1.0) }
+        out *= erf((500.0 - 100.0 * (s.mono * 3.0)) / (1.4142135623730950 * wobble)).pow(2.0 + s.mono)
+    }
+    let exact = 470.0 * 0.9885f64.pow(wobble) * (1.0 + squared(50.0 / wobble) * s.stars.pow(2.8) / 600.0) * (1.0 + 0.3 * hard / (hard + 4000.0))
+    if hidden && native { exact *= 1.075 }
+    if hidden && light && native { exact *= (1.05 * (hits / 1500.0).pow(0.3).min(1.15)).max(1.0) }
+    out * 1.08 + exact * 1.1
+}

@@ -11,6 +11,9 @@ fn Object.told(o: Object, m: Beatmap) -> str {
     match o.kind {
         .Note => "N ${plainly(o.start)} ${plainly(o.start)} ${o.lane}",
         .Hold => "H ${plainly(o.start)} ${plainly(o.end)} ${o.lane}",
+        .Drum => "${if o.lane == KAT { "K" } else { "D" }}${if o.big { "!" } else { "" }} ${plainly(o.start)}",
+        .Roll => "R${if o.big { "!" } else { "" }} ${plainly(o.start)} ${plainly(o.end)} ticks ${o.parts.len()} rate ${if m.tick_rate == 3.0 { "3" } else { "4" }}",
+        .Swell => "S ${plainly(o.start)} ${plainly(o.end)} ${o.turns}",
         _ => "? ${plainly(o.start)}",
     }
 }

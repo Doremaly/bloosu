@@ -73,6 +73,9 @@ struct Torch { strain: f64 = 0.0, top: f64 = 0.0, to: f64 = 0.0, sum: f64 = 0.0 
     nested: f64 = 0.0
     base: f64 = 0.0
     chained: f64 = 0.0
+    swing: f64 = 0.0
+    mono: f64 = 0.0
+    even: f64 = 0.0
 }
 
 pub struct Rater {
@@ -85,6 +88,9 @@ pub struct Rater {
     torch: Torch = Torch {}
     falls: Vec<Fall> = []
     strain: Strain = Strain {}
+    strokes: Vec<Stroke> = []
+    drumming: Drumming = Drumming {}
+    native: bool = false
 }
 
 const UNIT: f64 = 50.0
@@ -734,11 +740,23 @@ fn Torch.feed(mut t: Torch, notes: Vec<Note>, i: u64, mods: Mods) {
     t.top = t.top.max(t.strain)
 }
 
-pub fn Rater.of(m: Beatmap) -> Rater { if m.lanes > 0 { Rater { falls: m.falls_in_order(), strain: Strain.of(m.lanes) } } else { Rater { notes: m.notes() } } }
+pub fn Rater.of(m: Beatmap) -> Rater {
+    match m.mode {
+        TAIKO => Rater { strokes: m.strokes(), native: m.born == TAIKO },
+        MANIA => Rater { falls: m.falls_in_order(), strain: Strain.of(m.lanes) },
+        _ => Rater { notes: m.notes() },
+    }
+}
+
+fn Rater.fresh(r: Rater) -> bool { r.notes.is_empty() && r.falls.is_empty() && r.strokes.is_empty() }
 
 pub fn Rater.feed(mut r: Rater, mods: Mods, count: u64) {
     while r.done + 1 < count && r.done < r.falls.len() {
         r.strain.feed(r.falls, r.done)
+        r.done += 1
+    }
+    while r.done + 2 < count && r.done < r.strokes.len() {
+        r.drumming.feed(r.strokes, r.done, r.native)
         r.done += 1
     }
     while r.done + 1 < count && r.done < r.notes.len() {
@@ -763,7 +781,8 @@ pub fn Rater.strength(r: Rater, m: Beatmap, count: u64) -> Strength {
     let s = Strength {}
     s.count(m, count)
     if m.lanes > 0 { s.stars = r.strain.stars() }
-    if r.done == 0 || m.lanes > 0 { return s }
+    if r.done > 0 && m.mode == TAIKO { r.drumming.weigh(m, mut s) }
+    if r.done == 0 || m.mode != 0 { return s }
     let aim = r.aim.value()
     let plain = r.plain.value()
     let (speed, speed_weights) = harmonic(r.speed.all, 20.0)
@@ -813,6 +832,11 @@ fn Beatmap.old_level(m: Beatmap) -> f64 {
 fn Strength.count(mut s: Strength, m: Beatmap, count: u64) {
     if m.lanes > 0 {
         for i in 0..count { if m.objects[i].kind is .Hold { s.sliders += 1 } else { s.circles += 1 } }
+        return
+    }
+    if m.mode == TAIKO {
+        for i in 0..count { if m.objects[i].kind is .Drum { s.circles += 1 } else if m.objects[i].kind is .Roll { s.sliders += 1 } else { s.spinners += 1 } }
+        s.best = s.circles
         return
     }
     s.base = m.old_level()

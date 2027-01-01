@@ -149,7 +149,7 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
                 .Circle => g.tick_circle(i),
                 .Slider => g.tick_slider(i),
                 .Spinner => g.tick_spinner(i, before),
-                .Note | .Hold => {}
+                _ => {}
             }
         }
         i += 1

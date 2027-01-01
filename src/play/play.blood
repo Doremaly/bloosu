@@ -774,7 +774,7 @@ fn Play.draw_field(p: Play, mut c: Paint, l: Look, s: Settings, f: Field, at: f6
             .Circle => p.draw_circle(mut c, l, s, f, i, at),
             .Slider => p.draw_slider(mut c, l, s, f, i, at),
             .Spinner => p.draw_spinner(mut c, l, f, i, at),
-            .Note | .Hold => {}
+            _ => {}
         }
     }
     let i = until

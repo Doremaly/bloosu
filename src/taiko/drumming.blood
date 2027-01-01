@@ -1,0 +1,6 @@
+namespace bloosu
+
+pub fn Windows.drums(m: Beatmap) -> Windows {
+    let hard = m.hard.to_f64()
+    Windows { great: ranged(hard, 50.0, 35.0, 20.0).floor() - 0.5, ok: ranged(hard, 120.0, 80.0, 50.0).floor() - 0.5, meh: -1.0, miss: ranged(hard, 135.0, 95.0, 70.0).floor() - 0.5 }
+}

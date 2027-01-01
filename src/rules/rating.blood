@@ -11,10 +11,10 @@ pub fn Score.haul(s: Score, old: u64) -> Haul { Haul { perfect: s.tally.perfect,
 
 pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, s.flawless(m)) }
 
-fn Strength.flawless(s: Strength, m: Beatmap) -> Haul { if m.lanes > 0 { Haul { perfect: s.circles + s.sliders * 2 } } else { Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 } } }
+fn Strength.flawless(s: Strength, m: Beatmap) -> Haul { if m.mode == TAIKO { Haul { great: s.circles, best: s.best } } else if m.lanes > 0 { Haul { perfect: s.circles + s.sliders * 2 } } else { Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 } } }
 
 pub fn Play.earn(mut p: Play, to: u64) {
-    if p.rater.notes.is_empty() && p.rater.falls.is_empty() && to > 1 { p.rater = Rater.of(p.game.map) }
+    if p.rater.fresh() && to > 1 { p.rater = Rater.of(p.game.map) }
     if to > p.rated {
         p.rater.feed(p.game.map.mods, to)
         p.strength = p.rater.strength(p.game.map, to)

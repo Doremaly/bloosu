@@ -524,9 +524,12 @@ pub fn Mods.once_worth(m: Mods) -> f64 {
     out
 }
 
+// Modes without circles to aim at leave the circle size alone. Mania changes its windows in another way.
 fn Beatmap.temper_lanes(mut m: Beatmap) {
     if m.mods.has(.Easy) { m.drain *= 0.5 }
     if m.mods.has(.HardRock) { m.drain = (m.drain * 1.4).min(10.0) }
+    if m.mode == TAIKO && m.mods.has(.Easy) { m.hard *= 0.5 }
+    if m.mode == TAIKO && m.mods.has(.HardRock) { m.hard = (m.hard * 1.4).min(10.0) }
     if !m.mods.has(.DifficultyAdjust) { return }
     if m.mods.dials[DA_DRAIN] != OWN { m.drain = m.mods.dials[DA_DRAIN].to_f32() }
     if m.mods.dials[DA_HARD] != OWN { m.hard = m.mods.dials[DA_HARD].to_f32() }
@@ -534,7 +537,7 @@ fn Beatmap.temper_lanes(mut m: Beatmap) {
 
 pub fn Beatmap.temper(mut m: Beatmap) {
     m.own = Level { size: m.size, drain: m.drain, hard: m.hard, approach: m.approach }
-    if m.mode == MANIA {
+    if m.mode == MANIA || m.mode == TAIKO {
         m.temper_lanes()
         return
     }

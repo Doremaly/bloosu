@@ -98,9 +98,9 @@ fn Beatmap.facts(m: Beatmap) -> Facts {
     let wide = (last - first).max(1.0) / CROWD.to_f64()
     for o in m.objects {
         match o.kind {
-            .Circle | .Note => { f.circles += 1 }
-            .Slider | .Hold => { f.sliders += 1 }
-            .Spinner => { f.spinners += 1 }
+            .Circle | .Note | .Drum => { f.circles += 1 }
+            .Slider | .Hold | .Roll => { f.sliders += 1 }
+            .Spinner | .Swell => { f.spinners += 1 }
         }
         f.crowd[std.num.min(((o.start - first) / wide).to_u64(), CROWD - 1)] += (1000.0 / wide).to_f32()
     }

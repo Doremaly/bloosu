@@ -134,7 +134,13 @@ fn Strength.pay_accuracy(s: Strength, h: Haul, mods: Mods, classic: bool, hard: 
 
 @derive(Copy) pub struct Purse { aim: f64 = 0.0, speed: f64 = 0.0, exact: f64 = 0.0, reading: f64 = 0.0, light: f64 = 0.0, all: f64 = 0.0 }
 
-pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 { if m.lanes > 0 { s.lanes_pp(m.mods, given) } else { s.purse(m, given).all } }
+pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
+    match m.mode {
+        TAIKO => s.drum_pp(m, given),
+        MANIA => s.lanes_pp(m.mods, given),
+        _ => s.purse(m, given).all,
+    }
+}
 
 pub fn Strength.purse(s: Strength, m: Beatmap, given: Haul) -> Purse {
     let h = given

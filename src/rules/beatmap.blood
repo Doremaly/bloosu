@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq, Show) pub enum BadMap { NotMap, Line { at: u64 } }
 
-@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner, Note, Hold }
+@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner, Note, Hold, Drum, Roll, Swell }
 
 @derive(Copy, Eq) pub enum Stop { Tick, Repeat, Tail }
 
@@ -34,6 +34,8 @@ pub struct Object {
     file: str = ""
     hum: u8 = 0
     reach: f64 = 0.0
+    gap: f64 = 0.0
+    big: bool = false
 }
 
 @derive(Copy) pub struct Bank { hit: u8 = 0, more: u8 = 0 }
@@ -440,6 +442,10 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
         m.fall()
         return
     }
+    if m.mode == TAIKO {
+        m.drum_up()
+        return
+    }
     let shrink: f32 = 0.7
     m.scale = (1.0 - shrink.to_f64() * ((m.size.to_f64() - 5.0) / 5.0)).to_f32() / 2.0 * 1.00041
     m.preempt = ranged(m.approach.to_f64(), 1800.0, 1200.0, 450.0).floor()
@@ -467,7 +473,7 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
             .Circle => {}
             .Slider => m.plan_slider(i),
             .Spinner => m.plan_spinner(i),
-            .Note | .Hold => {}
+            _ => {}
         }
     }
     if m.version >= 6 { m.stack() } else { m.stack_old() }
