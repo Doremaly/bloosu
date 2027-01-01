@@ -216,6 +216,18 @@ test "on the pause only the button under the pointer is marked, or the one chose
     }
 }
 
+test "nothing is marked while the notes fall after a fail, whatever row the last panel left behind" {
+    let r = Room { w: 1470.0, h: 924.0, scale: 1.0 }
+    let a = stable_songs(r)
+    a.screen = .Play
+    a.row = std.u64.MAX
+    a.pointer = P { x: 700.0, y: 500.0 }
+    for halt in [Halt.Falling, Halt.None, Halt.Aim, Halt.Still] {
+        a.halt = halt
+        assert a.marked(r) is .None
+    }
+}
+
 test "stars grow from left to right, the last one by its part, the empty ones stay small" {
     assert star_size(6.4, 0) == 1.0 && star_size(6.4, 5) > star_size(6.4, 4)
     assert star_size(6.7, 6) > star_size(6.5, 6) && star_size(6.7, 6) < star_size(7.0, 6)
