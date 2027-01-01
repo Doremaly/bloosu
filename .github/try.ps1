@@ -52,6 +52,8 @@ function Close-Game($name) {
 New-Item -ItemType Directory -Force $Out | Out-Null
 $env:SDL_AUDIO_DRIVER = "disk"; $env:SDL_AUDIO_DISK_OUTPUT_FILE = "$Out\ear.raw"; $env:SDL_AUDIO_DEVICE_SAMPLE_FRAMES = "240"
 Open-Game "log" "--library", $Library, "--measure"
+$told = Get-Content "$env:APPDATA\Bloosu\latest.txt" -ErrorAction SilentlyContinue | Select-String "^location:"
+"the newest release: $told"
 Picture "1-menu"; Press 0x18; Start-Sleep 1; Picture "1-settings"; Press 0x01; Press 0x1C; Start-Sleep 1; Picture "1-open"; Press 0x1C; Start-Sleep 1; Picture "1-list"
 Press 0x0F; Press 0x2C; Start-Sleep 1; Picture "2-mods"
 Press 0x0F; Press 0x1C; Start-Sleep 1; Picture "2-load"; Start-Sleep 7; Picture "3-auto"
@@ -61,6 +63,9 @@ foreach ($n in 1..40) { [Hand]::Move((($n % 5) * 40 - 80), (($n % 3) * 40 - 40))
 Picture "5-hand"
 Press 0x01; Press 0x1C; [Hand]::Move(120, -60); Start-Sleep -Milliseconds 300; Picture "5-resume"; Press 0x01
 Press 0x57; Start-Sleep 1; Picture "6-full"; Press 0x57
+Press 0x58; Start-Sleep 2; Picture "6-still"
+if (-not (Get-ChildItem "$env:APPDATA\Bloosu\screenshots\*.png")) { "no screenshot"; exit 1 }
+Copy-Item "$env:APPDATA\Bloosu\screenshots\*.png" "$Out\6-f12.png"
 Close-Game "log"
 
 New-Item "HKCU:\Software\Classes\osustable.File.osz\shell\open\command" -Force | Set-Item -Value "`"$Stable\osu!.exe`" `"%1`""
