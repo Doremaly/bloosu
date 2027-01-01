@@ -1,0 +1,138 @@
+namespace bloosu
+
+const NATIONS: [str; 8] = ["Japan", "South Korea", "Germany", "United States", "Poland", "Brazil", "Indonesia", "United Kingdom"]
+const NATION_CODES: [str; 8] = ["JPN", "KOR", "GER", "USA", "POL", "BRA", "IDN", "GBR"]
+
+// A tournament made the way a hand would make it, and a picture of every screen of it.
+fn App.shoot_cup(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    a.now = Mac.now()
+    a.open_cup()
+    a.cup.ladder = Ladder { PlayersPerTeam: 2, SplitMapPoolByMods: true, DisplayTeamSeeds: true }
+    a.shoot_cup_view(mut c, .Setup, "$out/cup-setup-new.png")?
+    // By hand: the width of the green area is typed anew.
+    let at = P {}
+    for b in a.cup_bits(c.room) {
+        if b.label.is_empty() { continue }
+        at = P { x: b.area.x + 30.0, y: b.area.y + 10.0 }
+        a.point(c.room, MOVED, 0, at)
+        a.point(c.room, PRESSED, MOUSE, at)
+        a.point(c.room, RELEASED, MOUSE, at)
+    }
+    for _ in 0..2u32 { a.point(c.room, PRESSED, BACKSPACE, P {}) }
+    for code in [48u32, 48] { a.point(c.room, TYPED, code, P {}) }
+    a.shoot_cup_now(mut c, "$out/cup-typing.png")?
+    a.point(c.room, PRESSED, ENTER, P {})
+    a.shoot_cup_view(mut c, .Teams, "$out/cup-teams-new.png")?
+    a.shoot_cup_view(mut c, .Bracket, "$out/cup-bracket-new.png")?
+    for i in 0..NATIONS.len() {
+        a.do_cup(.AddTeam)
+        let t = a.cup.team
+        a.fill_cup(CupSlot { what: .Name, i: t }, NATIONS[i])
+        a.fill_cup(CupSlot { what: .Short, i: t }, NATION_CODES[i])
+        a.fill_cup(CupSlot { what: .Seed, i: t }, "${i + 1}")
+        a.fill_cup(CupSlot { what: .Place, i: t }, if i == 0 { "2" } else { "N/A" })
+        for j in 0..3u64 {
+            a.do_cup(.AddPlayer)
+            a.fill_cup(CupSlot { what: .Player, i: t, j }, "player ${j + 1} of ${NATION_CODES[i]}")
+            a.fill_cup(CupSlot { what: .Rank, i: t, j }, "${(i * 37 + j * 91 + 4) % 900 + 1}")
+        }
+    }
+    let ids: Vec<i64> = []
+    for song in a.library.songs { for chart in song.charts { if chart.online > 0 && chart.mode == 0 && ids.len() < 12 && chart.stars > 3.0 { ids.push(chart.online) } } }
+    for name in ["Semifinals", "Finals"] {
+        a.do_cup(.AddRound)
+        let r = a.cup.round
+        a.fill_cup(CupSlot { what: .Title, i: r }, name)
+        a.fill_cup(CupSlot { what: .Starts, i: r }, "2027-02-0${r + 6} 18:00")
+        for j in 0..ids.len() {
+            a.do_cup(.AddMap)
+            a.fill_cup(CupSlot { what: .Pool, i: r, j }, "${ids[j]}")
+            a.fill_cup(CupSlot { what: .PoolMods, i: r, j }, ["NM", "NM", "NM", "NM", "HD", "HD", "HR", "HR", "DT", "DT", "FM", "TB"][j])
+        }
+    }
+    a.do_cup(.Round(0))
+    a.cup.team = 0
+    a.do_cup(.AddSeeding)
+    a.fill_cup(CupSlot { what: .Proof, i: 0, j: 0 }, "NM")
+    a.fill_cup(CupSlot { what: .ProofSeed, i: 0, j: 0 }, "3")
+    for k in 0..std.num.min(ids.len(), 3) {
+        a.do_cup(.AddProof(0))
+        a.fill_cup(CupSlot { what: .ProofMap, i: 0, j: 0, k }, "${ids[k]}")
+        a.fill_cup(CupSlot { what: .ProofScore, i: 0, j: 0, k }, "${1874210 - k * 90311}")
+        a.fill_cup(CupSlot { what: .ProofPlace, i: 0, j: 0, k }, "${k + 2}")
+    }
+    a.show_cup(.Bracket)
+    for (i, x, y) in [(0u64, 20i64, 60i64), (1, 20, 180), (2, 300, 120), (3, 300, 320)] {
+        a.do_cup(.AddMatch)
+        a.cup.ladder.Matches[i].Position = CupPoint { X: x, Y: y }
+        if i < 2 {
+            a.do_cup(.Ask(true))
+            a.do_cup(.Choose(i * 2))
+            a.do_cup(.Ask(false))
+            a.do_cup(.Choose(i * 2 + 1))
+        }
+        a.do_cup(.Within(if i < 2 { 0 } else { 1 }))
+        a.fill_cup(CupSlot { what: .When, i }, "2027-02-06 1${i + 5}:30")
+    }
+    for i in 0..2u64 {
+        a.do_cup(.Match(i))
+        a.do_cup(.Lead(false))
+        a.do_cup(.Match(2))
+        a.do_cup(.Match(i))
+        a.do_cup(.Lead(true))
+        a.do_cup(.Match(3))
+    }
+    a.do_cup(.Match(0))
+    for _ in 0..a.cup.ladder.goal(0) { a.do_cup(.Point(true, 1)) }
+    a.do_cup(.Match(1))
+    a.do_cup(.Now(1))
+    a.shoot_cup_view(mut c, .Bracket, "$out/cup-bracket.png")?
+    a.do_cup(.Ask(true))
+    a.shoot_cup_now(mut c, "$out/cup-choose.png")?
+    for (view, name) in [(CupView.Setup, "setup"), (.Teams, "teams"), (.Rounds, "rounds"), (.Schedule, "schedule")] { a.shoot_cup_view(mut c, view, "$out/cup-$name.png")? }
+    a.show_cup(.Pool)
+    for i in 0..ids.len() { if i % 3 != 2 { a.do_cup(.Map(ids[i])) } }
+    a.do_cup(.Point(true, 1))
+    a.do_cup(.Point(false, 1))
+    a.do_cup(.Point(false, 1))
+    a.shoot_cup_view(mut c, .Pool, "$out/cup-pool.png")?
+    a.shoot_cup_view(mut c, .Intro, "$out/cup-intro.png")?
+    a.shoot_cup_view(mut c, .Stage, "$out/cup-stage.png")?
+    a.fill_cup(CupSlot { what: .RedPoints }, "1204332")
+    a.fill_cup(CupSlot { what: .BluePoints }, "987120")
+    a.shoot_cup_now(mut c, "$out/cup-points.png")?
+    a.do_cup(.Hide)
+    a.shoot_cup_now(mut c, "$out/cup-stream.png")?
+    a.shoot_cup_view(mut c, .Pool, "$out/cup-pool-stream.png")?
+    a.do_cup(.Hide)
+    a.do_cup(.Match(0))
+    a.do_cup(.Now(0))
+    a.shoot_cup_view(mut c, .Seeding, "$out/cup-seeding.png")?
+    a.shoot_cup_view(mut c, .Winner, "$out/cup-winner.png")?
+    a.show_cup(.Drawing)
+    a.do_cup(.DrawAll)
+    for _ in 0..5u32 { a.land_lot() }
+    a.cup.spins = a.now + 10.1
+    a.shoot_cup_now(mut c, "$out/cup-drawing.png")?
+    a.shoot_cup_view(mut c, .Showcase, "$out/cup-showcase.png")?
+}
+
+fn App.fill_cup(mut a: App, s: CupSlot, text: str) needs { Mac, std.sys.Fs } {
+    a.cup.typing = .Some(s)
+    a.cup.text = text.clone()
+    a.settle_cup()
+}
+
+fn App.shoot_cup_view(mut a: App, mut c: Paint, view: CupView, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    a.show_cup(view)
+    a.shoot_cup_now(mut c, path)?
+}
+
+fn App.shoot_cup_now(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    c.start()
+    a.now += 10.0
+    a.passed = 10.0
+    a.cup.then = .None
+    a.tick_cup(mut c)
+    shoot(c, path)?
+}

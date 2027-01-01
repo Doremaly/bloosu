@@ -1,6 +1,6 @@
 namespace bloosu
 
-const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --bench REPLAY | --verify | --told objects|stars MODE MODS LIST | --shots DIR REPLAY SECOND...]"
+const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--tournament] [--watch REPLAY | --bench REPLAY | --verify | --told objects|stars MODE MODS LIST | --shots DIR REPLAY SECOND...]"
 
 fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
     std.sys.Stdio.eprintln(text)
@@ -24,6 +24,7 @@ pub fn main() -> u8 {
         let raced = ""
         let check = false
         let measured = false
+        let cup = false
         let shots: Vec<str> = []
         let args = std.os.args()
         let i: u64 = 0
@@ -35,6 +36,8 @@ pub fn main() -> u8 {
                 return 0
             } else if args[i] == "--measure" {
                 measured = true
+            } else if args[i] == "--tournament" {
+                cup = true
             } else if args[i] == "--library" && i + 1 < args.len() {
                 i += 1
                 asked = args[i].clone()
@@ -61,7 +64,7 @@ pub fn main() -> u8 {
             let library = Library.collect(roots, if asked.is_empty() { settings.folder } else { "" }, home)?
             if library.songs.is_empty() && !library.trouble.is_empty() && !asked.is_empty() { return give_up(library.trouble, game) }
             if library.songs.is_empty() && !(asked.is_empty() && !check && shots.is_empty()) { fail Broken.NoMaps }
-            if check { verify(library)? } else if !raced.is_empty() { bench(move library, settings, raced)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..], settings.tongue)? } else { run(move library, home, settings, roots, brought, watched, measured)? }
+            if check { verify(library)? } else if !raced.is_empty() { bench(move library, settings, raced)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..], settings.tongue)? } else { run(move library, home, settings, roots, brought, watched, measured, cup)? }
             0
         } catch {
             std.sys.IoError { path, .. } => give_up("cannot read $path", game),

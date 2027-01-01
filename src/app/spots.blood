@@ -80,7 +80,7 @@ fn App.spots(a: App, r: Room) -> Vec<Button> {
         .Menu => a.menu_spots(r),
         .Select => if a.panel is .Mods { a.mod_spots(r) } else { a.select_spots(r) },
         .Load => a.group_spots(r),
-        .Studio => [],
+        .Studio | .Cup => [],
         .Play => if a.halt is .Menu | .Failed { [Button { id: SPOT_HALT + i, area: a.halt_place(r, i), lean: !a.retro() } for i in 0..a.orders().len()] } else if a.group_at(r) is .Some(_) { a.group_spots(r) } else { a.play_spots(r) },
         .Results => if a.retro() { a.podium_spots(r) } else { [Button { id: SPOT_BACK, area: back_area(r) }, Button { id: SPOT_RETRY, area: foot_area(r, 0) }, Button { id: SPOT_WATCH, area: foot_area(r, 1) }, Button { id: SPOT_SAVE, area: foot_area(r, a.save_place()) }] },
     }

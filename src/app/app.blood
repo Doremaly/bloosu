@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results, Studio }
+@derive(Copy, Eq) pub enum Screen { Intro, Menu, Select, Load, Play, Results, Studio, Cup }
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still, Layout }
 
@@ -45,6 +45,7 @@ pub struct App {
     board: Vec<u64> = []
     own_names: Vec<str> = []
     second_tab: f32 = 97.0
+    cup: Cup = Cup {}
     chip_wide: Vec<f32> = []
     tops: Map<str, u64> = Map.new()
     record: bool = false
@@ -682,7 +683,7 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.looked_away = false
         a.read_skin_again()
     }
-    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play | .Studio) && !a.easel.open && a.waiting is .None { return }
+    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play | .Studio | .Cup) && !a.easel.open && a.waiting is .None { return }
     if t.kind == PRESSED && t.code < MOUSE && t.y >= COMMAND_BIT.to_f32() && !(a.screen is .Studio) && !a.easel.open && t.code != KEY_S { return }
     if t.kind == PRESSED && t.code == F12 {
         a.snaps = true
@@ -719,6 +720,7 @@ fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         .Load => a.touch_load(t, r),
         .Results => a.touch_results(t, r),
         .Studio => a.touch_studio(t, r),
+        .Cup => a.touch_cup(t, r),
     }
 }
 
@@ -872,6 +874,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         .Play => a.tick_play(mut c, now, due, gone),
         .Results => if now > a.awake && !a.easel.open { return } else { a.draw_results(mut c, now) },
         .Studio => a.tick_studio(mut c, now, due, gone),
+        .Cup => a.tick_cup(mut c),
     }
     a.draw_easel(mut c)
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
@@ -1003,6 +1006,11 @@ fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.bring_piece(path)
         return
     }
+    if plain(path).ends_with(".json") {
+        a.bring_cup(path)
+        if a.cup.read { a.open_cup() }
+        return
+    }
     if is_sound(path) {
         a.new_map(path)
         return
@@ -1123,7 +1131,7 @@ fn report() -> str needs { Mac } {
 
 fn App.stir(mut a: App, now: f64) { a.awake = a.awake.max(now + 0.7) }
 
-pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Broken } {
+pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool, cup: bool) needs { Mac, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
     load_sounds()
@@ -1140,7 +1148,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())
     Mac.behind_volume(a.settings.behind.to_f32())
-    if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() { a.go(.Intro) }
+    if !watched.is_empty() { a.watch(watched)? } else if cup { a.open_cup() } else if brought.is_empty() { a.go(.Intro) }
     let c = Paint {}
     let t = Touch {}
     loop {

@@ -1,0 +1,625 @@
+namespace bloosu
+
+@derive(Copy, Eq) pub enum CupView { Setup, Teams, Rounds, Bracket, Schedule, Pool, Intro, Seeding, Stage, Winner, Drawing, Showcase }
+
+const CUP_VIEWS: [(CupView, str); 12] = [(.Setup, "Setup"), (.Teams, "Teams"), (.Rounds, "Rounds"), (.Bracket, "Bracket"), (.Schedule, "Schedule"), (.Pool, "Map pool"), (.Intro, "Team intro"), (.Seeding, "Seeding"), (.Stage, "Match"), (.Winner, "Winner"), (.Drawing, "Drawings"), (.Showcase, "Showcase")]
+
+// What a field holds. Which team, player, round or match it is of stands beside it.
+@derive(Copy, Eq) pub enum CupWhat { Name, Short, Flag, Seed, Place, Player, Rank, Proof, ProofSeed, ProofMap, ProofScore, ProofPlace, Title, Told, Starts, Pool, PoolMods, When, Chroma, Groups, RedPoints, BluePoints }
+
+@derive(Copy, Eq) pub struct CupSlot { what: CupWhat, i: u64 = 0, j: u64 = 0, k: u64 = 0 }
+
+@derive(Copy, Eq) pub enum CupAct {
+    Nothing, Leave, Hide, View(CupView), Field(CupSlot), Team(u64), Round(u64), Match(u64),
+    AddTeam, DropTeam(u64), AddPlayer, DropPlayer(u64), AddSeeding, DropSeeding(u64), AddProof(u64), DropProof(u64, u64),
+    AddRound, DropRound(u64), AddMap, DropMap(u64), Best(i64), Bans(i64),
+    AddMatch, DropMatch(u64), Ask(bool), Choose(u64), Empty, Lead(bool), Done(u64), Lower(u64), Now(u64), Within(u64), Point(bool, i64),
+    Side(bool), Ban(bool), Map(i64), Again, Warm, Red(bool), Own(u64), Size(i64), Auto, Split, Seeds, Take(u64), Folder, Fresh,
+    Draw, DrawAll, Redraw, PlayMap,
+}
+
+@derive(Copy, Eq) pub enum CupLook { Button, Row, Field, Ghost }
+
+pub struct CupBit { area: Area = Area { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, act: CupAct, text: str = "", label: str = "", look: CupLook = .Button, on: bool = false, tone: u32 = 0xFF49373A }
+
+pub struct Cup {
+    ladder: Ladder = Ladder {}
+    read: bool = false
+    view: CupView = .Setup
+    team: u64 = 0
+    round: u64 = 0
+    picked: Option<i64> = .None
+    asking: Option<bool> = .None
+    leading: Option<bool> = .None
+    typing: Option<CupSlot> = .None
+    text: str = ""
+    doomed: CupAct = .Nothing
+    hidden: bool = false
+    warm: bool = false
+    red: bool = true
+    ban: bool = true
+    shown: bool = true
+    pan: P = P { x: 40.0, y: 40.0 }
+    zoom: f32 = 1.0
+    held: Option<P> = .None
+    shifted: bool = false
+    scroll: f32 = 0.0
+    red_points: i64 = 0
+    blue_points: i64 = 0
+    lead: f32 = 0.0
+    then: Option<(f64, CupView)> = .None
+    came: f64 = 0.0
+    groups: u64 = 4
+    drawn: Vec<u64> = []
+    spins: f64 = 0.0
+    lot: u64 = 0
+    rest: u64 = 0
+    others: Vec<str> = []
+    known: Map<i64, (u64, u64)> = Map.new()
+}
+
+const CUP_NAV: f32 = 196.0
+const CUP_SIDE: f32 = 330.0
+const MATCH_WIDE: f32 = 176.0
+const MATCH_TALL: f32 = 52.0
+const SPINNING: f64 = 1.6
+const CUP_ROOM: u64 = 120
+
+fn App.cup_places(a: App) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for dir in folders_in("${a.home}/osu/tournaments") { if std.sys.Fs.exists("$dir/bracket.json") catch { std.sys.IoError { .. } => false } { out.push("$dir/bracket.json") } }
+    out
+}
+
+pub fn App.open_cup(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.cup.read {
+        let path = "${cup_folder(a.home)}/bracket.json"
+        if std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false } { if !a.take_cup(path) { return } }
+        a.cup.read = true
+    }
+    a.cup.others = a.cup_places()
+    a.cup.known = Map.new()
+    for i in 0..a.library.songs.len() { for k in 0..a.library.songs[i].charts.len() { if a.library.songs[i].charts[k].online > 0 { a.cup.known.insert(a.library.songs[i].charts[k].online, (i, k)) } } }
+    a.cup.came = a.now
+    a.go(.Cup)
+}
+
+fn App.take_cup(mut a: App, path: str) -> bool needs { Mac, std.sys.Fs } {
+    a.cup.ladder = read_ladder(path) catch {
+        std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => {
+            a.say("this tournament cannot be read: ${path_end(path)}")
+            return false
+        }
+    }
+    a.cup.picked = .None
+    a.cup.team = 0
+    a.cup.round = 0
+    a.cup.drawn = []
+    true
+}
+
+fn path_end(path: str) -> str {
+    let all = path.split("/")
+    all[all.len() - 1].clone()
+}
+
+// A tournament from elsewhere takes the place of the one here, which is kept beside it.
+fn App.bring_cup(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    let own = "${cup_folder(a.home)}/bracket.json"
+    let old = std.sys.Fs.read(own) catch { std.sys.IoError { .. } => Vec.new() }
+    if !a.take_cup(path) { return }
+    if !old.is_empty() { std.sys.Fs.write_atomic("${cup_folder(a.home)}/bracket before ${Mac.wall()}.json", old) catch { std.sys.IoError { .. } => a.say("cannot save in ${cup_folder(a.home)}") } }
+    a.cup.read = true
+    a.keep_cup()
+    a.say("${a.cup.ladder.Teams.len()} teams, ${a.cup.ladder.Matches.len()} matches")
+}
+
+fn App.keep_cup(mut a: App) needs { Mac, std.sys.Fs } { write_ladder(a.home, a.cup.ladder) catch { std.sys.IoError { .. } => a.say("cannot save in ${cup_folder(a.home)}") } }
+
+fn Cup.match(u: Cup) -> Option<u64> { if u.view is .Bracket { if u.picked is .Some(id) { u.ladder.place(id) } else { .None } } else { u.ladder.now() } }
+
+fn numbered(v: i64) -> str { if v == 0 { "" } else { "$v" } }
+
+pub fn Cup.reads(u: Cup, s: CupSlot, zone: i64) -> str {
+    let l = u.ladder
+    match s.what {
+        .Chroma => "${l.ChromaKeyWidth}",
+        .Groups => "${u.groups}",
+        .RedPoints => numbered(u.red_points),
+        .BluePoints => numbered(u.blue_points),
+        .When => { if s.i < l.Matches.len() && seconds_of(l.Matches[s.i].Date) > 0 { told_date(seconds_of(l.Matches[s.i].Date), zone) } else { "" } }
+        .Title | .Told | .Starts | .Pool | .PoolMods => {
+            if s.i >= l.Rounds.len() { return "" }
+            let r = l.Rounds[s.i]
+            match s.what {
+                .Title => r.Name.clone(),
+                .Told => r.Description.clone(),
+                .Starts => if seconds_of(r.StartDate) > 0 { told_date(seconds_of(r.StartDate), zone) } else { "" },
+                .Pool => if s.j < r.Beatmaps.len() { numbered(r.Beatmaps[s.j].ID) } else { "" },
+                _ => if s.j < r.Beatmaps.len() { r.Beatmaps[s.j].Mods.clone() } else { "" },
+            }
+        }
+        _ => {
+            if s.i >= l.Teams.len() { return "" }
+            let t = l.Teams[s.i]
+            match s.what {
+                .Name => t.FullName.clone(),
+                .Short => t.Acronym.clone(),
+                .Flag => t.FlagName.clone(),
+                .Seed => t.Seed.clone(),
+                .Place => t.last_year(),
+                .Player => if s.j < t.Players.len() { t.Players[s.j].Username.clone() } else { "" },
+                .Rank => if s.j < t.Players.len() { numbered(t.Players[s.j].Rank ?? 0) } else { "" },
+                _ => {
+                    if s.j >= t.SeedingResults.len() { return "" }
+                    let p = t.SeedingResults[s.j]
+                    match s.what {
+                        .Proof => p.Mod.clone(),
+                        .ProofSeed => numbered(p.Seed),
+                        _ => {
+                            if s.k >= p.Beatmaps.len() { return "" }
+                            numbered(match s.what { .ProofMap => p.Beatmaps[s.k].ID, .ProofScore => p.Beatmaps[s.k].Score, _ => p.Beatmaps[s.k].Seed })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Puts a text into a field. Says no when it does not fit there.
+pub fn Cup.writes(mut u: Cup, s: CupSlot, given: str, zone: i64) -> bool {
+    let text = given.trim()
+    let n = std.num.parse_i64(text) catch { _ => if text.is_empty() { 0 } else { -1 } }
+    let counts = n >= 0
+    match s.what {
+        .Chroma => {
+            if n < 100 { return false }
+            u.ladder.ChromaKeyWidth = n
+            true
+        }
+        .Groups => {
+            if n < 1 || n > 32 { return false }
+            u.groups = n.to_u64()
+            u.drawn = []
+            true
+        }
+        .RedPoints => {
+            if counts { u.red_points = n }
+            counts
+        }
+        .BluePoints => {
+            if counts { u.blue_points = n }
+            counts
+        }
+        .When => {
+            let .Some(at) = read_date(text, zone) else { return false }
+            if s.i >= u.ladder.Matches.len() { return false }
+            u.ladder.Matches[s.i].Date = date_of(at)
+            true
+        }
+        .Title | .Told | .Starts | .Pool | .PoolMods => {
+            if s.i >= u.ladder.Rounds.len() { return false }
+            match s.what {
+                .Title => { u.ladder.Rounds[s.i].Name = text.clone() }
+                .Told => { u.ladder.Rounds[s.i].Description = text.clone() }
+                .Starts => {
+                    let .Some(at) = read_date(text, zone) else { return false }
+                    u.ladder.Rounds[s.i].StartDate = date_of(at)
+                }
+                .Pool => {
+                    if !counts || s.j >= u.ladder.Rounds[s.i].Beatmaps.len() { return false }
+                    if u.ladder.Rounds[s.i].Beatmaps[s.j].ID != n { u.ladder.Rounds[s.i].Beatmaps[s.j].Beatmap = .None }
+                    u.ladder.Rounds[s.i].Beatmaps[s.j].ID = n
+                }
+                _ => {
+                    if s.j >= u.ladder.Rounds[s.i].Beatmaps.len() { return false }
+                    u.ladder.Rounds[s.i].Beatmaps[s.j].Mods = std.text.ascii_upper_str(text)
+                }
+            }
+            true
+        }
+        .Short => s.i < u.ladder.Teams.len() && u.ladder.rename(s.i, std.text.ascii_upper_str(text)),
+        _ => {
+            if s.i >= u.ladder.Teams.len() { return false }
+            match s.what {
+                .Name => { u.ladder.Teams[s.i].FullName = text.clone() }
+                .Flag => { u.ladder.Teams[s.i].FlagName = std.text.ascii_upper_str(text) }
+                .Seed => { u.ladder.Teams[s.i].Seed = text.clone() }
+                .Place => { u.ladder.Teams[s.i].LastYearPlacing = if text.is_empty() { .None } else { std.json.decode<Option<std.json.Value>>(std.json.encode(text.clone())) catch { std.json.Bad { .. } => .None } } }
+                .Player => {
+                    if s.j >= u.ladder.Teams[s.i].Players.len() { return false }
+                    u.ladder.Teams[s.i].Players[s.j].Username = text.clone()
+                }
+                .Rank => {
+                    if !counts || s.j >= u.ladder.Teams[s.i].Players.len() { return false }
+                    u.ladder.Teams[s.i].Players[s.j].Rank = if n == 0 { .None } else { .Some(n) }
+                }
+                _ => {
+                    if s.j >= u.ladder.Teams[s.i].SeedingResults.len() { return false }
+                    if s.what is .Proof {
+                        u.ladder.Teams[s.i].SeedingResults[s.j].Mod = std.text.ascii_upper_str(text)
+                        return true
+                    }
+                    if !counts { return false }
+                    if s.what is .ProofSeed {
+                        u.ladder.Teams[s.i].SeedingResults[s.j].Seed = n
+                        return true
+                    }
+                    if s.k >= u.ladder.Teams[s.i].SeedingResults[s.j].Beatmaps.len() { return false }
+                    match s.what {
+                        .ProofMap => { u.ladder.Teams[s.i].SeedingResults[s.j].Beatmaps[s.k].ID = n }
+                        .ProofScore => { u.ladder.Teams[s.i].SeedingResults[s.j].Beatmaps[s.k].Score = n }
+                        _ => { u.ladder.Teams[s.i].SeedingResults[s.j].Beatmaps[s.k].Seed = n }
+                    }
+                }
+            }
+            true
+        }
+    }
+}
+
+fn App.settle_cup(mut a: App) needs { Mac, std.sys.Fs } {
+    let .Some(s) = a.cup.typing.take() else { return }
+    let text = a.cup.text.clone()
+    if text == a.cup.reads(s, Mac.zone()) { return }
+    if !a.cup.writes(s, text, Mac.zone()) {
+        a.say(if s.what is .Short { "another team has this short name" } else if s.what is .When | .Starts { "write a date like 2027-01-31 18:30" } else { "type a number" })
+        return
+    }
+    if !(s.what is .Groups | .RedPoints | .BluePoints) { a.keep_cup() }
+}
+
+fn Cup.next_turn(mut u: Cup) {
+    let .Some(i) = u.ladder.now() else { return }
+    let (red, ban) = u.ladder.turn(i)
+    u.red = red
+    u.ban = ban
+}
+
+fn App.cup_soon(mut a: App, view: CupView, wait: f64) { if a.cup.ladder.AutoProgressScreens { a.cup.then = .Some((a.now + wait, view)) } }
+
+fn App.show_cup(mut a: App, view: CupView) {
+    a.cup.view = view
+    a.cup.scroll = 0.0
+    a.cup.then = .None
+    a.cup.asking = .None
+    a.cup.leading = .None
+    a.cup.came = a.now
+    a.cup.next_turn()
+}
+
+// The teams that are still to be drawn.
+pub fn Cup.undrawn(u: Cup) -> Vec<u64> { [i for i in 0..u.ladder.Teams.len() if !u.drawn.contains(i)] }
+
+pub fn Cup.told_groups(u: Cup) -> str {
+    let out = ""
+    for g in 0..u.groups {
+        out.push("Group ${group_name(g)}\n")
+        for i in 0..u.drawn.len() { if i % u.groups == g { out.push("${u.ladder.Teams[u.drawn[i]].FullName}\n") } }
+        out.push("\n")
+    }
+    out
+}
+
+pub fn group_name(g: u64) -> str {
+    let out = ""
+    std.text.push_scalar(mut out, 65 + (g % 26).to_u32())
+    if g >= 26 { "A$out" } else { out }
+}
+
+fn App.land_lot(mut a: App) needs { Mac, std.sys.Fs } {
+    a.cup.drawn.push(a.cup.lot)
+    a.cup.spins = 0.0
+    if a.cup.rest > 0 { a.cup.rest -= 1 }
+    if a.cup.rest > 0 { a.spin_lot() }
+    std.sys.Fs.write_atomic("${cup_folder(a.home)}/drawings_results.txt", std.bytes.of_str(a.cup.told_groups())) catch { std.sys.IoError { .. } => a.say("cannot save in ${cup_folder(a.home)}") }
+}
+
+fn App.spin_lot(mut a: App) {
+    let left = a.cup.undrawn()
+    if left.is_empty() {
+        a.cup.rest = 0
+        return
+    }
+    a.cup.lot = left[a.draw_lot() % left.len()]
+    a.cup.spins = a.now + (if a.cup.rest > 1 { SPINNING / 3.0 } else { SPINNING })
+}
+
+fn App.do_cup(mut a: App, act: CupAct) needs { Mac, std.sys.Fs } {
+    let doomed = a.cup.doomed
+    a.cup.doomed = .Nothing
+    let sure = match act { .DropTeam(_) | .DropRound(_) | .DropMatch(_) | .Fresh | .Again | .Take(_) => true, _ => false }
+    if sure && doomed != act {
+        a.cup.doomed = act
+        return
+    }
+    let saves = true
+    let t = a.cup.team
+    let r = a.cup.round
+    match act {
+        .Nothing => { saves = false }
+        .Leave => {
+            a.go(.Menu)
+            saves = false
+        }
+        .Hide => {
+            a.cup.hidden = !a.cup.hidden
+            saves = false
+        }
+        .View(v) => {
+            a.show_cup(v)
+            saves = false
+        }
+        .Field(s) => {
+            a.cup.typing = .Some(s)
+            a.cup.text = a.cup.reads(s, Mac.zone())
+            saves = false
+        }
+        .Team(i) => {
+            a.cup.team = i
+            a.cup.scroll = 0.0
+            a.cup.came = a.now
+            saves = false
+        }
+        .Round(i) => {
+            a.cup.round = i
+            a.cup.scroll = 0.0
+            saves = false
+        }
+        .Match(i) => {
+            saves = false
+            if a.cup.leading is .Some(losers) && a.cup.match() is .Some(from) {
+                a.cup.ladder.lead(from, .Some(i), losers)
+                a.cup.leading = .None
+                saves = true
+            } else {
+                a.cup.picked = .Some(a.cup.ladder.Matches[i].ID)
+                a.cup.asking = .None
+            }
+        }
+        .AddTeam => {
+            a.cup.ladder.Teams.push(CupTeam {})
+            a.cup.team = a.cup.ladder.Teams.len() - 1
+            a.do_cup(.Field(CupSlot { what: .Name, i: a.cup.team }))
+        }
+        .DropTeam(i) => {
+            a.cup.ladder.drop_team(i)
+            a.cup.team = if i > 0 { i - 1 } else { 0 }
+            a.cup.drawn = []
+        }
+        .AddPlayer => {
+            a.cup.ladder.Teams[t].Players.push(CupPlayer {})
+            a.do_cup(.Field(CupSlot { what: .Player, i: t, j: a.cup.ladder.Teams[t].Players.len() - 1 }))
+        }
+        .DropPlayer(j) => { a.cup.ladder.Teams[t].Players = [a.cup.ladder.Teams[t].Players[k].clone() for k in 0..a.cup.ladder.Teams[t].Players.len() if k != j] }
+        .AddSeeding => { a.cup.ladder.Teams[t].SeedingResults.push(CupSeeding { Mod: "NM" }) }
+        .DropSeeding(j) => { a.cup.ladder.Teams[t].SeedingResults = [a.cup.ladder.Teams[t].SeedingResults[k].clone() for k in 0..a.cup.ladder.Teams[t].SeedingResults.len() if k != j] }
+        .AddProof(j) => { a.cup.ladder.Teams[t].SeedingResults[j].Beatmaps.push(CupProof {}) }
+        .DropProof(j, k) => { a.cup.ladder.Teams[t].SeedingResults[j].Beatmaps = [a.cup.ladder.Teams[t].SeedingResults[j].Beatmaps[n].clone() for n in 0..a.cup.ladder.Teams[t].SeedingResults[j].Beatmaps.len() if n != k] }
+        .AddRound => {
+            a.cup.ladder.Rounds.push(CupRound { StartDate: date_of(Mac.wall()) })
+            a.cup.round = a.cup.ladder.Rounds.len() - 1
+            a.do_cup(.Field(CupSlot { what: .Title, i: a.cup.round }))
+        }
+        .DropRound(i) => {
+            a.cup.ladder.Rounds = [a.cup.ladder.Rounds[k].clone() for k in 0..a.cup.ladder.Rounds.len() if k != i]
+            a.cup.round = if i > 0 { i - 1 } else { 0 }
+        }
+        .AddMap => { a.cup.ladder.Rounds[r].Beatmaps.push(CupMap { ID: if a.library.songs.is_empty() { 0 } else { a.library.songs[a.song].charts[a.chart].online }, Mods: "NM" }) }
+        .DropMap(j) => { a.cup.ladder.Rounds[r].Beatmaps = [a.cup.ladder.Rounds[r].Beatmaps[k].clone() for k in 0..a.cup.ladder.Rounds[r].Beatmaps.len() if k != j] }
+        .Best(by) => { a.cup.ladder.Rounds[r].BestOf = std.num.min(std.num.max(a.cup.ladder.Rounds[r].BestOf + by, 1), 23) }
+        .Bans(by) => { a.cup.ladder.Rounds[r].BanCount = std.num.min(std.num.max(a.cup.ladder.Rounds[r].BanCount + by, 0), 5) }
+        .AddMatch => {
+            let at = CupPoint { X: ((200.0 - a.cup.pan.x) / a.cup.zoom).to_i64(), Y: ((200.0 - a.cup.pan.y) / a.cup.zoom).to_i64() }
+            while a.cup.ladder.Matches.any({ m => m.Position.X == at.X && m.Position.Y == at.Y }) { at.Y += 70 }
+            let i = a.cup.ladder.add_match(at, date_of(Mac.wall()))
+            a.cup.picked = .Some(a.cup.ladder.Matches[i].ID)
+        }
+        .DropMatch(i) => {
+            a.cup.ladder.drop_match(i)
+            a.cup.picked = .None
+        }
+        .Ask(red) => {
+            a.cup.asking = if a.cup.asking == .Some(red) { .None } else { .Some(red) }
+            saves = false
+        }
+        .Choose(i) => a.put_team(.Some(a.cup.ladder.Teams[i].Acronym.clone())),
+        .Empty => a.put_team(.None),
+        .Lead(losers) => if a.cup.match() is .Some(i) {
+            a.cup.leading = .None
+            if a.cup.ladder.next_of(i, losers) is .Some(_) { a.cup.ladder.lead(i, .None, losers) } else {
+                a.cup.leading = .Some(losers)
+                saves = false
+            }
+        },
+        .Done(i) => a.cup.ladder.finish(i, !a.cup.ladder.Matches[i].Completed),
+        .Lower(i) => { a.cup.ladder.Matches[i].Losers = !a.cup.ladder.Matches[i].Losers }
+        .Now(i) => {
+            a.cup.ladder.make_current(i)
+            a.cup.red_points = 0
+            a.cup.blue_points = 0
+            a.cup.next_turn()
+        }
+        .Within(k) => if a.cup.match() is .Some(i) {
+            let id = a.cup.ladder.Matches[i].ID
+            a.cup.ladder.put_in_round(i, if a.cup.ladder.Rounds[k].Matches.contains(id) { .None } else { .Some(k) })
+        },
+        .Point(red, more) => if a.cup.match() is .Some(i) {
+            a.cup.ladder.score(i, red, more)
+            a.cup.red_points = 0
+            a.cup.blue_points = 0
+            if more > 0 && !(a.cup.view is .Bracket) { a.cup_soon(if a.cup.ladder.Matches[i].Completed { .Winner } else { .Pool }, 4.0) }
+        },
+        .Side(red) => {
+            a.cup.red = red
+            saves = false
+        }
+        .Ban(yes) => {
+            a.cup.ban = yes
+            saves = false
+        }
+        .Map(id) => if a.cup.ladder.now() is .Some(i) {
+            if a.cup.ladder.Matches[i].chosen(id) is .Some(_) { a.cup.ladder.free_map(i, id) } else {
+                a.cup.ladder.choose_map(i, id, a.cup.red, a.cup.ban)
+                if !a.cup.ban { a.cup_soon(.Stage, 5.0) }
+            }
+            a.cup.next_turn()
+        },
+        .Again => if a.cup.match() is .Some(i) {
+            a.cup.ladder.start_over(i)
+            a.cup.red_points = 0
+            a.cup.blue_points = 0
+            a.cup.next_turn()
+        },
+        .Warm => {
+            a.cup.warm = !a.cup.warm
+            saves = false
+        }
+        .Red(yes) => {
+            a.cup.shown = yes
+            a.cup.came = a.now
+            saves = false
+        }
+        .Own(_) => { saves = false }
+        .Size(by) => { a.cup.ladder.PlayersPerTeam = std.num.min(std.num.max(a.cup.ladder.PlayersPerTeam + by, 1), 8) }
+        .Auto => { a.cup.ladder.AutoProgressScreens = !a.cup.ladder.AutoProgressScreens }
+        .Split => { a.cup.ladder.SplitMapPoolByMods = !a.cup.ladder.SplitMapPoolByMods }
+        .Seeds => { a.cup.ladder.DisplayTeamSeeds = !a.cup.ladder.DisplayTeamSeeds }
+        .Take(i) => {
+            a.bring_cup(a.cup.others[i].clone())
+            saves = false
+        }
+        .Folder => {
+            a.keep_cup()
+            Mac.reveal(std.bytes.of_str(cup_folder(a.home)))
+            saves = false
+        }
+        .Fresh => {
+            let kept = a.cup.ladder.Ruleset.clone()
+            a.cup.ladder = Ladder { Ruleset: kept }
+            a.cup.picked = .None
+            a.cup.drawn = []
+            a.cup.team = 0
+            a.cup.round = 0
+        }
+        .Draw | .DrawAll => {
+            saves = false
+            if a.cup.spins == 0.0 {
+                a.cup.rest = if act is .Draw { 1 } else { a.cup.undrawn().len() }
+                a.spin_lot()
+            }
+        }
+        .Redraw => {
+            a.cup.drawn = []
+            a.cup.spins = 0.0
+            a.cup.rest = 0
+            saves = false
+        }
+        .PlayMap => {
+            saves = false
+            if a.cup_map() is .Some(m) {
+                if a.cup.known.lookup(m.ID) is .Some(at) {
+                    a.choose(at.0, at.1)
+                    a.go(.Select)
+                } else { a.say("you do not have this map") }
+            }
+        }
+    }
+    if saves { a.keep_cup() }
+}
+
+fn App.put_team(mut a: App, short: Option<str>) {
+    let .Some(red) = a.cup.asking.take() else { return }
+    let .Some(i) = a.cup.match() else { return }
+    if red { a.cup.ladder.Matches[i].Team1Acronym = short.clone() } else { a.cup.ladder.Matches[i].Team2Acronym = short.clone() }
+}
+
+// The map that is played now: the last one that was picked.
+fn App.cup_map(a: App) -> Option<CupMap> {
+    let l = a.cup.ladder
+    let .Some(i) = l.now() else { return .None }
+    let .Some(r) = l.round_of(l.Matches[i].ID) else { return .None }
+    let found: Option<i64> = .None
+    for c in l.Matches[i].PicksBans { if c.Type == PICK { found = .Some(c.BeatmapID) } }
+    for m in l.Rounds[r].Beatmaps { if found == .Some(m.ID) { return .Some(m.clone()) } }
+    .None
+}
+
+fn App.touch_cup(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    match t.kind {
+        MOVED => if a.cup.held is .Some(from) { a.drag_cup(from) },
+        RELEASED => if t.code == MOUSE {
+            if a.cup.shifted { a.keep_cup() }
+            a.cup.held = .None
+            a.cup.shifted = false
+        },
+        SCROLLED => if a.cup.view is .Bracket && a.pointer.x > a.cup_left() {
+            let was = a.cup.zoom
+            a.cup.zoom = (was * (1.0 + t.y * 0.004)).clamp(0.3, 2.0)
+            let at = P { x: a.pointer.x - a.cup_left(), y: a.pointer.y }
+            a.cup.pan = P { x: at.x - (at.x - a.cup.pan.x) * a.cup.zoom / was, y: at.y - (at.y - a.cup.pan.y) * a.cup.zoom / was }
+        } else { a.cup.scroll = (a.cup.scroll - t.y).clamp(0.0, (a.cup_end(r) - r.h).max(0.0)) },
+        TYPED => if a.cup.typing is .Some(_) && t.code >= 32 && a.cup.text.len() < CUP_ROOM { std.text.push_scalar(mut a.cup.text, t.code) },
+        PRESSED => match t.code {
+            ESCAPE => if a.cup.typing is .Some(_) { a.cup.typing = .None } else if a.cup.asking is .Some(_) || a.cup.leading is .Some(_) {
+                a.cup.asking = .None
+                a.cup.leading = .None
+            } else if a.cup.hidden { a.cup.hidden = false } else { a.go(.Menu) },
+            ENTER | KEYPAD_ENTER => a.settle_cup(),
+            TAB => if a.cup.typing is .Some(_) { a.next_field(r) } else { a.do_cup(.Hide) },
+            BACKSPACE => if a.cup.typing is .Some(_) {
+                let end: u64 = 0
+                for (at, _) in a.cup.text.char_indices() { end = at }
+                a.cup.text = a.cup.text[..end].clone()
+            },
+            MOUSE => a.click_cup(r),
+            _ => {}
+        },
+        _ => {}
+    }
+}
+
+// Tab goes on to the next field of the screen.
+fn App.next_field(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    let was = a.cup.typing
+    a.settle_cup()
+    let found = false
+    for b in a.cup_bits(r) {
+        let .Field(s) = b.act else { continue }
+        if found {
+            a.do_cup(b.act)
+            return
+        }
+        found = was == .Some(s)
+    }
+}
+
+fn App.click_cup(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
+    a.settle_cup()
+    a.cup.held = .None
+    let all = a.cup_bits(r)
+    for i in 0..all.len() {
+        let b = all[all.len() - 1 - i]
+        if !b.area.holds(a.pointer) || (a.cup.view is .Setup | .Teams | .Rounds && a.pointer.y < 56.0 && b.area.x > a.cup_left()) { continue }
+        if b.act is .Match(k) { if a.cup.leading is .None { a.cup.held = .Some(P { x: a.pointer.x - a.cup.ladder.Matches[k].Position.X.to_f32() * a.cup.zoom, y: a.pointer.y - a.cup.ladder.Matches[k].Position.Y.to_f32() * a.cup.zoom }) } }
+        a.do_cup(b.act)
+        return
+    }
+    a.cup.doomed = .Nothing
+    if a.cup.view is .Bracket && a.pointer.x > a.cup_left() {
+        a.cup.picked = .None
+        a.cup.leading = .None
+        a.cup.held = .Some(P { x: a.pointer.x - a.cup.pan.x, y: a.pointer.y - a.cup.pan.y })
+    }
+}
+
+fn App.drag_cup(mut a: App, from: P) {
+    if !(a.cup.view is .Bracket) { return }
+    if a.cup.match() is .Some(i) {
+        let to = CupPoint { X: ((a.pointer.x - from.x) / a.cup.zoom / 10.0).round().to_i64() * 10, Y: ((a.pointer.y - from.y) / a.cup.zoom / 10.0).round().to_i64() * 10 }
+        if to.X == a.cup.ladder.Matches[i].Position.X && to.Y == a.cup.ladder.Matches[i].Position.Y { return }
+        a.cup.ladder.Matches[i].Position = to
+        a.cup.shifted = true
+    } else { a.cup.pan = P { x: a.pointer.x - from.x, y: a.pointer.y - from.y } }
+}

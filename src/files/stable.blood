@@ -59,7 +59,8 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
         let (beat, at) = (t.real()?, t.real()?)
         if t.take(1)?[0] != 0 && beat > 0.0 { beats.push(Beat { at, length: beat.clamp(6.0, 60000.0) }) }
     }
-    let _ = t.take(22)?
+    let online = t.int()?.to_i32().to_i64()
+    let _ = t.take(18)?
     let mode = t.take(1)?[0]
     let source = t.text()?
     let tags = t.text()?
@@ -70,7 +71,7 @@ fn Tape.entry(mut t: Tape, version: u32) -> Entry fails { BadReplay } {
     let _ = t.take(1)?
     let folder = t.text()?.replace("\\", "/").trim()
     let _ = t.take(if version < WITH_STARS { 20 } else { 18 })?
-    Entry { title, artist, mapper, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5, played: if unplayed { 0 } else { std.num.max(played, 0) }, mode: mode.to_u64(), lanes: if mode == 3 { lanes_in(four[1]) } else { 0 }, status, level: Level { approach: four[0], size: four[1], drain: four[2], hard: four[3] }, audio, preview }, own_title, own_artist, source, tags }
+    Entry { title, artist, mapper, added, folder, file, mode, chart: Chart { name, stars, length, bpm: tempo(beats, length), hash: md5.clone(), md5, played: if unplayed { 0 } else { std.num.max(played, 0) }, mode: mode.to_u64(), lanes: if mode == 3 { lanes_in(four[1]) } else { 0 }, status, level: Level { approach: four[0], size: four[1], drain: four[2], hard: four[3] }, audio, preview, online }, own_title, own_artist, source, tags }
 }
 
 pub fn read_list(bytes: [u8], songs: str) -> Vec<Song> fails { BadReplay } {

@@ -1,0 +1,72 @@
+namespace bloosu
+
+const CUP: str = "{\"Ruleset\":{\"ShortName\":\"osu\",\"OnlineID\":0},\"Matches\":[{\"ID\":1,\"Team1Acronym\":\"JPN\",\"Team1Score\":2,\"Team2Acronym\":\"KOR\",\"Team2Score\":0,\"PicksBans\":[{\"Team\":\"Blue\",\"Type\":\"Ban\",\"BeatmapID\":75}],\"Current\":true,\"Date\":\"2027-01-02T15:00:00+00:00\",\"Position\":{\"X\":10,\"Y\":20},\"WinnerColour\":\"Blue\"},{\"ID\":2,\"Team1Score\":null,\"Losers\":true,\"Position\":{\"Y\":90}},{\"ID\":3,\"Position\":{}}],\"Rounds\":[{\"Name\":\"Finals\",\"BestOf\":5,\"BanCount\":1,\"Beatmaps\":[{\"ID\":75,\"Mods\":\"HD\",\"Beatmap\":{\"OnlineID\":75,\"Metadata\":{\"Title\":\"DISCO PRINCE\"}}}],\"StartDate\":\"2027-01-01T20:58:59.566143+00:00\",\"Matches\":[1]}],\"Teams\":[{\"FullName\":\"Japan\",\"FlagName\":\"JP\",\"Acronym\":\"JPN\",\"Seed\":\"1\",\"LastYearPlacing\":3,\"AverageRank\":5.0,\"Players\":[{\"id\":2,\"Username\":\"a\",\"Rank\":5},{\"id\":3,\"Username\":\"b\",\"Rank\":10},{\"id\":4,\"Username\":\"c\"}]},{\"FullName\":\"Korea\",\"Acronym\":\"KOR\",\"LastYearPlacing\":\"N/A\"}],\"Progressions\":[{\"SourceID\":1,\"TargetID\":3},{\"SourceID\":1,\"TargetID\":2,\"Losers\":true}],\"PlayersPerTeam\":2}"
+
+fn cup() -> Ladder fails { std.json.Bad } { std.json.decode<Ladder>(CUP)? }
+
+test "a bracket of osu!lazer is read, and nothing is lost when it is written" {
+    let l = cup()?
+    assert l.Matches.len() == 3 && l.Matches[0].Position.X == 10 && l.Matches[1].Position.X == 0 && l.Matches[1].Team1Score is .None && l.Matches[1].Losers
+    assert l.Teams[0].last_year() == "3" && l.Teams[1].last_year() == "" && l.Teams[0].average() == .Some(7.5) && l.Teams[1].average() is .None
+    assert l.PlayersPerTeam == 2 && l.ChromaKeyWidth == 1024 && l.now() == .Some(0u64) && l.goal(0) == 3 && l.goal(1) == 0
+    let text = std.json.encode_pretty(l)
+    assert text.contains("DISCO PRINCE") && text.contains("\"ShortName\"")
+    let again = std.json.decode<Ladder>(text)?
+    assert std.json.encode_pretty(again) == text
+}
+
+test "a match that is won takes its teams to the next ones, and back" {
+    let l = cup()?
+    l.score(0, true, 1)
+    assert l.Matches[0].Completed && l.Matches[0].won_by() == .Some(true) && l.Matches[0].points(true) == 3
+    assert l.Matches[2].Team1Acronym == .Some("JPN") && l.Matches[1].Team1Acronym == .Some("KOR")
+    l.score(0, true, 1)
+    assert l.Matches[0].points(true) == 3 && l.Matches[2].Team2Acronym is .None
+    l.score(0, true, -1)
+    assert !l.Matches[0].Completed && l.Matches[2].Team1Acronym is .None && l.Matches[1].Team1Acronym is .None
+    l.score(0, true, 1)
+    l.start_over(0)
+    assert l.Matches[0].PicksBans.is_empty() && l.Matches[0].points(true) == 0 && l.Matches[2].Team1Acronym is .None
+}
+
+test "the upper of two matches gives the first team" {
+    let l = cup()?
+    let low = l.add_match(CupPoint { X: 0, Y: 300 }, NO_DATE)
+    l.Matches[low].Team1Acronym = .Some("USA")
+    l.Matches[low].Team1Score = .Some(1)
+    l.lead(low, .Some(2), false)
+    l.finish(low, true)
+    assert l.Matches[low].ID == 4 && l.Matches[2].Team1Acronym is .None && l.Matches[2].Team2Acronym == .Some("USA") && l.next_of(low, false) == .Some(2u64)
+    l.score(0, true, 1)
+    assert l.Matches[2].Team1Acronym == .Some("JPN")
+    l.lead(low, .None, false)
+    assert l.Matches[2].Team2Acronym is .None && l.next_of(low, false) is .None
+    l.drop_match(0)
+    assert l.Matches.len() == 3 && l.Progressions.is_empty() && l.Rounds[0].Matches.is_empty()
+}
+
+test "the teams take turns, and the bans come first" {
+    let l = cup()?
+    assert l.turn(0) == (true, true)
+    l.choose_map(0, 80, true, true)
+    assert l.turn(0) == (false, false)
+    l.choose_map(0, 80, false, false)
+    assert l.Matches[0].PicksBans.len() == 2 && l.Matches[0].chosen(80) == .Some(1u64)
+    l.free_map(0, 80)
+    assert l.Matches[0].chosen(80) is .None && l.Matches[0].chosen(75) is .Some(_)
+}
+
+test "a team keeps its matches under another name, and leaves them when it goes" {
+    let l = cup()?
+    assert !l.rename(0, "KOR") && l.rename(0, "JP") && l.Matches[0].Team1Acronym == .Some("JP") && l.team(.Some("JP")) == .Some(0u64)
+    l.drop_team(0)
+    assert l.Teams.len() == 1 && l.Matches[0].Team1Acronym is .None && l.Matches[0].Team2Acronym == .Some("KOR")
+    l.make_current(1)
+    assert l.now() == .Some(1u64) && !l.Matches[0].Current && l.Matches[1].Team1Score == .Some(0i64)
+}
+
+test "dates as they are written and as they are kept" {
+    assert seconds_of("2027-01-02T15:00:00+00:00") == 1798902000 && seconds_of("2027-01-02T07:00:00-08:00") == 1798902000 && seconds_of("?") == 0
+    assert read_date("2027-01-02 15:00", 0) == .Some(1798902000i64) && read_date("2027-01-02 16:00", 3600) == .Some(1798902000i64) && read_date("soon", 0) is .None
+    assert told_date(1798902000, 3600) == "2027-01-02 16:00" && seconds_of(date_of(1798902000)) == 1798902000
+}

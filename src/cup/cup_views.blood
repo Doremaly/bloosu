@@ -1,0 +1,710 @@
+namespace bloosu
+
+const TEAM_RED: u32 = 0xFFE0434F
+const TEAM_BLUE: u32 = 0xFF3F74E0
+const CHROMA: u32 = 0xFF00B140
+const CUP_LINE: f32 = 34.0
+const MOD_ORDER: [str; 7] = ["NM", "HD", "HR", "DT", "FM", "EZ", "TB"]
+
+fn App.cup_left(a: App) -> f32 { if a.cup.hidden { 0.0 } else { CUP_NAV } }
+
+fn mod_tone(mods: str) -> u32 {
+    match mods {
+        "HD" => 0xFFF2C94C,
+        "HR" => 0xFFFF5A5A,
+        "DT" | "NC" => 0xFFB07CFF,
+        "FM" => 0xFF5CC8F2,
+        "EZ" => 0xFF6BC94F,
+        "TB" => 0xFFFF66AB,
+        _ => 0xFFB8AEB1,
+    }
+}
+
+// A column that is filled from the top.
+struct CupColumn { x: f32, y: f32, w: f32, out: Vec<CupBit> = [] }
+
+fn CupColumn.put(mut k: CupColumn, move b: CupBit, tall: f32) {
+    b.area = Area { x: k.x, y: k.y, w: k.w, h: tall }
+    k.out.push(move b)
+    k.y += tall + 6.0
+}
+
+fn CupColumn.field(mut k: CupColumn, label: str, s: CupSlot) { k.put(CupBit { act: .Field(s), label: label.clone(), look: .Field }, CUP_LINE) }
+
+fn CupColumn.button(mut k: CupColumn, text: str, act: CupAct, on: bool) { k.put(CupBit { act, text: text.clone(), on }, CUP_LINE) }
+
+// Several in one line, each as wide as its part of the whole.
+fn CupColumn.line(mut k: CupColumn, move all: Vec<(f32, CupBit)>) {
+    let sum: f32 = 0.0
+    for (part, _) in all { sum += part }
+    let x = k.x
+    let room = k.w - 6.0 * (all.len() - 1).to_f32()
+    for (part, b) in all {
+        let w = room * part / sum
+        k.out.push(CupBit { area: Area { x, y: k.y, w, h: CUP_LINE }, act: b.act, text: b.text.clone(), label: b.label.clone(), look: b.look, on: b.on, tone: b.tone })
+        x += w + 6.0
+    }
+    k.y += CUP_LINE + 6.0
+}
+
+fn CupColumn.more_less(mut k: CupColumn, label: str, less: CupAct, more: CupAct) { k.line([(6.0, CupBit { act: .Nothing, text: label.clone(), look: .Ghost }), (1.0, CupBit { act: less, text: "–" }), (1.0, CupBit { act: more, text: "+" })]) }
+
+fn cup_field(label: str, s: CupSlot) -> CupBit { CupBit { act: .Field(s), label: label.clone(), look: .Field } }
+
+fn cup_close(act: CupAct) -> CupBit { CupBit { act, text: "×" } }
+
+fn Ladder.told_team(l: Ladder, short: Option<str>) -> str {
+    let .Some(i) = l.team(short) else { return if short is .Some(s) { s.clone() } else { "–" } }
+    if l.Teams[i].FullName.is_empty() { l.Teams[i].Acronym.clone() } else { l.Teams[i].FullName.clone() }
+}
+
+fn App.cup_bits(a: App, r: Room) -> Vec<CupBit> {
+    let u = a.cup
+    let l = u.ladder
+    let out: Vec<CupBit> = []
+    let left = a.cup_left()
+    let wide = r.w - left
+    let top = 76.0 - u.scroll
+    match u.view {
+        .Setup => {
+            let k = CupColumn { x: left + 40.0, y: top, w: (wide - 80.0).min(620.0) }
+            k.more_less("Players in a team: ${l.PlayersPerTeam}", .Size(-1), .Size(1))
+            k.field("Width of the green area for the games", CupSlot { what: .Chroma })
+            k.button("Go on to the next screen by itself", .Auto, l.AutoProgressScreens)
+            k.button("Sort the map pool by mods", .Split, l.SplitMapPoolByMods)
+            k.button("Show the seeds of the teams", .Seeds, l.DisplayTeamSeeds)
+            k.y += 14.0
+            k.button("Show the files of this tournament", .Folder, false)
+            for i in 0..u.others.len() {
+                let all = u.others[i].split("/")
+                k.button("Take the tournament \"${all[all.len() - 2]}\" of osu!lazer", .Take(i), false)
+            }
+            k.button("Start a new tournament", .Fresh, false)
+            out = k.out
+        }
+        .Teams => {
+            let k = CupColumn { x: left + 24.0, y: top, w: 250.0 }
+            for i in 0..l.Teams.len() { k.put(CupBit { act: .Team(i), text: as_is(if l.Teams[i].FullName.is_empty() { l.Teams[i].Acronym } else { l.Teams[i].FullName }), label: as_is(l.Teams[i].Acronym), look: .Row, on: i == u.team }, CUP_LINE) }
+            k.button("Add a team", .AddTeam, false)
+            out = k.out
+            if u.team < l.Teams.len() {
+                let i = u.team
+                let t = l.Teams[i]
+                let e = CupColumn { x: left + 300.0, y: top, w: (wide - 324.0).min(700.0) }
+                e.field("Name", CupSlot { what: .Name, i })
+                e.line([(1.0, cup_field("Short name", CupSlot { what: .Short, i })), (1.0, cup_field("Flag", CupSlot { what: .Flag, i }))])
+                e.line([(1.0, cup_field("Seed", CupSlot { what: .Seed, i })), (1.0, cup_field("Place last year", CupSlot { what: .Place, i }))])
+                e.y += 10.0
+                for j in 0..t.Players.len() { e.line([(8.0, cup_field("Player", CupSlot { what: .Player, i, j })), (4.0, cup_field("Rank", CupSlot { what: .Rank, i, j })), (1.0, cup_close(.DropPlayer(j)))]) }
+                e.button("Add a player", .AddPlayer, false)
+                e.y += 10.0
+                for j in 0..t.SeedingResults.len() {
+                    e.line([(5.0, cup_field("Seeding for", CupSlot { what: .Proof, i, j })), (4.0, cup_field("Place", CupSlot { what: .ProofSeed, i, j })), (3.0, CupBit { act: .AddProof(j), text: "Add a map" }), (1.0, cup_close(.DropSeeding(j)))])
+                    for k in 0..t.SeedingResults[j].Beatmaps.len() { e.line([(4.0, cup_field("Map", CupSlot { what: .ProofMap, i, j, k })), (5.0, cup_field("Score", CupSlot { what: .ProofScore, i, j, k })), (3.0, cup_field("Place", CupSlot { what: .ProofPlace, i, j, k })), (1.0, cup_close(.DropProof(j, k)))]) }
+                }
+                e.button("Add seeding results", .AddSeeding, false)
+                e.y += 10.0
+                e.button("Delete this team", .DropTeam(i), false)
+                for b in e.out { out.push(b.clone()) }
+            }
+        }
+        .Rounds => {
+            let k = CupColumn { x: left + 24.0, y: top, w: 250.0 }
+            for i in 0..l.Rounds.len() { k.put(CupBit { act: .Round(i), text: as_is(l.Rounds[i].Name), look: .Row, on: i == u.round }, CUP_LINE) }
+            k.button("Add a round", .AddRound, false)
+            out = k.out
+            if u.round < l.Rounds.len() {
+                let i = u.round
+                let e = CupColumn { x: left + 300.0, y: top, w: (wide - 324.0).min(700.0) }
+                e.field("Name", CupSlot { what: .Title, i })
+                e.field("Description", CupSlot { what: .Told, i })
+                e.field("Starts", CupSlot { what: .Starts, i })
+                e.more_less("Best of ${l.Rounds[i].BestOf}", .Best(-2), .Best(2))
+                e.more_less("Bans for each team: ${l.Rounds[i].BanCount}", .Bans(-1), .Bans(1))
+                e.y += 10.0
+                for j in 0..l.Rounds[i].Beatmaps.len() { e.line([(3.0, cup_field("Map", CupSlot { what: .Pool, i, j })), (2.0, cup_field("Mods", CupSlot { what: .PoolMods, i, j })), (6.0, CupBit { act: .Nothing, text: as_is(a.cup_title(l.Rounds[i].Beatmaps[j])), look: .Ghost }), (0.6, cup_close(.DropMap(j)))]) }
+                e.button("Add the map that is chosen in song select", .AddMap, false)
+                e.y += 10.0
+                e.button("Delete this round", .DropRound(i), false)
+                for b in e.out { out.push(b.clone()) }
+            }
+        }
+        .Bracket => {
+            for i in 0..l.Matches.len() { out.push(CupBit { area: a.match_area(i), act: .Match(i), look: .Ghost }) }
+            if !u.hidden {
+                let k = CupColumn { x: r.w - CUP_SIDE + 16.0, y: 20.0, w: CUP_SIDE - 32.0 }
+                out.push(CupBit { area: Area { x: r.w - CUP_SIDE, y: 0.0, w: CUP_SIDE, h: r.h }, act: .Nothing, look: .Ghost })
+                if u.asking is .Some(_) {
+                    k.button("No team yet", .Empty, false)
+                    for i in 0..l.Teams.len() { k.put(CupBit { act: .Choose(i), text: as_is(l.told_team(.Some(l.Teams[i].Acronym.clone()))), label: as_is(l.Teams[i].Acronym), look: .Row }, 27.0) }
+                } else if u.match() is .Some(i) {
+                    let m = l.Matches[i]
+                    k.put(CupBit { act: .Ask(true), text: as_is(l.told_team(m.Team1Acronym.clone())), label: "Red", look: .Row, tone: TEAM_RED }, CUP_LINE)
+                    k.line([(1.0, CupBit { act: .Point(true, -1), text: "–" }), (2.0, CupBit { act: .Nothing, text: "${m.points(true)}", look: .Ghost }), (1.0, CupBit { act: .Point(true, 1), text: "+" })])
+                    k.put(CupBit { act: .Ask(false), text: as_is(l.told_team(m.Team2Acronym.clone())), label: "Blue", look: .Row, tone: TEAM_BLUE }, CUP_LINE)
+                    k.line([(1.0, CupBit { act: .Point(false, -1), text: "–" }), (2.0, CupBit { act: .Nothing, text: "${m.points(false)}", look: .Ghost }), (1.0, CupBit { act: .Point(false, 1), text: "+" })])
+                    k.field("Starts", CupSlot { what: .When, i })
+                    k.button("This match is played now", .Now(i), m.Current)
+                    k.button("This match is over", .Done(i), m.Completed)
+                    k.button("In the bracket of the losers", .Lower(i), m.Losers)
+                    k.button(if u.leading == .Some(false) { "Click the match that follows" } else if l.next_of(i, false) is .Some(_) { "The winner goes nowhere" } else { "The winner goes to…" }, .Lead(false), u.leading == .Some(false))
+                    k.button(if u.leading == .Some(true) { "Click the match that follows" } else if l.next_of(i, true) is .Some(_) { "The loser goes nowhere" } else { "The loser goes to…" }, .Lead(true), u.leading == .Some(true))
+                    for n in 0..l.Rounds.len() { k.put(CupBit { act: .Within(n), text: as_is(l.Rounds[n].Name), on: l.Rounds[n].Matches.contains(m.ID) }, 27.0) }
+                    k.button("Delete this match", .DropMatch(i), false)
+                }
+                k.button("Add a match", .AddMatch, false)
+                for b in k.out { out.push(b.clone()) }
+            }
+        }
+        .Pool => {
+            let all = a.pool_cards(r)
+            for (m, area) in all { out.push(CupBit { area, act: .Map(m.ID), look: .Ghost }) }
+        }
+        .Drawing if !u.hidden => {
+            let k = CupColumn { x: left + 32.0, y: 64.0, w: wide - 64.0 }
+            k.line([(1.0, cup_field("Groups", CupSlot { what: .Groups })), (1.0, CupBit { act: .Draw, text: "Draw a team" }), (1.0, CupBit { act: .DrawAll, text: "Draw them all" }), (1.0, CupBit { act: .Redraw, text: "Start the drawing over" })])
+            out = k.out
+        }
+        _ => {}
+    }
+    if u.hidden { return out }
+    out.push(CupBit { area: Area { x: 0.0, y: 0.0, w: CUP_NAV, h: r.h }, act: .Nothing, look: .Ghost })
+    let nav = CupColumn { x: 10.0, y: 12.0, w: CUP_NAV - 20.0 }
+    let tall = ((r.h - 380.0) / 12.0 - 6.0).clamp(17.0, 29.0)
+    for (view, name) in CUP_VIEWS { nav.put(CupBit { act: .View(view), text: name.clone(), look: .Row, on: view == u.view }, tall) }
+    nav.y += 8.0
+    match u.view {
+        .Pool | .Stage | .Winner if u.match() is .Some(_) => {
+            if u.view is .Pool {
+                nav.line([(1.0, CupBit { act: .Side(true), text: "Red", on: u.red, tone: TEAM_RED }), (1.0, CupBit { act: .Side(false), text: "Blue", on: !u.red, tone: TEAM_BLUE })])
+                nav.line([(1.0, CupBit { act: .Ban(true), text: "Ban", on: u.ban }), (1.0, CupBit { act: .Ban(false), text: "Pick", on: !u.ban })])
+            }
+            nav.line([(1.0, CupBit { act: .Point(true, -1), text: "–" }), (2.0, CupBit { act: .Point(true, 1), text: "Red +1", tone: TEAM_RED })])
+            nav.line([(1.0, CupBit { act: .Point(false, -1), text: "–" }), (2.0, CupBit { act: .Point(false, 1), text: "Blue +1", tone: TEAM_BLUE })])
+            if u.view is .Stage {
+                nav.field("Red", CupSlot { what: .RedPoints })
+                nav.field("Blue", CupSlot { what: .BluePoints })
+                nav.button("Warmup", .Warm, u.warm)
+            }
+            nav.button("Start the match over", .Again, false)
+        }
+        .Seeding => nav.line([(1.0, CupBit { act: .Red(true), text: "Red", on: u.shown, tone: TEAM_RED }), (1.0, CupBit { act: .Red(false), text: "Blue", on: !u.shown, tone: TEAM_BLUE })]),
+        .Showcase => nav.button("Go to this map", .PlayMap, false),
+        _ => {}
+    }
+    for b in nav.out { out.push(b.clone()) }
+    out.push(CupBit { area: Area { x: 10.0, y: r.h - 84.0, w: CUP_NAV - 20.0, h: 32.0 }, act: .Hide, text: "Hide this (Tab)" })
+    out.push(CupBit { area: Area { x: 10.0, y: r.h - 44.0, w: CUP_NAV - 20.0, h: 32.0 }, act: .Leave, text: "back" })
+    out
+}
+
+// How far down the screen goes, for the wheel.
+fn App.cup_end(a: App, r: Room) -> f32 {
+    let end: f32 = 0.0
+    if a.cup.view is .Setup | .Teams | .Rounds { for b in a.cup_bits(r) { if b.area.x > a.cup_left() { end = end.max(b.area.y + b.area.h + a.cup.scroll + 24.0) } } }
+    end
+}
+
+fn App.match_area(a: App, i: u64) -> Area {
+    let p = a.cup.ladder.Matches[i].Position
+    let k = a.cup.zoom
+    Area { x: a.cup_left() + a.cup.pan.x + p.X.to_f32() * k, y: a.cup.pan.y + p.Y.to_f32() * k, w: MATCH_WIDE * k, h: MATCH_TALL * k }
+}
+
+fn App.cup_title(a: App, m: CupMap) -> str {
+    if a.cup.known.lookup(m.ID) is .Some(at) {
+        let song = a.library.songs[at.0]
+        return "${song.artist} - ${song.title} [${song.charts[at.1].name}]"
+    }
+    if m.Beatmap is .Some(v) {
+        let held = v.get_view("Metadata")
+        if held is .Some(d) {
+            let said = if d.get_view("Title") is .Some(x) { x.as_str() ?? "" } else { "" }
+            let by = if d.get_view("Artist") is .Some(x) { x.as_str() ?? "" } else { "" }
+            if !said.is_empty() { return "$by - $said" }
+        }
+    }
+    if m.ID > 0 { "#${m.ID}" } else { "–" }
+}
+
+// The maps of the round of this match, each with its place on the screen.
+fn App.pool_cards(a: App, r: Room) -> Vec<(CupMap, Area)> {
+    let l = a.cup.ladder
+    let out: Vec<(CupMap, Area)> = []
+    let .Some(i) = l.now() else { return out }
+    let .Some(k) = l.round_of(l.Matches[i].ID) else { return out }
+    let lines: Vec<Vec<CupMap>> = []
+    let maps = [m.clone() for m in l.Rounds[k].Beatmaps if m.ID > 0]
+    if l.SplitMapPoolByMods {
+        let kinds: Vec<str> = [n.clone() for n in MOD_ORDER]
+        for m in maps { if !kinds.contains(m.Mods) { kinds.push(m.Mods.clone()) } }
+        for kind in kinds {
+            let those = [m.clone() for m in maps if m.Mods == kind]
+            for from in 0..(those.len() + 2) / 3 { lines.push([those[n].clone() for n in from * 3..std.num.min(from * 3 + 3, those.len())]) }
+        }
+    } else { for from in 0..(maps.len() + 2) / 3 { lines.push([maps[n].clone() for n in from * 3..std.num.min(from * 3 + 3, maps.len())]) } }
+    let left = a.cup_left()
+    let room = r.w - left - 48.0
+    let w = ((room - 24.0) / 3.0).min(430.0)
+    let tall = ((r.h - 190.0) / std.num.max(lines.len(), 1).to_f32() - 8.0).min(66.0)
+    let y: f32 = 168.0
+    for line in lines {
+        let x = left + 24.0 + (room - line.len().to_f32() * (w + 12.0) + 12.0) / 2.0
+        for m in line {
+            out.push((m.clone(), Area { x, y, w, h: tall }))
+            x += w + 12.0
+        }
+        y += tall + 8.0
+    }
+    out
+}
+
+fn App.draw_bit(a: App, mut c: Paint, b: CupBit) needs { Mac } {
+    let y = b.area.y + b.area.h / 2.0
+    let near = b.area.holds(a.pointer) && a.cup.held is .None
+    let size: f32 = if b.area.h < 30.0 { 13.0 } else { 14.0 }
+    if b.look is .Ghost {
+        if !b.text.is_empty() { c.write(fitted(b.text, size, .Plain, b.area.w), P { x: b.area.x + (if b.text.len() < 4 { b.area.w / 2.0 } else { 4.0 }), y }, size, .Plain, faded(WHITE, 0.85), if b.text.len() < 4 { 0.5 } else { 0.0 }) }
+        return
+    }
+    let doomed = b.act == a.cup.doomed && b.act != .Nothing
+    let special = b.tone != BRIGHT
+    if b.look is .Field {
+        let .Field(s) = b.act else { return }
+        let typing = a.cup.typing == .Some(s)
+        c.frame(b.area, 7.0, if typing { DEEP } else if near { BRIGHT } else { RAISED }, if typing { ROSE } else { 0 }, if typing { 1.5 } else { 0.0 })
+        let label = squeezed(b.label, 12.5, .Plain, b.area.w * 0.6)
+        c.write(b.label, P { x: b.area.x + 10.0, y }, label, .Plain, faded(WHITE, 0.6), 0.0)
+        let room = b.area.w - measure(b.label, label, .Plain) - 32.0
+        let shown = fitted(as_is(if typing { a.cup.text.clone() } else { a.cup.reads(s, Mac.zone()) }), 14.0, .Bold, room)
+        let end = b.area.x + b.area.w - 12.0
+        c.write(shown, P { x: end, y }, 14.0, .Bold, WHITE, 1.0)
+        if typing && (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: end + 1.0, y: y - 9.0, w: 2.0, h: 18.0 }, 1.0, WHITE) }
+        return
+    }
+    let base = if doomed { BAD } else if b.on { if special { b.tone } else { ROSE } } else if special && b.look is .Button { mixed(b.tone, BASE, 0.55) } else if b.look is .Row { faded(RAISED, if near { 1.0 } else { 0.55 }) } else { BRIGHT }
+    c.plate(b.area, 7.0, lit(base, if near { 1.0 } else { 0.0 }))
+    let text = if doomed { "Sure?" } else { b.text.clone() }
+    if b.look is .Button {
+        c.write(text, P { x: b.area.x + b.area.w / 2.0, y }, squeezed(text, size, .Bold, b.area.w - 12.0), .Bold, WHITE, 0.5)
+        return
+    }
+    if special { c.plate(Area { x: b.area.x, y: b.area.y, w: 5.0, h: b.area.h }, 2.5, b.tone) }
+    c.write(fitted(text, size, .Bold, b.area.w - 24.0 - (if b.label.is_empty() { 0.0 } else { measure(b.label, 12.0, .Plain) + 8.0 })), P { x: b.area.x + 12.0, y }, size, .Bold, WHITE, 0.0)
+    if !b.label.is_empty() { c.write(b.label, P { x: b.area.x + b.area.w - 10.0, y }, 12.0, .Plain, faded(WHITE, 0.6), 1.0) }
+}
+
+// The flag of a team: a picture of that name in the folder Flags beside the tournament, or its short name on a plate.
+fn App.draw_flag(a: App, mut c: Paint, at: Area, team: Option<u64>, tone: u32) needs { Mac } {
+    c.plate(at, 6.0, mixed(tone, BASE, 0.35))
+    let .Some(i) = team else { return }
+    let t = a.cup.ladder.Teams[i]
+    c.write(as_is(t.Acronym), P { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 }, squeezed(as_is(t.Acronym), at.h * 0.5, .Bold, at.w - 8.0), .Bold, WHITE, 0.5)
+    if !t.FlagName.is_empty() && !t.FlagName.contains("/") { c.thumb(at, 6.0, "${cup_folder(a.home)}/Flags/${t.FlagName}.png", 1.0, 0.0) }
+}
+
+// The two teams with their points, over the map pool and the match.
+fn App.draw_cup_head(a: App, mut c: Paint) needs { Mac } {
+    let left = a.cup_left()
+    let l = a.cup.ladder
+    let .Some(i) = l.now() else { return }
+    let m = l.Matches[i]
+    let (x, w) = (left, c.room.w - left)
+    c.ramp(Area { x, y: 0.0, w: w / 2.0, h: 112.0 }, 0.0, mixed(TEAM_RED, INK, 0.35), faded(mixed(TEAM_RED, INK, 0.7), 0.7), true, 0.0)
+    c.ramp(Area { x: x + w / 2.0, y: 0.0, w: w / 2.0, h: 112.0 }, 0.0, faded(mixed(TEAM_BLUE, INK, 0.7), 0.7), mixed(TEAM_BLUE, INK, 0.35), true, 0.0)
+    for red in [true, false] {
+        let tone = if red { TEAM_RED } else { TEAM_BLUE }
+        let team = l.team(m.short(red))
+        let side: f32 = if red { 1.0 } else { -1.0 }
+        let edge = if red { x + 24.0 } else { x + w - 24.0 }
+        a.draw_flag(mut c, Area { x: if red { edge } else { edge - 96.0 }, y: 22.0, w: 96.0, h: 66.0 }, team, tone)
+        let from = edge + side * 112.0
+        let align: f32 = if red { 0.0 } else { 1.0 }
+        c.print(fitted(as_is(l.told_team(m.short(red))), 27.0, .Bold, w / 2.0 - 260.0), P { x: from, y: 42.0 }, 27.0, .Bold, WHITE, align)
+        if team is .Some(k) { if l.DisplayTeamSeeds && !l.Teams[k].Seed.is_empty() { c.write("Seed ${as_is(l.Teams[k].Seed)}", P { x: from, y: 96.0 }, 12.5, .Plain, faded(WHITE, 0.7), align) } }
+        if a.cup.warm { continue }
+        for n in 0..l.goal(i) {
+            let spot = Area { x: from + side * n.to_f32() * 30.0 - (if red { 0.0 } else { 24.0 }), y: 66.0, w: 24.0, h: 15.0 }
+            if n < m.points(red) { c.plate(spot, 4.0, tone) } else { c.frame(spot, 4.0, 0, faded(WHITE, 0.45), 1.5) }
+        }
+    }
+    let round = if l.round_of(m.ID) is .Some(k) { l.Rounds[k].Name.clone() } else { "" }
+    c.print(as_is(round), P { x: x + w / 2.0, y: 42.0 }, squeezed(as_is(round), 22.0, .Bold, 190.0), .Bold, WHITE, 0.5)
+    c.write(if a.cup.warm { "Warmup" } else if l.goal(i) > 0 { "Best of ${l.goal(i) * 2 - 1}" } else { "This match is in no round" }, P { x: x + w / 2.0, y: 70.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.5)
+}
+
+fn App.draw_map_card(a: App, mut c: Paint, m: CupMap, at: Area, near: bool) needs { Mac } {
+    let l = a.cup.ladder
+    c.plate(at, 8.0, BASE)
+    if a.cup.known.lookup(m.ID) is .Some(k) { c.thumb(at, 8.0, a.library.songs[k.0].back, if near { 0.6 } else { 0.42 }, 0.0) }
+    let tone = mod_tone(m.Mods)
+    let tag = Area { x: at.x + 8.0, y: at.y + at.h / 2.0 - 13.0, w: 42.0, h: 26.0 }
+    c.plate(tag, 6.0, tone)
+    c.write(as_is(m.Mods), P { x: tag.x + 21.0, y: tag.y + 13.0 }, squeezed(as_is(m.Mods), 13.5, .Bold, 38.0), .Bold, INK, 0.5)
+    let (name, low) = a.cup_names(m)
+    let room = at.w - 72.0
+    c.print(fitted(as_is(name), 15.0, .Bold, room), P { x: at.x + 60.0, y: at.y + at.h / 2.0 - 8.0 }, 15.0, .Bold, WHITE, 0.0)
+    c.print(fitted(as_is(low), 12.0, .Plain, room), P { x: at.x + 60.0, y: at.y + at.h / 2.0 + 11.0 }, 12.0, .Plain, faded(WHITE, 0.85), 0.0)
+    let .Some(i) = l.now() else { return }
+    let .Some(n) = l.Matches[i].chosen(m.ID) else { return }
+    let choice = l.Matches[i].PicksBans[n]
+    let side = if choice.Team == RED_SIDE { TEAM_RED } else { TEAM_BLUE }
+    let banned = choice.Type == BAN
+    if banned { c.plate(at, 8.0, 0xB4000000) }
+    c.frame(at, 8.0, 0, if banned { faded(side, 0.55) } else { side }, 4.0)
+    c.plate(Area { x: at.x + at.w - 52.0, y: at.y, w: 52.0, h: 21.0 }, 8.0, side)
+    c.write(if banned { "Ban" } else { "Pick" }, P { x: at.x + at.w - 26.0, y: at.y + 10.5 }, 12.5, .Bold, WHITE, 0.5)
+}
+
+fn App.cup_names(a: App, m: CupMap) -> (str, str) {
+    if a.cup.known.lookup(m.ID) is .Some(at) {
+        let song = a.library.songs[at.0]
+        return (song.title.clone(), "${song.artist}  [${song.charts[at.1].name}]")
+    }
+    (a.cup_title(m), "")
+}
+
+// The map that is played, along the bottom of the screen.
+fn App.draw_song_bar(a: App, mut c: Paint, m: Option<CupMap>) needs { Mac } {
+    let left = a.cup_left()
+    let r = c.room
+    let bar = Area { x: left, y: r.h - 92.0, w: r.w - left, h: 92.0 }
+    c.plate(bar, 0.0, 0xF0181113)
+    let .Some(map) = m else {
+        c.write("no map is picked yet", P { x: bar.x + bar.w / 2.0, y: bar.y + 46.0 }, 16.0, .Plain, faded(WHITE, 0.6), 0.5)
+        return
+    }
+    let (name, low) = a.cup_names(map)
+    if a.cup.known.lookup(map.ID) is .Some(at) { c.thumb(Area { x: bar.x + 16.0, y: bar.y + 14.0, w: 114.0, h: 64.0 }, 8.0, a.library.songs[at.0].back, 1.0, 0.0) }
+    c.write(fitted(as_is(name), 21.0, .Bold, bar.w * 0.5), P { x: bar.x + 148.0, y: bar.y + 34.0 }, 21.0, .Bold, WHITE, 0.0)
+    c.write(fitted(as_is(low), 14.0, .Plain, bar.w * 0.5), P { x: bar.x + 148.0, y: bar.y + 60.0 }, 14.0, .Plain, faded(WHITE, 0.8), 0.0)
+    let .Some(at) = a.cup.known.lookup(map.ID) else { return }
+    let song = a.library.songs[at.0]
+    let chart = song.charts[at.1]
+    let mods = Mods.named(if map.Mods.len() == 2 && !["NM", "FM", "TB"].to_vec().contains(map.Mods) { map.Mods } else { "" }) ?? Mods {}
+    let rate = mods.rate()
+    let facts: Vec<(str, str)> = [("Length", clock(chart.length / rate)), ("BPM", fixed(chart.bpm * rate, 0)), ("CS", fixed(chart.level.size.to_f64(), 1)), ("AR", fixed(chart.level.approach.to_f64(), 1)), ("OD", fixed(chart.level.hard.to_f64(), 1)), ("HP", fixed(chart.level.drain.to_f64(), 1)), ("Stars", chart.level())]
+    let x = bar.x + bar.w - 24.0
+    for i in 0..facts.len() {
+        let (label, value) = facts[facts.len() - 1 - i]
+        c.write(value, P { x: x - 27.0, y: bar.y + 38.0 }, 18.0, .Bold, if i == 0 && chart.stars < 6.5 { star_tone(chart.stars) } else { WHITE }, 0.5)
+        c.write(label, P { x: x - 27.0, y: bar.y + 60.0 }, 11.5, .Plain, faded(WHITE, 0.6), 0.5)
+        x -= 62.0
+    }
+    if !map.Mods.is_empty() {
+        c.plate(Area { x: x - 48.0, y: bar.y + 32.0, w: 46.0, h: 28.0 }, 7.0, mod_tone(map.Mods))
+        c.write(as_is(map.Mods), P { x: x - 25.0, y: bar.y + 46.0 }, 15.0, .Bold, INK, 0.5)
+    }
+}
+
+fn App.draw_bracket(a: App, mut c: Paint) needs { Mac } {
+    let l = a.cup.ladder
+    let k = a.cup.zoom
+    for p in l.Progressions {
+        let (.Some(from), .Some(to)) = (l.place(p.SourceID), l.place(p.TargetID)) else { continue }
+        let (s, t) = (a.match_area(from), a.match_area(to))
+        let (x, y) = (s.x + s.w, s.y + s.h / 2.0)
+        let (end, aim) = (t.x, t.y + t.h * (if l.Matches[to].short(true) is .Some(n) { if l.Matches[from].short(true) == .Some(n.clone()) || l.Matches[from].short(false) == .Some(n) { 0.25 } else { 0.75 } } else { 0.5 }))
+        let turn = (x + end) / 2.0
+        let tone = faded(if p.Losers { AMBER } else { WHITE }, if p.Losers { 0.35 } else { 0.6 })
+        c.plate(Area { x: x.min(turn), y: y - 1.0, w: (turn - x).abs() + 1.0, h: 2.0 }, 0.0, tone)
+        c.plate(Area { x: turn - 1.0, y: y.min(aim) - 1.0, w: 2.0, h: (aim - y).abs() + 2.0 }, 0.0, tone)
+        c.plate(Area { x: turn.min(end), y: aim - 1.0, w: (end - turn).abs() + 1.0, h: 2.0 }, 0.0, tone)
+    }
+    for i in 0..l.Matches.len() {
+        let m = l.Matches[i]
+        let at = a.match_area(i)
+        if at.x > c.room.w || at.y > c.room.h || at.y + at.h < 0.0 { continue }
+        if a.cup.picked == .Some(m.ID) && !a.cup.hidden { c.frame(Area { x: at.x - 4.0, y: at.y - 4.0, w: at.w + 8.0, h: at.h + 8.0 }, 10.0 * k, 0, ROSE, 2.5) }
+        if m.Current { c.frame(Area { x: at.x - 2.0, y: at.y - 2.0, w: at.w + 4.0, h: at.h + 4.0 }, 8.0 * k, 0, AMBER, 2.0) }
+        for red in [true, false] {
+            let half = Area { x: at.x, y: at.y + (if red { 0.0 } else { at.h / 2.0 + 1.0 }), w: at.w, h: at.h / 2.0 - 1.0 }
+            let won = m.won_by() == .Some(red)
+            let lost = m.won_by() == .Some(!red)
+            c.plate(half, 5.0 * k, if won { mixed(BRIGHT, WHITE, 0.12) } else { RAISED })
+            let y = half.y + half.h / 2.0
+            let ink = faded(WHITE, if lost { 0.45 } else { 1.0 })
+            let chip = Area { x: half.x + 3.0 * k, y: half.y + 3.0 * k, w: 32.0 * k, h: half.h - 6.0 * k }
+            if l.team(m.short(red)) is .Some(t) { a.draw_flag(mut c, chip, .Some(t), if red { TEAM_RED } else { TEAM_BLUE }) }
+            c.write(fitted(as_is(l.told_team(m.short(red))), 12.5 * k, .Bold, at.w - 66.0 * k), P { x: half.x + 41.0 * k, y }, 12.5 * k, .Bold, ink, 0.0)
+            if (if red { m.Team1Score } else { m.Team2Score }) is .Some(n) { c.write("$n", P { x: half.x + half.w - 9.0 * k, y }, 13.0 * k, .Bold, if won { AMBER } else { ink }, 1.0) }
+        }
+    }
+    for round in l.Rounds {
+        let spot: Option<(f32, f32)> = .None
+        for id in round.Matches {
+            if l.place(id) is .Some(i) {
+                let at = a.match_area(i)
+                spot = .Some(if spot is .Some(s) { (s.0.min(at.x), s.1.min(at.y)) } else { (at.x, at.y) })
+            }
+        }
+        if spot is .Some(s) { c.print(as_is(round.Name), P { x: s.0 + MATCH_WIDE * k / 2.0, y: s.1 - 18.0 * k }, 14.0 * k, .Bold, WHITE, 0.5) }
+    }
+    if l.Matches.is_empty() { c.write("No matches yet. Add one on the right", P { x: a.cup_left() + 60.0, y: 80.0 }, 16.0, .Plain, faded(WHITE, 0.7), 0.0) }
+}
+
+fn App.draw_schedule(a: App, mut c: Paint) needs { Mac } {
+    let l = a.cup.ladder
+    let left = a.cup_left() + 40.0
+    let w = (c.room.w - left - 80.0) / 2.0
+    let soon = [i for i in 0..l.Matches.len() if !l.Matches[i].Completed && !l.Matches[i].Current && l.Matches[i].Team1Acronym is .Some(_) && l.Matches[i].Team2Acronym is .Some(_)]
+    let past = [i for i in 0..l.Matches.len() if l.Matches[i].Completed]
+    soon.sort_by { x, y => seconds_of(l.Matches[x].Date).cmp(seconds_of(l.Matches[y].Date)) }
+    past.sort_by { x, y => seconds_of(l.Matches[y].Date).cmp(seconds_of(l.Matches[x].Date)) }
+    let y: f32 = 84.0
+    if l.now() is .Some(i) {
+        c.write("Now", P { x: left, y }, 18.0, .Bold, AMBER, 0.0)
+        a.draw_due(mut c, i, Area { x: left, y: y + 18.0, w: w * 2.0 + 40.0, h: 62.0 })
+        y += 116.0
+    }
+    for (title, all, x) in [("Next", soon, left), ("Results", past, left + w + 40.0)] {
+        c.write(title, P { x, y }, 18.0, .Bold, WHITE, 0.0)
+        for n in 0..all.len() {
+            let at = Area { x, y: y + 18.0 + n.to_f32() * 58.0, w, h: 50.0 }
+            if at.y + at.h > c.room.h - 12.0 { break }
+            a.draw_due(mut c, all[n], at)
+        }
+    }
+}
+
+fn App.draw_due(a: App, mut c: Paint, i: u64, at: Area) needs { Mac } {
+    let l = a.cup.ladder
+    let m = l.Matches[i]
+    c.plate(at, 8.0, RAISED)
+    let y = at.y + at.h / 2.0
+    let seconds = seconds_of(m.Date)
+    let round = if l.round_of(m.ID) is .Some(k) { l.Rounds[k].Name.clone() } else { "" }
+    c.write(as_is(round), P { x: at.x + 14.0, y: y - 9.0 }, squeezed(as_is(round), 13.0, .Bold, 124.0), .Bold, faded(WHITE, 0.85), 0.0)
+    if seconds > 0 { c.write(told_date(seconds, Mac.zone()), P { x: at.x + 14.0, y: y + 9.0 }, 12.0, .Plain, faded(WHITE, 0.6), 0.0) }
+    let mid = at.x + 140.0 + (at.w - 150.0) / 2.0
+    for red in [true, false] {
+        let side: f32 = if red { -1.0 } else { 1.0 }
+        let chip = Area { x: mid + side * 36.0 - (if red { 40.0 } else { 0.0 }), y: y - 14.0, w: 40.0, h: 28.0 }
+        a.draw_flag(mut c, chip, l.team(m.short(red)), if red { TEAM_RED } else { TEAM_BLUE })
+        c.write(fitted(as_is(l.told_team(m.short(red))), 14.5, .Bold, (at.w - 150.0) / 2.0 - 92.0), P { x: mid + side * 86.0, y }, 14.5, .Bold, faded(WHITE, if m.won_by() == .Some(!red) { 0.5 } else { 1.0 }), if red { 1.0 } else { 0.0 })
+    }
+    c.write(if m.Completed || m.Current { "${m.points(true)} – ${m.points(false)}" } else { "vs" }, P { x: mid, y }, 15.0, .Bold, if m.Completed { AMBER } else { WHITE }, 0.5)
+}
+
+fn App.cup_shown(a: App) -> Option<u64> { if a.cup.ladder.now() is .Some(i) { a.cup.ladder.team(a.cup.ladder.Matches[i].short(a.cup.shown)) } else if a.cup.team < a.cup.ladder.Teams.len() { .Some(a.cup.team) } else { .None } }
+
+fn App.draw_team_intro(a: App, mut c: Paint) needs { Mac } {
+    let l = a.cup.ladder
+    let left = a.cup_left()
+    let w = c.room.w - left
+    let slide = (1.0 - ((a.now - a.cup.came) / 0.5).clamp(0.0, 1.0)).pow(3.0).to_f32() * 60.0
+    let .Some(i) = l.now() else {
+        c.write("Choose a match in the bracket as the one that is played now", P { x: left + w / 2.0, y: c.room.h / 2.0 }, 16.0, .Plain, faded(WHITE, 0.7), 0.5)
+        return
+    }
+    let m = l.Matches[i]
+    for red in [true, false] {
+        let tone = if red { TEAM_RED } else { TEAM_BLUE }
+        let side: f32 = if red { -1.0 } else { 1.0 }
+        let half = Area { x: if red { left } else { left + w / 2.0 }, y: 0.0, w: w / 2.0, h: c.room.h }
+        c.ramp(half, 0.0, if red { mixed(tone, INK, 0.45) } else { faded(mixed(tone, INK, 0.8), 0.8) }, if red { faded(mixed(tone, INK, 0.8), 0.8) } else { mixed(tone, INK, 0.45) }, true, 0.0)
+        let mid = half.x + half.w / 2.0 + side * slide
+        let team = l.team(m.short(red))
+        a.draw_flag(mut c, Area { x: mid - 105.0, y: 150.0, w: 210.0, h: 140.0 }, team, tone)
+        c.print(as_is(l.told_team(m.short(red))), P { x: mid, y: 330.0 }, squeezed(as_is(l.told_team(m.short(red))), 38.0, .Bold, half.w - 60.0), .Bold, WHITE, 0.5)
+        let .Some(k) = team else { continue }
+        for n in 0..l.Teams[k].Players.len() {
+            let p = l.Teams[k].Players[n]
+            let y = 384.0 + n.to_f32() * 30.0
+            if y > c.room.h - 30.0 { break }
+            c.write(as_is(p.Username), P { x: mid - 12.0, y }, 18.0, .Plain, WHITE, 1.0)
+            if p.Rank is .Some(rank) { c.write("#$rank", P { x: mid + 12.0, y }, 16.0, .Plain, faded(WHITE, 0.65), 0.0) }
+        }
+    }
+    c.print("VS", P { x: left + w / 2.0, y: 220.0 }, 44.0, .Bold, WHITE, 0.5)
+    if l.round_of(m.ID) is .Some(k) { c.print(as_is(l.Rounds[k].Name), P { x: left + w / 2.0, y: 70.0 }, 30.0, .Bold, WHITE, 0.5) }
+    c.write(told_date(seconds_of(m.Date), Mac.zone()), P { x: left + w / 2.0, y: 104.0 }, 15.0, .Plain, faded(WHITE, 0.75), 0.5)
+}
+
+fn App.draw_seeding(a: App, mut c: Paint) needs { Mac } {
+    let l = a.cup.ladder
+    let left = a.cup_left()
+    let w = c.room.w - left
+    let .Some(i) = a.cup_shown() else {
+        c.write("No teams yet", P { x: left + w / 2.0, y: c.room.h / 2.0 }, 16.0, .Plain, faded(WHITE, 0.7), 0.5)
+        return
+    }
+    let t = l.Teams[i]
+    let tone = if a.cup.shown { TEAM_RED } else { TEAM_BLUE }
+    a.draw_flag(mut c, Area { x: left + 50.0, y: 110.0, w: 210.0, h: 140.0 }, .Some(i), tone)
+    c.print(as_is(t.FullName), P { x: left + 50.0, y: 284.0 }, squeezed(as_is(t.FullName), 32.0, .Bold, 320.0), .Bold, WHITE, 0.0)
+    let facts: Vec<(str, str)> = [("Average rank", if t.average() is .Some(v) { "#${fixed(v, 0)}" } else { "–" }), ("Seed", if t.Seed.is_empty() { "–" } else { t.Seed.clone() }), ("Place last year", if t.last_year().is_empty() { "–" } else { t.last_year() })]
+    for n in 0..facts.len() {
+        let y = 326.0 + n.to_f32() * 28.0
+        c.write(facts[n].0, P { x: left + 50.0, y }, 15.0, .Plain, faded(WHITE, 0.65), 0.0)
+        c.write(as_is(facts[n].1), P { x: left + 330.0, y }, 16.0, .Bold, WHITE, 1.0)
+    }
+    for n in 0..t.Players.len() {
+        let y = 430.0 + n.to_f32() * 28.0
+        if y > c.room.h - 24.0 { break }
+        c.write(fitted(as_is(t.Players[n].Username), 16.0, .Plain, 190.0), P { x: left + 50.0, y }, 16.0, .Plain, WHITE, 0.0)
+        if t.Players[n].Rank is .Some(rank) { c.write("#$rank", P { x: left + 330.0, y }, 15.0, .Plain, faded(WHITE, 0.65), 1.0) }
+    }
+    let x = left + 390.0
+    let room = w - 430.0
+    let y: f32 = 110.0
+    for s in t.SeedingResults {
+        c.plate(Area { x, y, w: 54.0, h: 28.0 }, 7.0, mod_tone(s.Mod))
+        c.write(as_is(s.Mod), P { x: x + 27.0, y: y + 14.0 }, 15.0, .Bold, INK, 0.5)
+        c.write("#${s.Seed}", P { x: x + room, y: y + 14.0 }, 19.0, .Bold, WHITE, 1.0)
+        y += 36.0
+        for b in s.Beatmaps {
+            c.plate(Area { x, y, w: room, h: 32.0 }, 6.0, RAISED)
+            c.write(fitted(as_is(a.cup_title(CupMap { ID: b.ID, Beatmap: b.Beatmap.clone() })), 13.5, .Plain, room - 230.0), P { x: x + 12.0, y: y + 16.0 }, 13.5, .Plain, WHITE, 0.0)
+            c.write(grouped(std.num.max(b.Score, 0).to_u64()), P { x: x + room - 70.0, y: y + 16.0 }, 14.0, .Bold, WHITE, 1.0)
+            c.write("#${b.Seed}", P { x: x + room - 12.0, y: y + 16.0 }, 14.0, .Bold, faded(WHITE, 0.7), 1.0)
+            y += 37.0
+        }
+        y += 14.0
+    }
+    if t.SeedingResults.is_empty() { c.write("This team has no seeding results yet", P { x, y: 126.0 }, 16.0, .Plain, faded(WHITE, 0.6), 0.0) }
+}
+
+// The place for the windows of the games, green so that a stream can take it out, and the points of the map that is played.
+fn App.draw_stage(a: App, mut c: Paint) needs { Mac } {
+    let left = a.cup_left()
+    let r = c.room
+    let w = r.w - left
+    let tall = r.h - 112.0 - 92.0 - 84.0
+    let area = Area { x: left + (w - a.cup.ladder.ChromaKeyWidth.to_f32().min(w)) / 2.0, y: 112.0, w: a.cup.ladder.ChromaKeyWidth.to_f32().min(w), h: tall }
+    c.plate(area, 0.0, CHROMA)
+    let n = a.cup.ladder.PlayersPerTeam
+    for i in 1..n * 2 { c.plate(Area { x: area.x + area.w * i.to_f32() / (n * 2).to_f32() - (if i == n { 1.5 } else { 0.5 }), y: area.y, w: if i == n { 3.0 } else { 1.0 }, h: area.h }, 0.0, faded(INK, if i == n { 0.8 } else { 0.25 })) }
+    let y = 112.0 + tall
+    let (red, blue) = (a.cup.red_points, a.cup.blue_points)
+    let mid = left + w / 2.0
+    c.plate(Area { x: left, y, w, h: 84.0 }, 0.0, 0xF0100B0D)
+    let much = (a.cup.lead.abs()).min(1.0) * (w / 2.0 - 40.0)
+    if much > 0.5 { c.plate(Area { x: if a.cup.lead > 0.0 { mid - much } else { mid }, y: y + 6.0, w: much, h: 10.0 }, 5.0, if a.cup.lead > 0.0 { TEAM_RED } else { TEAM_BLUE }) }
+    c.plate(Area { x: mid - 1.0, y: y + 2.0, w: 2.0, h: 18.0 }, 0.0, WHITE)
+    c.print(grouped(red.to_u64()), P { x: mid - 30.0, y: y + 46.0 }, if red >= blue { 32.0 } else { 25.0 }, .Bold, if red >= blue { WHITE } else { faded(WHITE, 0.6) }, 1.0)
+    c.print(grouped(blue.to_u64()), P { x: mid + 30.0, y: y + 46.0 }, if blue >= red { 32.0 } else { 25.0 }, .Bold, if blue >= red { WHITE } else { faded(WHITE, 0.6) }, 0.0)
+    if red != blue { c.write(grouped((red - blue).abs().to_u64()), P { x: mid + (if red > blue { -30.0 } else { 30.0 }), y: y + 72.0 }, 12.5, .Plain, faded(WHITE, 0.6), if red > blue { 1.0 } else { 0.0 }) }
+    a.draw_song_bar(mut c, a.cup_map())
+    a.draw_cup_head(mut c)
+}
+
+fn App.draw_cup_winner(a: App, mut c: Paint) needs { Mac } {
+    let l = a.cup.ladder
+    let left = a.cup_left()
+    let mid = left + (c.room.w - left) / 2.0
+    let red: Option<bool> = if l.now() is .Some(i) { l.Matches[i].won_by() } else { .None }
+    let .Some(won) = red else {
+        c.write("The match that is played now has no winner yet", P { x: mid, y: c.room.h / 2.0 }, 16.0, .Plain, faded(WHITE, 0.7), 0.5)
+        return
+    }
+    let m = l.Matches[l.now() ?? 0]
+    let tone = if won { TEAM_RED } else { TEAM_BLUE }
+    let k = ((a.now - a.cup.came) / 0.7).clamp(0.0, 1.0).to_f32()
+    let grow = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k)
+    c.ramp(Area { x: left, y: 0.0, w: c.room.w - left, h: c.room.h }, 0.0, mixed(tone, INK, 0.35), mixed(tone, INK, 0.85), false, 0.0)
+    c.glow(P { x: mid, y: 320.0 }, 120.0, 260.0 * grow, faded(WHITE, 0.16 * grow))
+    let w = 330.0 * (0.7 + 0.3 * grow)
+    a.draw_flag(mut c, Area { x: mid - w / 2.0, y: 320.0 - w / 3.0, w, h: w * 2.0 / 3.0 }, l.team(m.short(won)), tone)
+    c.print("WINNER", P { x: mid, y: 140.0 }, 34.0, .Bold, AMBER, 0.5)
+    c.print(as_is(l.told_team(m.short(won))), P { x: mid, y: 500.0 }, squeezed(as_is(l.told_team(m.short(won))), 54.0, .Bold, c.room.w - left - 80.0), .Bold, WHITE, 0.5)
+    c.print("${m.points(true)} – ${m.points(false)}", P { x: mid, y: 566.0 }, 30.0, .Bold, faded(WHITE, 0.85), 0.5)
+    if l.round_of(m.ID) is .Some(n) { c.print(as_is(l.Rounds[n].Name), P { x: mid, y: 610.0 }, 20.0, .Plain, faded(WHITE, 0.75), 0.5) }
+}
+
+fn App.draw_drawing(a: App, mut c: Paint) needs { Mac } {
+    let u = a.cup
+    let l = u.ladder
+    let left = a.cup_left() + 32.0
+    let w = c.room.w - left - 32.0
+    let lanes = std.num.min(u.groups, if u.groups > 8 { (u.groups + 1) / 2 } else { 4 })
+    let rows = (u.groups + lanes - 1) / lanes
+    let box = P { x: w / lanes.to_f32(), y: (c.room.h - 250.0) / rows.to_f32() }
+    let spot = Area { x: left + w / 2.0 - 210.0, y: 112.0, w: 420.0, h: 96.0 }
+    c.plate(spot, 12.0, RAISED)
+    let left_over = u.undrawn()
+    if u.spins > 0.0 && !left_over.is_empty() {
+        let rest = (u.spins - a.now).max(0.0)
+        let step = ((SPINNING - rest).max(0.0).sqrt() * 24.0).to_u64()
+        let seen = if rest < 0.35 || rest > SPINNING { u.lot } else { left_over[(step * 7 + 3) % left_over.len()] }
+        let chosen = seen == u.lot && rest < 0.35
+        if chosen { c.frame(spot, 12.0, 0, AMBER, 3.0) }
+        a.draw_flag(mut c, Area { x: spot.x + 16.0, y: spot.y + 16.0, w: 96.0, h: 64.0 }, .Some(seen), PURPLE)
+        c.write(fitted(as_is(l.Teams[seen].FullName), 26.0, .Bold, 280.0), P { x: spot.x + 128.0, y: spot.y + 48.0 }, 26.0, .Bold, WHITE, 0.0)
+    } else { c.write(if l.Teams.is_empty() { "No teams yet" } else if left_over.is_empty() { "Every team has its group" } else { "${left_over.len()} teams to draw" }, P { x: spot.x + 210.0, y: spot.y + 48.0 }, 18.0, .Bold, faded(WHITE, 0.75), 0.5) }
+    for g in 0..u.groups {
+        let at = Area { x: left + (g % lanes).to_f32() * box.x + 5.0, y: 226.0 + (g / lanes).to_f32() * box.y, w: box.x - 10.0, h: box.y - 10.0 }
+        c.plate(at, 10.0, BASE)
+        c.write("Group ${group_name(g)}", P { x: at.x + 14.0, y: at.y + 20.0 }, 16.0, .Bold, AMBER, 0.0)
+        let n: u64 = 0
+        for i in 0..u.drawn.len() {
+            if i % u.groups != g { continue }
+            let y = at.y + 40.0 + n.to_f32() * 31.0
+            n += 1
+            if y + 28.0 > at.y + at.h { break }
+            a.draw_flag(mut c, Area { x: at.x + 12.0, y, w: 40.0, h: 26.0 }, .Some(u.drawn[i]), PURPLE)
+            c.write(fitted(as_is(l.Teams[u.drawn[i]].FullName), 14.5, .Bold, at.w - 74.0), P { x: at.x + 62.0, y: y + 13.0 }, 14.5, .Bold, WHITE, 0.0)
+        }
+    }
+}
+
+fn App.tick_cup(mut a: App, mut c: Paint) needs { Mac, std.sys.Fs } {
+    if a.cup.then is .Some(t) {
+        if a.now >= t.0 { a.show_cup(t.1) }
+    }
+    if a.cup.spins > 0.0 && a.now >= a.cup.spins { a.land_lot() }
+    let (red, blue) = (a.cup.red_points, a.cup.blue_points)
+    let most = std.num.max(std.num.max(red, blue), 1).to_f32()
+    a.cup.lead = glide(a.cup.lead, ((red - blue).to_f32() / most * 2.0).clamp(-1.0, 1.0), a.passed, 0.12)
+    let r = c.room
+    let left = a.cup_left()
+    c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, 0xFF140E10)
+    match a.cup.view {
+        .Bracket => a.draw_bracket(mut c),
+        .Schedule => a.draw_schedule(mut c),
+        .Pool => {
+            for (m, area) in a.pool_cards(r) { a.draw_map_card(mut c, m, area, area.holds(a.pointer)) }
+            a.draw_cup_head(mut c)
+        }
+        .Intro => a.draw_team_intro(mut c),
+        .Seeding => a.draw_seeding(mut c),
+        .Stage => a.draw_stage(mut c),
+        .Winner => a.draw_cup_winner(mut c),
+        .Drawing => a.draw_drawing(mut c),
+        .Showcase => a.draw_showcase(mut c),
+        _ => {}
+    }
+    if a.cup.view is .Pool | .Stage && a.cup.ladder.now() is .None { c.write("Choose a match in the bracket as the one that is played now", P { x: left + (r.w - left) / 2.0, y: 60.0 }, 16.0, .Plain, faded(WHITE, 0.75), 0.5) }
+    let all = a.cup_bits(r)
+    let covered = false
+    for b in all {
+        if !a.cup.hidden && !covered && b.area.x == 0.0 && b.area.w == CUP_NAV {
+            covered = true
+            if a.cup.view is .Setup | .Teams | .Rounds | .Schedule | .Seeding | .Drawing { a.draw_cup_title(mut c) }
+        }
+        if b.look is .Ghost && b.text.is_empty() {
+            if b.area.h == r.h { c.plate(b.area, 0.0, BASE) }
+            continue
+        }
+        a.draw_bit(mut c, b)
+    }
+    if a.cup.hidden && a.cup.view is .Schedule | .Seeding | .Drawing { a.draw_cup_title(mut c) }
+}
+
+fn App.draw_cup_title(a: App, mut c: Paint) needs { Mac } {
+    let left = a.cup_left()
+    c.plate(Area { x: left, y: 0.0, w: c.room.w - left, h: 56.0 }, 0.0, 0xFF140E10)
+    for (view, name) in CUP_VIEWS { if view == a.cup.view { c.write(name, P { x: left + 32.0, y: 32.0 }, 26.0, .Bold, WHITE, 0.0) } }
+}
+
+// The chosen song, large, for the time between two matches.
+fn App.draw_showcase(a: App, mut c: Paint) needs { Mac } {
+    let left = a.cup_left()
+    if a.library.songs.is_empty() { return }
+    let song = a.library.songs[a.song]
+    let chart = song.charts[a.chart]
+    let map = a.cup_map() ?? CupMap { ID: chart.online }
+    let shown = if a.cup.known.lookup(map.ID) is .Some(at) { a.library.songs[at.0].back.clone() } else { song.back.clone() }
+    c.thumb(Area { x: left, y: 0.0, w: c.room.w - left, h: c.room.h - 92.0 }, 0.0, shown, 0.9, 0.0)
+    a.draw_song_bar(mut c, .Some(map))
+}

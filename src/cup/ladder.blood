@@ -1,0 +1,271 @@
+namespace bloosu
+
+// A tournament as the tournament client of osu!lazer keeps it in bracket.json. The names of the fields are the ones of that file,
+// and what is not used here is kept as it was, so that both programs can go on with the same file.
+
+const NO_DATE: str = "0001-01-01T00:00:00+00:00"
+const RED_SIDE: str = "Red"
+const BLUE_SIDE: str = "Blue"
+const PICK: str = "Pick"
+const BAN: str = "Ban"
+
+@derive(std.Json) pub struct CupPlayer { id: i64 = 0, Username: str = "", country_code: str = "Unknown", Rank: Option<i64> = .None, CoverUrl: str = "" }
+
+@derive(std.Json) pub struct CupProof { ID: i64 = 0, Beatmap: Option<std.json.Value> = .None, Score: i64 = 0, Seed: i64 = 1 }
+
+@derive(std.Json) pub struct CupSeeding { Beatmaps: Vec<CupProof> = [], Mod: str = "", Seed: i64 = 1 }
+
+@derive(std.Json) pub struct CupTeam { FullName: str = "", FlagName: str = "", Acronym: str = "", SeedingResults: Vec<CupSeeding> = [], Seed: str = "", LastYearPlacing: Option<std.json.Value> = .None, Players: Vec<CupPlayer> = [] }
+
+@derive(std.Json) pub struct CupMap { ID: i64 = 0, Mods: str = "", Beatmap: Option<std.json.Value> = .None }
+
+@derive(std.Json) pub struct CupRound { Name: str = "", Description: str = "", BestOf: i64 = 9, BanCount: i64 = 1, Beatmaps: Vec<CupMap> = [], StartDate: str = "0001-01-01T00:00:00+00:00", Matches: Vec<i64> = [] }
+
+@derive(std.Json) pub struct CupChoice { Team: str = "Red", Type: str = "Pick", BeatmapID: i64 = 0 }
+
+@derive(std.Json, Copy) pub struct CupPoint { X: i64 = 0, Y: i64 = 0 }
+
+@derive(std.Json) pub struct CupMatch {
+    ID: i64 = 0
+    Team1Acronym: Option<str> = .None
+    Team1Score: Option<i64> = .None
+    Team2Acronym: Option<str> = .None
+    Team2Score: Option<i64> = .None
+    Completed: bool = false
+    Losers: bool = false
+    PicksBans: Vec<CupChoice> = []
+    Current: bool = false
+    Date: str = "0001-01-01T00:00:00+00:00"
+    ConditionalMatches: Vec<std.json.Value> = []
+    Position: CupPoint = CupPoint {}
+}
+
+@derive(std.Json, Copy) pub struct CupPath { SourceID: i64 = 0, TargetID: i64 = 0, Losers: bool = false }
+
+@derive(std.Json) pub struct Ladder {
+    Ruleset: Option<std.json.Value> = .None
+    Matches: Vec<CupMatch> = []
+    Rounds: Vec<CupRound> = []
+    Teams: Vec<CupTeam> = []
+    Progressions: Vec<CupPath> = []
+    ChromaKeyWidth: i64 = 1024
+    PlayersPerTeam: i64 = 4
+    AutoProgressScreens: bool = true
+    SplitMapPoolByMods: bool = true
+    DisplayTeamSeeds: bool = false
+}
+
+pub fn cup_folder(home: str) -> str { "${folder(home)}/tournament" }
+
+pub fn read_ladder(path: str) -> Ladder needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = std.sys.Fs.read_text(path)?
+    std.json.decode<Ladder>(if text.starts_with("\u{FEFF}") { text[3..].clone() } else { text })?
+}
+
+pub fn write_ladder(home: str, l: Ladder) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(cup_folder(home))?
+    std.sys.Fs.write_atomic("${cup_folder(home)}/bracket.json", std.bytes.of_str(std.json.encode_pretty(l)))?
+}
+
+pub fn Ladder.team(l: Ladder, short: Option<str>) -> Option<u64> {
+    let .Some(name) = short else { return .None }
+    for i in 0..l.Teams.len() { if !name.is_empty() && l.Teams[i].Acronym == name { return .Some(i) } }
+    .None
+}
+
+pub fn Ladder.place(l: Ladder, id: i64) -> Option<u64> {
+    for i in 0..l.Matches.len() { if l.Matches[i].ID == id { return .Some(i) } }
+    .None
+}
+
+pub fn Ladder.round_of(l: Ladder, id: i64) -> Option<u64> {
+    for i in 0..l.Rounds.len() { if l.Rounds[i].Matches.contains(id) { return .Some(i) } }
+    .None
+}
+
+pub fn Ladder.now(l: Ladder) -> Option<u64> {
+    for i in 0..l.Matches.len() { if l.Matches[i].Current { return .Some(i) } }
+    .None
+}
+
+// The points that win a match: more than half of the maps.
+pub fn Ladder.goal(l: Ladder, i: u64) -> i64 { if l.round_of(l.Matches[i].ID) is .Some(r) { l.Rounds[r].BestOf / 2 + 1 } else { 0 } }
+
+pub fn CupMatch.points(m: CupMatch, red: bool) -> i64 { (if red { m.Team1Score } else { m.Team2Score }) ?? 0 }
+
+pub fn CupMatch.short(m: CupMatch, red: bool) -> Option<str> { if red { m.Team1Acronym.clone() } else { m.Team2Acronym.clone() } }
+
+// Who won a finished match: true is the red team, which stands first.
+pub fn CupMatch.won_by(m: CupMatch) -> Option<bool> { if !m.Completed || m.points(true) == m.points(false) { .None } else { .Some(m.points(true) > m.points(false)) } }
+
+pub fn Ladder.free_id(l: Ladder) -> i64 {
+    let most: i64 = 0
+    for m in l.Matches { most = std.num.max(most, m.ID) }
+    most + 1
+}
+
+pub fn Ladder.add_match(mut l: Ladder, at: CupPoint, date: str) -> u64 {
+    let id = l.free_id()
+    l.Matches.push(CupMatch { ID: id, Position: at, Date: date.clone() })
+    l.Matches.len() - 1
+}
+
+pub fn Ladder.drop_match(mut l: Ladder, i: u64) {
+    let id = l.Matches[i].ID
+    l.Matches = [l.Matches[k].clone() for k in 0..l.Matches.len() if k != i]
+    l.Progressions = [p for p in l.Progressions if p.SourceID != id && p.TargetID != id]
+    for r in mut l.Rounds { r.Matches = [m for m in r.Matches if m != id] }
+}
+
+pub fn Ladder.put_in_round(mut l: Ladder, i: u64, round: Option<u64>) {
+    let id = l.Matches[i].ID
+    for r in mut l.Rounds { r.Matches = [m for m in r.Matches if m != id] }
+    if round is .Some(k) { l.Rounds[k].Matches.push(id) }
+}
+
+// Where the winner or the loser of a match goes next.
+pub fn Ladder.lead(mut l: Ladder, from: u64, to: Option<u64>, losers: bool) {
+    let id = l.Matches[from].ID
+    l.carry(from, true)
+    l.Progressions = [p for p in l.Progressions if !(p.SourceID == id && p.Losers == losers)]
+    if to is .Some(k) { if k != from { l.Progressions.push(CupPath { SourceID: id, TargetID: l.Matches[k].ID, Losers: losers }) } }
+    l.carry(from, false)
+}
+
+pub fn Ladder.next_of(l: Ladder, i: u64, losers: bool) -> Option<u64> {
+    for p in l.Progressions { if p.SourceID == l.Matches[i].ID && p.Losers == losers { return l.place(p.TargetID) } }
+    .None
+}
+
+// Takes the teams of a finished match on to the matches that follow, or back out of them.
+fn Ladder.carry(mut l: Ladder, i: u64, back: bool) {
+    let m = l.Matches[i].clone()
+    let .Some(red) = m.won_by() else { return }
+    for p in l.Progressions.clone() {
+        if p.SourceID != m.ID { continue }
+        let .Some(to) = l.place(p.TargetID) else { continue }
+        let .Some(name) = m.short(red != p.Losers) else { continue }
+        let first = l.comes_first(p, to)
+        let (one, two) = (l.Matches[to].Team1Acronym.clone(), l.Matches[to].Team2Acronym.clone())
+        if back {
+            if one == .Some(name.clone()) { l.Matches[to].Team1Acronym = .None } else if two == .Some(name.clone()) { l.Matches[to].Team2Acronym = .None }
+        } else if one != .Some(name.clone()) && two != .Some(name.clone()) {
+            if (first && one is .None) || !(two is .None) { l.Matches[to].Team1Acronym = .Some(name) } else { l.Matches[to].Team2Acronym = .Some(name) }
+        }
+    }
+}
+
+// Of the two matches that lead to one, the upper one gives the first team.
+fn Ladder.comes_first(l: Ladder, p: CupPath, to: u64) -> bool {
+    let .Some(from) = l.place(p.SourceID) else { return true }
+    for q in l.Progressions {
+        if q.TargetID != p.TargetID || (q.SourceID == p.SourceID && q.Losers == p.Losers) { continue }
+        if l.place(q.SourceID) is .Some(other) { return l.Matches[from].Position.Y <= l.Matches[other].Position.Y }
+    }
+    l.Matches[to].Team1Acronym is .None
+}
+
+pub fn Ladder.finish(mut l: Ladder, i: u64, done: bool) {
+    l.carry(i, true)
+    l.Matches[i].Completed = done
+    l.carry(i, false)
+}
+
+// One point more or less for a team. The match is over when a team has the points that win it.
+pub fn Ladder.score(mut l: Ladder, i: u64, red: bool, more: i64) {
+    l.carry(i, true)
+    let goal = l.goal(i)
+    let v = std.num.max(l.Matches[i].points(red) + more, 0)
+    if goal > 0 { v = std.num.min(v, goal) }
+    if red { l.Matches[i].Team1Score = .Some(v) } else { l.Matches[i].Team2Score = .Some(v) }
+    if goal > 0 { l.Matches[i].Completed = std.num.max(l.Matches[i].points(true), l.Matches[i].points(false)) >= goal }
+    l.carry(i, false)
+}
+
+pub fn Ladder.make_current(mut l: Ladder, i: u64) {
+    for m in mut l.Matches { m.Current = false }
+    l.Matches[i].Current = true
+    if l.Matches[i].Team1Score is .None { l.Matches[i].Team1Score = .Some(0) }
+    if l.Matches[i].Team2Score is .None { l.Matches[i].Team2Score = .Some(0) }
+}
+
+pub fn Ladder.start_over(mut l: Ladder, i: u64) {
+    l.carry(i, true)
+    l.Matches[i].Team1Score = .Some(0)
+    l.Matches[i].Team2Score = .Some(0)
+    l.Matches[i].Completed = false
+    l.Matches[i].PicksBans = []
+}
+
+pub fn CupMatch.chosen(m: CupMatch, map: i64) -> Option<u64> {
+    for i in 0..m.PicksBans.len() { if m.PicksBans[i].BeatmapID == map { return .Some(i) } }
+    .None
+}
+
+// Whose turn it is, and for what: the teams take turns, and the bans come before the picks.
+pub fn Ladder.turn(l: Ladder, i: u64) -> (bool, bool) {
+    let all = l.Matches[i].PicksBans
+    let bans = if l.round_of(l.Matches[i].ID) is .Some(r) { l.Rounds[r].BanCount * 2 } else { 0 }
+    let made = all.fold(0i64, { n, c => n + (if c.Type == BAN { 1i64 } else { 0 }) })
+    (if all.is_empty() { true } else { all[all.len() - 1].Team != RED_SIDE }, made < bans)
+}
+
+pub fn Ladder.choose_map(mut l: Ladder, i: u64, map: i64, red: bool, ban: bool) {
+    if l.Matches[i].chosen(map) is .Some(_) { return }
+    l.Matches[i].PicksBans.push(CupChoice { Team: if red { RED_SIDE.clone() } else { BLUE_SIDE.clone() }, Type: if ban { BAN.clone() } else { PICK.clone() }, BeatmapID: map })
+}
+
+pub fn Ladder.free_map(mut l: Ladder, i: u64, map: i64) { l.Matches[i].PicksBans = [c.clone() for c in l.Matches[i].PicksBans if c.BeatmapID != map] }
+
+// A team under another short name stays in its matches.
+pub fn Ladder.rename(mut l: Ladder, i: u64, short: str) -> bool {
+    for k in 0..l.Teams.len() { if k != i && !short.is_empty() && l.Teams[k].Acronym == short { return false } }
+    let old = l.Teams[i].Acronym.clone()
+    l.Teams[i].Acronym = short.clone()
+    if old.is_empty() { return true }
+    for m in mut l.Matches {
+        if m.Team1Acronym == .Some(old.clone()) { m.Team1Acronym = .Some(short.clone()) }
+        if m.Team2Acronym == .Some(old.clone()) { m.Team2Acronym = .Some(short.clone()) }
+    }
+    true
+}
+
+pub fn Ladder.drop_team(mut l: Ladder, i: u64) {
+    let short = l.Teams[i].Acronym.clone()
+    for m in mut l.Matches {
+        if m.Team1Acronym == .Some(short.clone()) { m.Team1Acronym = .None }
+        if m.Team2Acronym == .Some(short.clone()) { m.Team2Acronym = .None }
+    }
+    l.Teams = [l.Teams[k].clone() for k in 0..l.Teams.len() if k != i]
+}
+
+pub fn CupTeam.average(t: CupTeam) -> Option<f64> {
+    let (sum, n): (i64, i64) = (0, 0)
+    for p in t.Players {
+        if p.Rank is .Some(r) {
+            sum += r
+            n += 1
+        }
+    }
+    if n == 0 { .None } else { .Some(sum.to_f64() / n.to_f64()) }
+}
+
+pub fn CupTeam.last_year(t: CupTeam) -> str {
+    let .Some(v) = t.LastYearPlacing else { return "" }
+    if v.as_str() is .Some(s) { return if s == "N/A" { "" } else { s } }
+    if v.as_i64() is .Some(n) { if n > 0 { "$n" } else { "" } } else { "" }
+}
+
+pub fn seconds_of(date: str) -> i64 { (std.time.parse_rfc3339(date) catch { std.Malformed { .. } => return 0 }).ns / 1000000000 }
+
+pub fn date_of(seconds: i64) -> str { std.time.format_rfc3339(std.time.Timestamp { ns: seconds * 1000000000 }) }
+
+// A date as people write it here: 2027-01-31 18:30.
+pub fn read_date(text: str, zone: i64) -> Option<i64> {
+    let t = text.trim()
+    let whole = if t.len() == 10 { "${t}T00:00:00Z" } else if t.len() == 16 { "${t[..10]}T${t[11..]}:00Z" } else { return .None }
+    let at = std.time.parse_rfc3339(whole) catch { std.Malformed { .. } => return .None }
+    .Some(at.ns / 1000000000 - zone)
+}
+
+pub fn told_date(seconds: i64, zone: i64) -> str { std.time.format_civil(std.time.at_offset(std.time.Timestamp { ns: seconds * 1000000000 }, zone), "%Y-%m-%d %H:%M") }

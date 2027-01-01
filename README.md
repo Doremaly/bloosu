@@ -65,6 +65,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - `src/taiko`: the taiko mode and its skins
 - `src/catch`: the catch mode and its skins
 - `src/studio`: the map editor
+- `src/cup`: the tournament screens
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
@@ -132,6 +133,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - raw mouse input with sensitivity
 - a map editor for all four modes, after the one of osu!lazer: compose on a timeline with the waveform, timing with a metronome
   and tapping, setup, and a check of the map for mistakes. Maps of osu! stay as they are: a changed one is saved as a map of your own
+- the tournament screens of osu!lazer, with the same `bracket.json`: teams, rounds, bracket, schedule, map pool with picks and bans,
+  team intro, seeding, match, winner, group drawings and showcase. T in the menu opens them
 - a search for new maps: covers, previews and downloads straight into the library, from the menu (add map) or F6 in song
   select
 - gamepads, and MIDI keyboards on a Mac: choose their buttons like keys in the settings
@@ -226,6 +229,13 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 
 A song dropped on the window starts a new map, and a picture dropped on the editor becomes the background. If Bloosu closes
 before you save, the changes are kept as a difficulty with "(unsaved)" in its name.
+
+### Tournaments
+
+Press T in the menu, or start Bloosu with `--tournament`. Everything is kept in the `tournament` folder next to the settings, as a
+`bracket.json` that osu!lazer reads too. Drop a `bracket.json` on the window to use it, or take one of osu!lazer in Setup; the
+one you had is kept beside it. Flags are pictures named like `Flags/JP.png` in that folder. Tab hides the controls for a stream. The
+points of a match are typed in: osu!lazer takes them from the chat and the files of osu!stable, which Bloosu does not read.
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, taiko its own four, and catch its own six, in Settings → Other modes. The mod screen can use the keys of osu!stable instead.

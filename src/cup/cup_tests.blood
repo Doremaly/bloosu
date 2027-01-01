@@ -1,0 +1,26 @@
+namespace bloosu
+
+fn typed_cup() -> Cup fails { std.json.Bad } { Cup { ladder: cup()? } }
+
+test "what is typed into the fields of a tournament is kept, and nonsense is not" {
+    let u = typed_cup()?
+    assert u.writes(CupSlot { what: .Name, i: 0 }, "Nippon", 0) && u.reads(CupSlot { what: .Name, i: 0 }, 0) == "Nippon"
+    assert u.writes(CupSlot { what: .Short, i: 0 }, "nip", 0) && u.ladder.Matches[0].Team1Acronym == .Some("NIP")
+    assert !u.writes(CupSlot { what: .Short, i: 0 }, "KOR", 0) && u.ladder.Teams[0].Acronym == "NIP"
+    assert u.writes(CupSlot { what: .Rank, i: 0, j: 1 }, "77", 0) && !u.writes(CupSlot { what: .Rank, i: 0, j: 1 }, "many", 0) && u.reads(CupSlot { what: .Rank, i: 0, j: 1 }, 0) == "77"
+    assert !u.writes(CupSlot { what: .Rank, i: 0, j: 9 }, "1", 0) && !u.writes(CupSlot { what: .Name, i: 9 }, "x", 0)
+    assert u.writes(CupSlot { what: .Pool, i: 0, j: 0 }, "1234", 0) && u.ladder.Rounds[0].Beatmaps[0].ID == 1234
+    assert u.writes(CupSlot { what: .When, i: 0 }, "2027-03-04 18:30", 3600) && u.reads(CupSlot { what: .When, i: 0 }, 3600) == "2027-03-04 18:30" && u.ladder.Matches[0].Date.starts_with("2027-03-04T17:30:00")
+    assert !u.writes(CupSlot { what: .When, i: 0 }, "tomorrow", 0)
+}
+
+test "drawn teams go round the groups" {
+    let u = typed_cup()?
+    u.groups = 2
+    assert u.undrawn() == [0u64, 1]
+    u.drawn = [1]
+    assert u.undrawn() == [0u64]
+    u.drawn.push(0)
+    assert u.undrawn().is_empty() && u.told_groups() == "Group A\nKorea\n\nGroup B\nJapan\n\n"
+    assert group_name(0) == "A" && group_name(25) == "Z" && group_name(26) == "AA"
+}

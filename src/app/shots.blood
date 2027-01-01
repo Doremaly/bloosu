@@ -279,6 +279,10 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str], tong
         a.shoot_studio(mut c, out, asks[0], std.num.parse_u64(asks[1]) ?? 0, times)?
         return
     }
+    if asks.len() == 3 && asks[2] == "cup" {
+        a.shoot_cup(mut c, out)?
+        return
+    }
     if asks.len() == 3 {
         a.shoot_mode(mut c, out, asks[0], std.num.parse_u64(asks[1]) ?? 0, Mods.named(asks[2]) ?? Mods {}, times)?
         return

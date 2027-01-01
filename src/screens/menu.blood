@@ -110,6 +110,7 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         ESCAPE => if a.lining { a.lining = false } else if a.opened && !a.retro() { a.opened = false } else { a.toggle_panel(.Quit) },
         ENTER | KEYPAD_ENTER | SPACE | KEY_P => a.do_menu(WARM_MARK, r),
         KEY_O => a.toggle_panel(.Options),
+        KEY_T => a.open_cup(),
         KEY_Q => { a.quit = a.opened }
         LEFT_ARROW => a.last_song(),
         RIGHT_ARROW => a.next_song(),
