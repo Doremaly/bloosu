@@ -663,15 +663,19 @@ static bool filled(void) { return (g.window.styleMask & NSWindowStyleMaskFullScr
 
 static double most_hertz(void) { return g.window ? MAX(60, g.window.screen.maximumFramesPerSecond) : 60.0; }
 
+static bool on_cable(void) {
+    NSNumber *screen = g.window.screen.deviceDescription[@"NSScreenNumber"];
+    return screen && !CGDisplayIsBuiltin(screen.unsignedIntValue);
+}
+
 // A screen on a cable takes a frame only between two refreshes, and while it reads the frames of a window straight from
 // memory, every frame has to wait for that: on a 480 Hz screen that left 340 frames a second. With anything at all over
 // the window macOS picks the newest frame itself and the others need not wait: 860 to 900 a second, and more of them shown.
 // So a speck of one point, too faint to see, lies over the corner. The screen of a MacBook is faster without it.
 static void lay_speck(bool on) {
-    NSNumber *screen = g.window.screen.deviceDescription[@"NSScreenNumber"];
     [CATransaction begin];
     CATransaction.disableActions = YES;
-    g.speck.hidden = !on || !screen || CGDisplayIsBuiltin(screen.unsignedIntValue);
+    g.speck.hidden = !on || !on_cable();
     [CATransaction commit];
 }
 
@@ -709,7 +713,9 @@ static void *keep_beat(void *ctx) {
 static void set_beat(void) {
     if (!g.window) return;
     double hertz = wanted_hertz();
-    bool on = hertz > most_hertz() && filled() && !atomic_load(&a.behind) && (g.window.occlusionState & NSWindowOcclusionStateVisible);
+    // The display link cannot keep up with a very fast screen on a cable: at 480 Hz it showed 285 frames a second, 7.6 ms old.
+    // The clock at the same rate shows 407, 2.8 ms old.
+    bool on = (hertz > most_hertz() || (most_hertz() > 240.0 && on_cable())) && filled() && !atomic_load(&a.behind) && (g.window.occlusionState & NSWindowOcclusionStateVisible);
     if (on && !beat.runs) {
         pthread_t worker;
         beat.runs = pthread_create(&worker, NULL, keep_beat, NULL) == 0;
