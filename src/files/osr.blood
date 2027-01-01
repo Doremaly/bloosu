@@ -7,7 +7,7 @@ const SPARSE: f64 = 4.0
 const LIFE_GAP: f64 = 2000.0
 const LONG_NAME: u64 = 200
 const IDLE_BITS: u64 = 4 | 31 << 15 | 31 << 24
-const OLD_MODS: [(Mod, u64); 17] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824)]
+const OLD_MODS: [(Mod, u64); 18] = [(.NoFail, 1), (.Easy, 2), (.Hidden, 8), (.HardRock, 16), (.SuddenDeath, 32), (.DoubleTime, 64), (.Relax, 128), (.HalfTime, 256), (.Nightcore, 576), (.Flashlight, 1024), (.Auto, 2048), (.SpunOut, 4096), (.Autopilot, 8192), (.Perfect, 16416), (.FadeIn, 1_048_576), (.Cinema, 4_196_352), (.TargetPractice, 8_388_608), (.Mirror, 1_073_741_824)]
 
 pub fn Mods.old_bits(m: Mods) -> u64 {
     let out: u64 = 0

@@ -56,7 +56,7 @@ test "mods of osu!stable replays are understood" {
     let old = Replay { mode: 0, version: 20260101, map: "", legacy: Tally {}, total: 0, best: 0, bits: 576 + 16 + 16416 }
     assert (old.asked() ?? Mods {}).names() == "HRPFNCCL"
     assert Mods.from_old(0) == .Some(Mods {}) && Mods.from_old(4 + (1 << 18)) == .Some(Mods {})
-    for unknown in [1u64 << 20, 1 << 21, 1 << 29] { assert Mods.from_old(unknown) is .None }
+    for unknown in [1u64 << 21, 1 << 29, 1 << 31] { assert Mods.from_old(unknown) is .None }
     for (one, _) in OLD_MODS { assert Mods.from_old(Mods {}.toggled(one).old_bits()) == .Some(Mods {}.toggled(one)) }
 }
 

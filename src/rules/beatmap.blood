@@ -70,6 +70,7 @@ pub struct Beatmap {
     film_at: f64 = 0.0
     mode: u64 = 0
     lanes: u64 = 0
+    usual: f64 = 0.0
     bands: bool = false
 }
 

@@ -47,7 +47,7 @@ pub fn App.falls(a: App) -> bool { a.settings.mode == 1 }
 
 fn App.turn_mode(mut a: App) needs { Mac } {
     a.settings.mode = if a.falls() { 0 } else { 1 }
-    if a.falls() { a.mods = a.mods.fallen() }
+    a.mods = a.mods.fitted(a.falls())
     a.sift()
 }
 
