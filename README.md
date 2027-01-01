@@ -175,6 +175,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 `--watch REPLAY` shows a replay, where REPLAY is the start of its file name in `osu/files`.
 `--measure` prints frame time and delays when the game closes.
+`--bench REPLAY` draws the first 40 seconds of a replay without a window, 480 times a second at 2560x1440, and prints the time each frame took.
 `--library DIR` uses only the osu! folder DIR this time.
 `--shots DIR REPLAY SECOND...` saves pictures of every screen without opening a window.
 
@@ -182,6 +183,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 - **Frames** come from `CADisplayLink` with display sync off in a window and on in full screen.
   `CAMetalDisplayLink` held each frame for 41 ms on an M5 Pro at 120 Hz, this way holds it for 16 to 23 ms.
+- **Refresh rate** on a Mac is that of the screen the window is on. Notes are drawn for the moment the frame will be seen,
+  which is measured from the frames before it.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
   so the music would run 12 ms ahead of the notes.
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.

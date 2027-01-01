@@ -85,7 +85,17 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "static float4 over(float4 c, float a) { a *= c.a; return float4(c.rgb * a, a); }\n"
 "static float3 hazed(texture2d<float> sharp, texture2d<float> soft, sampler s, float2 at, float k) {\n"
 "  float want = k * float(max(soft.get_width(), soft.get_height())) * 0.022;\n"
-"  return mix(sharp.sample(s, at).rgb, soft.sample(s, at, level(log2(max(want, 1.0)))).rgb, min(want, 1.0));\n"
+"  if (want >= 1.0) return soft.sample(s, at, level(log2(want))).rgb;\n"
+"  if (want <= 0.0) return sharp.sample(s, at).rgb;\n"
+"  return mix(sharp.sample(s, at).rgb, soft.sample(s, at, level(0.0)).rgb, want);\n"
+"}\n"
+"static float3 backdrop(float2 uv, float2 room, float k, constant View &view, texture2d<float> now, texture2d<float> now_soft, texture2d<float> was, texture2d<float> was_soft, sampler s) {\n"
+"  float3 fresh = hazed(now, now_soft, s, filling(uv, room, view.now), k);\n"
+"  return view.fade >= 1.0 ? fresh : mix(hazed(was, was_soft, s, filling(uv, room, view.was), k), fresh, view.fade);\n"
+"}\n"
+"fragment float4 flood(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]]) {\n"
+"  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
+"  return float4(backdrop(v.uv, v.half_size * 2.0, v.p.y, view, now, now_soft, was, was_soft, s) * v.fill.rgb, 1.0);\n"
 "}\n"
 "fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]], texture2d<float> film [[texture(6)]]) {\n"
 "  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
@@ -106,11 +116,8 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "  }\n"
 "  if (v.kind == 9) return over(float4(film.sample(s, filling(v.uv, v.half_size * 2.0, view.film)).rgb * v.fill.rgb, v.fill.a), 1.0);\n"
 "  if (v.kind == 3) {\n"
-"    float2 room = v.half_size * 2.0;\n"
-"    float2 a = filling(v.uv, room, view.now), b = filling(v.uv, room, view.was);\n"
-"    float3 fresh = hazed(now, now_soft, s, a, v.p.y), old = hazed(was, was_soft, s, b, v.p.y);\n"
 "    float d = box(v.local, v.half_size, v.p.x);\n"
-"    return over(float4(mix(old, fresh, view.fade) * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
+"    return over(float4(backdrop(v.uv, v.half_size * 2.0, v.p.y, view, now, now_soft, was, was_soft, s) * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
 "  }\n"
 "  if (v.kind == 4) {\n"
 "    float r = v.half_size.x - v.p.z * 0.5;\n"
@@ -178,7 +185,7 @@ typedef struct { uint64_t key; Slot slot; } Kept;
 static struct {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
-    id<MTLRenderPipelineState> paint, carve, settle;
+    id<MTLRenderPipelineState> paint, flood, carve, settle;
     dispatch_semaphore_t flight;
     dispatch_source_t term;
     id<MTLBuffer> buffers[FLIGHT];
@@ -266,9 +273,11 @@ static struct {
     _Atomic uint64_t heard_us;
 } a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
-enum { PACED = 1 << 16, STALE = 8, REST = 60, LONG_REST = 7200, CALM = 1200 };
+enum { PACED = 1 << 16, STALE = 8 };
 
-static struct { double work[PACED], lead[PACED], gap[PACED], woke, woke_at, last, beat; uint32_t drawn, shown, stale, fresh, drains, rest, pause; } pace = { .pause = REST };
+static const double REST = 0.5, LONG_REST = 60.0, CALM = 10.0;
+
+static struct { double work[PACED], lead[PACED], gap[PACED], gpu[PACED], woke, woke_at, last, beat, goal, late_by, fresh_at, rest_to, pause; uint32_t drawn, shown, done, stale, drains; } pace = { .pause = 0.5 };
 
 static double spent(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6; }
 
@@ -336,13 +345,13 @@ static void forget_glyphs(void) {
 // When that does not help for long, the next try waits twice as long.
 static bool drains(double beat) {
     os_unfair_lock_lock(&g.lock);
+    double at = bc_now();
     pace.beat = beat;
-    if (pace.rest) pace.rest--;
-    if (pace.fresh > CALM) pace.pause = REST;
-    bool now = !pace.rest && pace.stale > STALE;
+    if (at - pace.fresh_at > CALM) pace.pause = REST;
+    bool now = at > pace.rest_to && pace.stale > STALE;
     if (now) {
         pace.stale = 0;
-        pace.rest = pace.pause;
+        pace.rest_to = at + pace.pause;
         pace.pause = MIN(pace.pause * 2, LONG_REST);
         pace.drains++;
     }
@@ -379,14 +388,29 @@ static bool drains(double beat) {
     return YES;
 }
 - (void)tick:(CADisplayLink *)link {
-    g.due = link.targetTimestamp + link.duration;
     if (drains(link.duration)) return;
+    os_unfair_lock_lock(&g.lock);
+    if (pace.late_by <= 0.0) pace.late_by = link.duration;
+    pace.goal = link.targetTimestamp;
+    g.due = pace.goal + pace.late_by;
+    os_unfair_lock_unlock(&g.lock);
     g.flags |= TICKED;
     poke();
 }
 @end
 
+// The link runs at the rate of the screen that the window is on, whatever that is, and follows it to another screen.
+static void keep_up(void) {
+    float most = MAX(60, g.window.screen.maximumFramesPerSecond);
+    g.link.preferredFrameRateRange = CAFrameRateRangeMake(60, most, most);
+    os_unfair_lock_lock(&g.lock);
+    pace.late_by = pace.last = 0.0;
+    pace.stale = 0;
+    os_unfair_lock_unlock(&g.lock);
+}
+
 @implementation Boss
+- (void)windowDidChangeScreen:(NSNotification *)n { keep_up(); }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     g.flags |= CLOSED;
     poke();
@@ -426,7 +450,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, b
     MTLRenderPipelineColorAttachmentDescriptor *c = d.colorAttachments[0], *m = d.colorAttachments[1];
     c.pixelFormat = MTLPixelFormatBGRA8Unorm;
     c.writeMask = colour ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
-    c.blendingEnabled = YES;
+    c.blendingEnabled = ![name isEqual:@"flood"];
     c.sourceRGBBlendFactor = c.sourceAlphaBlendFactor = MTLBlendFactorOne;
     c.destinationRGBBlendFactor = c.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
     m.pixelFormat = MTLPixelFormatR16Float;
@@ -460,6 +484,7 @@ static bool prepare(void) {
         return false;
     }
     g.paint = pipeline(lib, @"paint", true, false);
+    g.flood = pipeline(lib, @"flood", true, false);
     g.carve = pipeline(lib, @"carve", false, true);
     g.settle = pipeline(lib, @"settle", true, true);
     g.flight = dispatch_semaphore_create(FLIGHT);
@@ -467,7 +492,7 @@ static bool prepare(void) {
     uint32_t dark = 0xFF14141A;
     [g.now replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&dark bytesPerRow:4];
     clear_atlas();
-    return g.paint && g.carve && g.settle;
+    return g.paint && g.flood && g.carve && g.settle;
 }
 
 static void make_menu(void) {
@@ -527,7 +552,8 @@ uint32_t bc_open(float w, float h) {
         dispatch_resume(g.term);
         g.layer.displaySyncEnabled = NO;
         g.link = [g.view displayLinkWithTarget:g.view selector:@selector(tick:)];
-        g.link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
+        keep_up();
+        [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { keep_up(); }];
         [g.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         return 1;
     }
@@ -657,6 +683,14 @@ static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind =
 
 static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
 
+// A background over the whole screen hides all that is under it, so it needs no blending.
+static id<MTLRenderPipelineState> pipe_of(const Inst *i, const float *room) {
+    if (i->kind == CAPSULE) return g.carve;
+    if (i->kind == BODY) return g.settle;
+    bool whole = i->kind == COVER && i->p[0] <= 0.0f && i->fill >> 24 == 255 && i->turn == 0.0f && i->p[3] == 0.0f && i->wider == 0.0f && i->taller == 0.0f && i->x <= 0.0f && i->y <= 0.0f && i->x + i->w >= room[0] && i->y + i->h >= room[1];
+    return whole ? g.flood : g.paint;
+}
+
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     @autoreleasepool {
         t.frame++;
@@ -700,10 +734,10 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         [enc setFragmentTexture:g.now atIndex:5];
         [enc setFragmentTexture:g.films[g.film] atIndex:6];
         for (size_t i = 0; i < n;) {
-            id<MTLRenderPipelineState> pipe = items[i].kind == CAPSULE ? g.carve : items[i].kind == BODY ? g.settle : g.paint;
+            id<MTLRenderPipelineState> pipe = pipe_of(&items[i], view.size);
             uint32_t shown = shown_in(&items[i]);
             size_t j = i + 1;
-            for (; j < n && (items[j].kind == CAPSULE ? g.carve : items[j].kind == BODY ? g.settle : g.paint) == pipe; j++) {
+            for (; j < n && pipe_of(&items[j], view.size) == pipe; j++) {
                 uint32_t other = shown_in(&items[j]);
                 if (other == UINT32_MAX) continue;
                 if (shown == UINT32_MAX) shown = other;
@@ -721,11 +755,12 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             os_unfair_lock_lock(&g.lock);
             g.gpu_sum += (b.GPUEndTime - b.GPUStartTime) * 1e3;
             g.report.frames++;
+            pace.gpu[pace.done++ % PACED] = (b.GPUEndTime - b.GPUStartTime) * 1e3;
             os_unfair_lock_unlock(&g.lock);
             dispatch_semaphore_signal(flight);
         }];
         if (drawable) {
-            double tap = g.tap, drawn = bc_now(), woke = pace.woke_at;
+            double tap = g.tap, drawn = bc_now(), woke = pace.woke_at, goal = pace.goal;
             g.tap = 0.0;
             [drawable addPresentedHandler:^(id<MTLDrawable> d) {
                 if (d.presentedTime <= 0.0) return;
@@ -736,7 +771,9 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
                 pace.lead[pace.shown % PACED] = (d.presentedTime - woke) * 1e3;
                 bool stale = d.presentedTime - woke > pace.beat * 2.5;
                 pace.stale = stale ? pace.stale + 1 : 0;
-                pace.fresh = stale ? 0 : pace.fresh + 1;
+                if (stale) pace.fresh_at = d.presentedTime;
+                double off = d.presentedTime - goal;
+                if (off > 0.0 && off < 0.05) pace.late_by += (off - pace.late_by) * 0.05;
                 pace.gap[pace.shown % PACED] = pace.last > 0.0 ? (d.presentedTime - pace.last) * 1e3 : 0.0;
                 pace.last = d.presentedTime;
                 pace.shown++;
@@ -746,7 +783,10 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         }
         [cmd commit];
         pace.work[pace.drawn++ % PACED] = spent() - pace.woke;
-        if (g.target) [cmd waitUntilCompleted];
+        if (g.target) {
+            [cmd waitUntilCompleted];
+            pace.woke = spent();
+        }
     }
 }
 
@@ -1796,9 +1836,11 @@ static void tell_pace(void) {
     qsort(pace.work, n, sizeof(double), rising);
     qsort(pace.lead, m, sizeof(double), rising);
     qsort(pace.gap, m, sizeof(double), rising);
-    uint32_t late = 0;
+    uint32_t late = 0, k = MIN(pace.done, PACED);
+    qsort(pace.gpu, k, sizeof(double), rising);
     double usual = at_part(pace.gap, m, 0.5);
     for (uint32_t i = 0; i < m; i++) late += pace.gap[i] > usual * 1.5;
+    fprintf(stderr, "gpu per frame ms: p50 %.3f p99 %.3f; ", at_part(pace.gpu, k, 0.5), at_part(pace.gpu, k, 0.99));
     fprintf(stderr, "cpu per frame ms: p50 %.3f p99 %.3f max %.3f; frame to screen ms: p50 %.2f p99 %.2f; gap ms: p50 %.2f p99 %.2f max %.2f; late %u of %u; drained %u\n", at_part(pace.work, n, 0.5), at_part(pace.work, n, 0.99), at_part(pace.work, n, 1.0), at_part(pace.lead, m, 0.5), at_part(pace.lead, m, 0.99), at_part(pace.gap, m, 0.5), at_part(pace.gap, m, 0.99), at_part(pace.gap, m, 1.0), late, m, pace.drains);
     os_unfair_lock_unlock(&g.lock);
 }

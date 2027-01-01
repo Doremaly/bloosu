@@ -181,6 +181,7 @@ const LEAD_IN: f64 = 1800.0
 const LONG_PATH: u64 = 4096
 const OUTRO: f64 = 1200.0
 const READING: f64 = 0.006
+const LEAST_READING: f64 = 0.0005
 const RESUME: f32 = 28.0
 const COUNTDOWN: f64 = 2.4
 
@@ -737,7 +738,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     if a.screen is .Select && now >= a.sifts_at { a.resift() }
     a.calm()
     if a.suit.look() { a.stir(now) }
-    if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(READING, 0.2)) }
+    if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(if a.screen is .Load { READING } else { LEAST_READING }, 0.2)) }
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }
     if a.screen is .Load && now - a.since > LOADING && a.play.album.waits.is_empty() { a.launch() }
     a.listen()

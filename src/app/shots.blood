@@ -102,3 +102,34 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
         a.shoot_play(mut c, "$out/skin$i", times)?
     }
 }
+
+pub fn bench(move library: Library, settings: Settings, name: str) needs { Mac, std.sys.Fs, std.sys.Stdio } fails { Broken } {
+    if Mac.open_offscreen(2560, 1440, 1.8) == 0 { fail .NoScreen }
+    let c = Paint {}
+    let a = App { library: move library, home: "", settings: settings.clone(), play: Play.new(Beatmap {}), today: Mac.wall() }
+    c.start()
+    a.height = c.room.h
+    a.wear()
+    a.sift()
+    a.rank()
+    a.watch(name)?
+    a.screen = .Play
+    a.play.album.read(std.f64.INFINITY)
+    let objects = a.play.game.map.objects.len()
+    let at = a.play.game.map.objects[0].start - 500.0
+    let end = a.play.game.map.objects[objects - 1].end.min(at + 40000.0)
+    while at < end {
+        a.play.reach(at)
+        a.play.drain(a.kit, 0.0, 0.0)
+        if a.settings.pp { a.play.earn(a.play.game.next) }
+        a.play.settle(BENCH_STEP)
+        c.start()
+        a.play.draw(mut c, a.play.album.look, a.settings, at)
+        a.play.draw_cursor(mut c, a.play.album.look, a.settings, at)
+        Mac.draw(c.items, INK)
+        at += BENCH_STEP
+    }
+    std.sys.Stdio.eprintln(report())
+}
+
+const BENCH_STEP: f64 = 1000.0 / 480.0

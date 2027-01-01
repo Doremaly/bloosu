@@ -1,6 +1,6 @@
 namespace bloosu
 
-const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --verify | --shots DIR REPLAY SECOND...]"
+const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --bench REPLAY | --verify | --shots DIR REPLAY SECOND...]"
 
 fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
     std.sys.Stdio.eprintln(text)
@@ -21,6 +21,7 @@ pub fn main() -> u8 {
         let brought: Vec<str> = []
         let asked = ""
         let watched = ""
+        let raced = ""
         let check = false
         let measured = false
         let shots: Vec<str> = []
@@ -35,6 +36,9 @@ pub fn main() -> u8 {
                 i += 1
                 asked = args[i].clone()
                 roots = [asked.clone()]
+            } else if args[i] == "--bench" && i + 1 < args.len() {
+                i += 1
+                raced = args[i].clone()
             } else if args[i] == "--watch" && i + 1 < args.len() {
                 i += 1
                 watched = args[i].clone()
@@ -54,7 +58,7 @@ pub fn main() -> u8 {
             let library = Library.collect(roots, if asked.is_empty() { settings.folder } else { "" }, home)?
             if library.songs.is_empty() && !library.trouble.is_empty() && !asked.is_empty() { return give_up(library.trouble, game) }
             if library.songs.is_empty() && !(asked.is_empty() && !check && shots.is_empty()) { fail Broken.NoMaps }
-            if check { verify(library)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..])? } else { run(move library, home, settings, roots, brought, watched, measured)? }
+            if check { verify(library)? } else if !raced.is_empty() { bench(move library, settings, raced)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..])? } else { run(move library, home, settings, roots, brought, watched, measured)? }
             0
         } catch {
             std.sys.IoError { path, .. } => give_up("cannot read $path", game),
