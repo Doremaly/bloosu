@@ -293,6 +293,7 @@ static struct {
 } a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
 enum { PACED = 1 << 16, STALE = 8 };
+enum { LEAST_TURN = 32, MOST_TURN = 128 };
 
 enum { BEAT = 7 };
 static const double MOST_FRAMES = 1000.0;
@@ -1923,6 +1924,33 @@ static UInt32 device_number(AudioDeviceID device, AudioObjectPropertySelector wh
     return AudioObjectGetPropertyData(device, &at, 0, NULL, &size, &v) == noErr ? v : 0;
 }
 
+// The fewer frames the device asks for at a time, the sooner a hit sound is heard: 32 in place of 128 is 2 ms less to
+// the speakers, and 1 ms less to wait for the next turn. A device that falls behind gets twice as many from then on.
+// Over the air the delay is so long that nothing is won.
+static struct { AudioDeviceID device; UInt32 frames; } turns;
+
+static void set_turns(AudioDeviceID device, UInt32 frames) {
+    AudioObjectPropertyAddress buffer = { kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    if (AudioObjectSetPropertyData(device, &buffer, 0, NULL, sizeof frames, &frames) == noErr) turns.frames = frames;
+}
+
+static OSStatus fell_behind(AudioObjectID device, UInt32 n, const AudioObjectPropertyAddress *at, void *ctx) {
+    (void)n, (void)at, (void)ctx;
+    dispatch_async(dispatch_get_main_queue(), ^{ if (device == turns.device && turns.frames < MOST_TURN) set_turns(device, turns.frames * 2); });
+    return noErr;
+}
+
+static void hurry(AudioDeviceID device) {
+    if (device == turns.device) return;
+    AudioObjectPropertyAddress slow = { kAudioDeviceProcessorOverload, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    if (turns.device) AudioObjectRemovePropertyListener(turns.device, &slow, fell_behind, NULL);
+    turns.device = device;
+    UInt32 kind = device_number(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal);
+    bool air = kind == kAudioDeviceTransportTypeBluetooth || kind == kAudioDeviceTransportTypeBluetoothLE || kind == kAudioDeviceTransportTypeAirPlay;
+    set_turns(device, air ? MOST_TURN : kind == kAudioDeviceTransportTypeBuiltIn ? LEAST_TURN : LEAST_TURN * 2);
+    AudioObjectAddPropertyListener(device, &slow, fell_behind, NULL);
+}
+
 static void measure_device(void) {
     AudioDeviceID device = 0;
     UInt32 size = sizeof device;
@@ -1931,9 +1959,7 @@ static void measure_device(void) {
     size = sizeof rate;
     AudioObjectPropertyAddress at = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     AudioObjectGetPropertyData(device, &at, 0, NULL, &size, &rate);
-    UInt32 frames = 128;
-    AudioObjectPropertyAddress buffer = { kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    AudioObjectSetPropertyData(device, &buffer, 0, NULL, sizeof frames, &frames);
+    hurry(device);
     AudioStreamID stream = 0;
     size = sizeof stream;
     AudioObjectPropertyAddress streams = { kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain };

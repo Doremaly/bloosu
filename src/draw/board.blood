@@ -22,6 +22,8 @@ pub struct Sprite {
     beat: f64 = 0.0
     again: bool = true
     steps: Vec<Step> = []
+    ends: [u64; 10] = [0; 10]
+    laps: [bool; 10] = [false; 10]
     cues: Vec<Cue> = []
     shots: Vec<u64> = []
     from: f64 = 0.0
@@ -35,6 +37,9 @@ pub struct Cry { at: f64, path: str, volume: f32, id: u32 = 0 }
 
 pub struct Board {
     sprites: Vec<Sprite> = []
+    edges: Vec<f64> = []
+    near: Vec<Vec<u32>> = []
+    eared: Vec<u64> = []
     cries: Vec<Cry> = []
     wide: bool = false
     skinned: bool = false
@@ -59,6 +64,8 @@ const SPIN: u64 = 4
 const TONE: u64 = 5
 const FADE: u64 = 6
 const ADD: u64 = 7
+const FEW: u64 = 16
+const MOST_PARTS: u64 = 512
 const FLIP_X: u64 = 8
 const FLIP_Y: u64 = 9
 const WHATS: u64 = 10
@@ -156,6 +163,7 @@ fn Reader.finish(mut r: Reader) {
     if main.is_empty() { return }
     main.sort_by { a, b => order(a.from, b.from) }
     s.steps = move main
+    s.sort_steps()
     s.born = from
     s.from = if dark && seen < std.f64.INFINITY { seen } else { from }
     s.to = to
@@ -337,8 +345,28 @@ pub fn Board.of(chart: str, story: str, version: u64, back: str) -> Board {
     let b = std.mem.replace(mut r.board, Board {})
     b.sprites.sort_by { a, b => a.layer.cmp(b.layer) }
     b.cries.sort_by { a, b => order(a.at, b.at) }
+    b.plan()
     b
 }
+
+// A storyboard has up to twenty thousand sprites and shows a few at a time. Each stretch of time has a list of those
+// that are there in it, in the order in which they are drawn; a stretch is short where many sprites begin.
+fn Board.plan(mut b: Board) {
+    let n = b.sprites.len()
+    for i in 0..n { if !b.sprites[i].cues.is_empty() { b.eared.push(i) } }
+    let starts: Vec<f64> = []
+    for s in b.sprites { starts.push(s.from) }
+    starts.sort_by { x, y => order(x, y) }
+    let parts = std.num.min(n / FEW, MOST_PARTS)
+    for k in 1..parts { b.edges.push(starts[k * n / parts]) }
+    for _ in 0..=b.edges.len() { b.near.push([]) }
+    for i in 0..n {
+        let (from, to) = (b.stretch(b.sprites[i].from), b.stretch(b.sprites[i].to))
+        for k in from..=to { b.near[k].push(i.to_u32()) }
+    }
+}
+
+fn Board.stretch(b: Board, at: f64) -> u64 { b.edges[..].partition_point { x => x <= at } }
 
 fn bounce(x: f64) -> f64 {
     let k = 1.0 / 2.75
@@ -426,18 +454,45 @@ fn Step.value(s: Step, since: f64, at: f64) -> Trio {
     Trio { x: s.a.x + (s.b.x - s.a.x) * part, y: s.a.y + (s.b.y - s.a.y) * part }
 }
 
+// The steps of one kind lie together, the earlier before the later.
+fn Sprite.sort_steps(mut s: Sprite) {
+    s.steps.sort_by { a, b => if a.what == b.what { order(a.from, b.from) } else { a.what.cmp(b.what) } }
+    s.ends = [0; 10]
+    s.laps = [false; 10]
+    for i in 0..s.steps.len() {
+        let w = s.steps[i].what
+        s.ends[w] = i + 1
+        if s.steps[i].times > 1 { s.laps[w] = true }
+    }
+    for w in 1..WHATS { if s.ends[w] == 0 { s.ends[w] = s.ends[w - 1] } }
+}
+
 pub fn Sprite.pose(s: Sprite, at: f64) -> Pose {
     let none = s.steps.len()
     let won: [u64; 10] = [none; 10]
     let since: [f64; 10] = [-std.f64.INFINITY; 10]
-    for i in 0..none {
-        let w = s.steps[i].what
-        let from = s.steps[i].start(at)
-        if from > at {
-            if won[w] == none { won[w] = i }
-        } else if from >= since[w] {
-            won[w] = i
-            since[w] = from
+    for w in 0..WHATS {
+        let (lo, hi) = (if w == 0 { 0 } else { s.ends[w - 1] }, s.ends[w])
+        if lo == hi { continue }
+        won[w] = lo
+        if s.laps[w] {
+            for i in lo..hi {
+                let from = s.steps[i].start(at)
+                if from <= at && from >= since[w] {
+                    won[w] = i
+                    since[w] = from
+                }
+            }
+            continue
+        }
+        let (a, b) = (lo, hi)
+        while a < b {
+            let m = (a + b) / 2
+            if s.steps[m].from <= at { a = m + 1 } else { b = m }
+        }
+        if a > lo {
+            won[w] = a - 1
+            since[w] = s.steps[a - 1].from
         }
     }
     let p = Pose { at: s.at, hold: s.hold }
@@ -487,10 +542,12 @@ fn Sprite.fire(mut s: Sprite, k: u64, at: f64) {
         s.steps.retain { old => old.what != step.what || old.from <= step.from }
         s.steps.push(step)
     }
+    s.sort_steps()
 }
 
 fn Board.happen(mut b: Board, when: When, at: f64, heard: Ear) {
-    for i in 0..b.sprites.len() {
+    for e in 0..b.eared.len() {
+        let i = b.eared[e]
         for k in 0..b.sprites[i].cues.len() {
             let c = b.sprites[i].cues[k]
             let e = c.ear
@@ -580,7 +637,9 @@ pub fn Board.draw(b: Board, mut c: Paint, a: Album, at: f64, light: f32, over: b
     let k = c.room.h / 480.0
     let half = c.room.h * (if b.wide { 16.0 / 9.0 } else { 4.0 / 3.0 }) / 2.0
     let middle = c.room.w / 2.0
-    for s in b.sprites {
+    if b.near.is_empty() { return }
+    for i in b.near[b.stretch(at)] {
+        let s = b.sprites[i.to_u64()]
         if at < s.from || at >= s.to || (s.layer == OVER_ALL) != over || (s.layer == FAILING && b.passing) || (s.layer == PASSING && !b.passing) { continue }
         let shot = s.frame(at)
         if shot >= s.shots.len() || s.shots[shot] == LOST_PAGE { continue }
@@ -590,8 +649,10 @@ pub fn Board.draw(b: Board, mut c: Paint, a: Album, at: f64, light: f32, over: b
         let (w, h) = (pic.w * p.size.x * k, pic.h * p.size.y * k)
         if w == 0.0 || h == 0.0 || p.at.x.is_nan() || p.at.y.is_nan() { continue }
         let (x, y) = ((0.5 - p.hold.x) * w, (0.5 - p.hold.y) * h)
-        let (cos, sin) = (p.turn.cos(), p.turn.sin())
+        let (cos, sin) = if p.turn == 0.0 { (1.0f32, 0.0f32) } else { (p.turn.cos(), p.turn.sin()) }
         let spot = P { x: middle + (p.at.x - 320.0) * k + x * cos - y * sin, y: p.at.y * k + x * sin + y * cos }
+        let reach = (w.abs() + h.abs()) / 2.0
+        if spot.x + reach < middle - half || spot.x - reach > middle + half || spot.y + c.slide.y + reach < 0.0 || spot.y + c.slide.y - reach > c.room.h { continue }
         c.sprite(pic.id, spot, P { x: w, y: h }, p.turn, faded(p.tone.shade(light), p.alpha), p.add, middle - half, middle + half)
     }
 }

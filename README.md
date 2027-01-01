@@ -255,8 +255,13 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
   second is shown, which brought a frame to the screen in 2.6 ms and not in 8 or more at 120 Hz, and can show a tear. In
   a window macOS queues such frames, which made them 16 ms later, so a window keeps to the screen.
   On a screen on a cable, macOS made every frame wait for a refresh: 340 frames a second on a 480 Hz OLED. An invisible
-  speck over the corner makes it pick the newest frame itself: about 870 a second, a new one on nearly every refresh,
-  and 2.5 ms to the screen in place of 3.8. Two frames for each refresh is the most it takes, so 1000 is not reached there.
+  speck over the corner makes it pick the newest frame itself: 780 to 870 a second, a new one on most refreshes,
+  and 2.5 to 2.9 ms to the screen in place of 3.8. Two frames for each refresh is the most it takes, so 1000 is not
+  reached there. Drawing into textures of our own and copying the newest to the screen, as
+  [lazer-but-fast](https://github.com/shavitush/lazer-but-fast) does, drew 1000 a second here, but no more of them were
+  shown and each was 1.2 ms older, so Bloosu does not do it.
+- **Sound** is asked for 32 frames at a time on the speakers of a Mac, 64 on a cable and 128 over the air. 32 in place of
+  128 brings a hit sound out about 3 ms sooner. A device that falls behind gets twice as many from then on.
 - **Large pictures** of a skin are drawn without their empty parts, which takes a fifth off the work of the GPU.
 - **Shaders** are built once for each kind of shape, and a background dimmed to black is not read at all.
 - **Refresh rate** on a Mac is that of the screen the window is on. Notes are drawn for the moment the frame will be seen,
@@ -289,7 +294,8 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Videos** are read by a small build of FFmpeg on every system, because the players in macOS and Windows cannot open
   the `.avi` and `.flv` files that many maps have. A frame is shown by its own time stamp, as in osu!lazer.
 - **Storyboards** follow osu!lazer where it differs from osu!stable. All pictures are read on the loading screen, so
-  none is late, and restarting a map does not read them again.
+  none is late, and restarting a map does not read them again. Each moment has a list of the sprites that are there, so
+  one with 18,000 of them takes less than a tenth of a millisecond of each frame.
 - **Going back in a replay** plays it again from the first note without showing it, so score, combo and health are
   always those of the replay. This takes about 15 ms.
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
@@ -303,7 +309,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, sending maps to osu!, editing storyboards and skins, and the list of scores that osu!stable
+Playing online, sending maps to osu!, editing storyboards, and the list of scores that osu!stable
 keeps. Its replays open from `.osr` files.
 
 ## Credits
