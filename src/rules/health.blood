@@ -186,6 +186,7 @@ fn Game.forbids(g: Game, v: Verdict) -> bool {
     if m.has(.AccuracyChallenge) && (if m.dials[AC_MODE] < 0.5 { g.score.reachable(g.full) } else { g.score.accuracy() }) < m.dials[AC_LEAST] { return true }
     if (m.has(.SuddenDeath) || m.has(.TargetPractice)) && v is .Miss | .TickMiss | .Break { return true }
     if m.asks(.SuddenDeath, SD_TAILS) { return v is .TailMiss | .SmallMiss }
+    if m.asks(.Perfect, PF_STRICT) && g.map.mode == MANIA && v is .Great { return true }
     m.has(.Perfect) && v is .Good | .Break | .Ok | .Meh | .Miss | .TickMiss | .TailMiss | .SmallMiss
 }
 

@@ -43,19 +43,37 @@ fn board_tall(r: Room) -> f32 { ((r.h - 90.0 - BOARD) / LINE).max(1.0).floor() *
 
 fn App.past_area(a: App, r: Room, place: u64) -> Area { if a.retro() { a.old_row(r, place) } else { board_line(r, r.snap(BOARD + place.to_f32() * LINE - a.stack.at)) } }
 
-pub fn App.falls(a: App) -> bool { a.settings.mode == 1 }
+// Maps of other modes are not listed, but standard maps can be played in every mode.
+fn App.hosts(a: App, song: u64) -> bool {
+    let own = a.library.songs[song].mode()
+    own == a.settings.rules || (own == 0 && a.settings.converts)
+}
 
-fn App.turn_mode(mut a: App) needs { Mac } {
-    a.settings.mode = if a.falls() { 0 } else { 1 }
-    if a.falls() { a.mods = a.mods.fallen() }
+pub fn App.falls(a: App) -> bool { a.settings.rules == MANIA }
+
+// The chosen mods, in the chosen mode.
+pub fn App.asked(a: App) -> Mods {
+    let out = a.mods
+    out.mode = a.settings.rules
+    out
+}
+
+fn App.turn_mode(mut a: App, mode: u64) needs { Mac } {
+    a.settings.rules = mode
+    a.mods = a.mods.turned(mode)
     a.sift()
 }
 
 fn App.flip_mode(mut a: App) needs { Mac, std.sys.Fs } {
-    a.turn_mode()
+    for i in 0..PLAYED.len() {
+        if PLAYED[i] == a.settings.rules {
+            a.turn_mode(PLAYED[(i + 1) % PLAYED.len()])
+            break
+        }
+    }
     a.keep()
     a.resift()
-    if a.shelves.is_empty() { a.say(if a.falls() { "no mania maps here" } else { "no standard maps here" }) }
+    if a.shelves.is_empty() { a.say("no ${MODE_NAMES[a.settings.rules]} maps here") }
 }
 
 fn App.past_at(a: App, r: Room) -> Option<u64> {
@@ -92,9 +110,9 @@ fn Beatmap.facts(m: Beatmap) -> Facts {
 fn App.peek(mut a: App) needs { std.sys.Fs } {
     if a.library.songs.is_empty() { return }
     a.map = (try a.read_map(a.mods)).ok()
-    a.rules = a.mods.json()
+    a.rules = "${a.settings.rules}${a.mods.json()}"
     a.facts = if a.map is .Some(m) { m.facts() } else { Facts {} }
-    let board = [i for i in 0..a.library.pasts.len() if a.library.pasts[i].mode == a.library.songs[a.song].charts[a.chart].mode() && a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
+    let board = [i for i in 0..a.library.pasts.len() if a.library.pasts[i].mode == a.settings.rules && a.library.songs[a.song].charts[a.chart].is(a.library.pasts[i].chart)]
     let by = a.settings.order
     board.sort_by { x, y => order(a.library.pasts[y].weight(by), a.library.pasts[x].weight(by)) }
     a.board = move board
@@ -122,9 +140,7 @@ pub fn App.rank(mut a: App) needs { std.sys.Fs } {
     a.peek()
 }
 
-fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup("${c.mode()} ${c.hash}") is .Some(i) { .Some(i) } else { a.tops.lookup("${c.mode()} ${c.md5}") } }
-
-fn Chart.mode(c: Chart) -> u64 { if c.lanes > 0 { MANIA } else { 0 } }
+fn App.top_of(a: App, c: Chart) -> Option<u64> { if a.tops.lookup("${a.settings.rules} ${c.hash}") is .Some(i) { .Some(i) } else { a.tops.lookup("${a.settings.rules} ${c.md5}") } }
 
 pub fn Chart.title(c: Chart) -> str { if c.lanes > 0 && !c.name.contains("${c.lanes}K") { "[${c.lanes}K] ${c.name}" } else { c.name.clone() } }
 
@@ -774,7 +790,7 @@ fn App.draw_feet(a: App, mut c: Paint) needs { Mac } {
         c.foot_button(i, FEET[i].0, FEET[i].1, FEET[i].2, a.warm[SPOT_MODS + i], a.heat(SPOT_MODS + i).flash, (i == 0 && a.panel is .Mods) || (i == 2 && a.panel is .Options))
     }
     c.slide = P { y: (1.0 - late(k, 14)) * 110.0 }
-    c.foot_button(3, if a.falls() { ICON_LANES } else { ICON_RING }, if a.falls() { "mania" } else { "standard" }, ROSE, a.warm[SPOT_MODE], a.heat(SPOT_MODE).flash, false)
+    c.foot_button(3, MODE_ICONS[a.settings.rules], MODE_NAMES[a.settings.rules], ROSE, a.warm[SPOT_MODE], a.heat(SPOT_MODE).flash, false)
 }
 
 fn App.draw_select(a: App, mut c: Paint) needs { Mac } {

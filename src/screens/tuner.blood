@@ -8,15 +8,27 @@ const DRAG_TWIST: u64 = 200
 const FRINGE: f32 = 16.0
 const MOST_SEED: f64 = 2147483647.0
 const WIDEST_OWN: f64 = 11.0
+const MOST_SCROLL: f64 = 4.0
 
-const NOT_FALLING: [u64; 12] = [SD_TAILS, HD_RINGS, DA_SIZE, DA_APPROACH, DA_MORE, CL_HEADS, CL_LOCK, CL_TAILS, CL_EARLY, CL_DRAIN, RD_SHARP, MR_AXES]
+const STANDARD_ONLY: [u64; 9] = [SD_TAILS, HD_RINGS, CL_HEADS, CL_LOCK, CL_TAILS, CL_EARLY, CL_DRAIN, RD_SHARP, MR_AXES]
+
+// Which settings of a mod there are depends on the mode.
+fn twist_suits(twist: u64, mode: u64) -> bool {
+    match twist {
+        DA_SIZE | DA_APPROACH => mode == 0 || mode == 2,
+        DA_SCROLL => mode == 1,
+        DA_SPICY => mode == 2,
+        PF_STRICT => mode == MANIA,
+        _ => mode == 0 || !STANDARD_ONLY.to_vec().contains(twist),
+    }
+}
 
 fn App.turns(a: App) -> Vec<Turn> {
     let out: Vec<Turn> = []
     let y: f32 = 10.0
     let last: Option<Mod> = .None
     for i in 0..TWISTS.len() {
-        if !a.mods.has(TWISTS[i].of) || (a.falls() && NOT_FALLING.to_vec().contains(i)) { continue }
+        if !a.mods.has(TWISTS[i].of) || !twist_suits(i, a.settings.rules) { continue }
         let opens = last != .Some(TWISTS[i].of)
         last = .Some(TWISTS[i].of)
         if opens { y += TUNER_HEAD }
@@ -29,8 +41,8 @@ fn App.turns(a: App) -> Vec<Turn> {
 
 fn Mods.span(m: Mods, twist: u64) -> Option<(f64, f64)> {
     match TWISTS[twist].dial {
-        .Slide(low, high, _, _) => .Some((low, high)),
-        .Own(low) => .Some(if m.on(DA_MORE) { (low, WIDEST_OWN) } else { (0.0, 10.0) }),
+        .Slide(low, high, _, _) => .Some((low, if twist == FL_SIZE && m.mode != MANIA { if m.mode == 0 { 2.0 } else { 1.5 } } else { high })),
+        .Own(low) => .Some(if twist == DA_SCROLL { (low, MOST_SCROLL) } else if m.on(DA_MORE) { (low, if m.mode == MANIA && twist == DA_HARD { MOST_OWN } else { WIDEST_OWN }) } else { (0.0, 10.0) }),
         _ => .None,
     }
 }
@@ -59,6 +71,7 @@ fn App.turn_area(a: App, r: Room, t: Turn) -> Area {
 }
 
 fn App.own_of(a: App, twist: u64) -> f64 {
+    if twist == DA_SCROLL { return 1.0 }
     let own = if a.map is .Some(m) { m.own } else { Level {} }
     (match twist {
         DA_SIZE => own.size,
@@ -75,7 +88,7 @@ fn App.turn_text(a: App, twist: u64) -> str {
     let own = a.mods.dials[twist] == OWN
     match TWISTS[twist].dial {
         .Slide(_, _, _, unit) => told(v, unit),
-        .Own(_) => if own { "${fixed(v, 1)}, as in the map" } else { fixed(v, 1) },
+        .Own(_) => if own { "${fixed(v, 1)}, as in the map" } else { fixed(v, if twist == DA_SCROLL { 2 } else { 1 }) },
         .Words(words) => word_of(words, v.to_u64()),
         .Seed => if !own { fixed(v, 0) } else if a.typing == .Some(twist) { "type a number" } else { "random" },
         _ => "",
@@ -87,7 +100,7 @@ fn App.twist(mut a: App, twist: u64, v: f64) {
         a.mods = a.mods.with(twist, v)
         return
     }
-    let step = if TWISTS[twist].dial is .Slide(_, _, s, _) { s } else { 0.1 }
+    let step = if TWISTS[twist].dial is .Slide(_, _, s, _) { s } else if twist == DA_SCROLL { 0.05 } else { 0.1 }
     let whole = (1.0 / step).round()
     let near = if step < 1.0 { (v * whole).round() / whole } else { (v / step).round() * step }
     a.mods = a.mods.with(twist, near.clamp(low, high))

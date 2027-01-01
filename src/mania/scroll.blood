@@ -7,8 +7,8 @@ const FALL_LENGTH: f64 = 658.0
 
 fn Beatmap.stretches(m: Beatmap) -> Vec<Stretch> {
     let out: Vec<Stretch> = []
-    let last = if m.objects.is_empty() { 0.0 } else { m.last_end() }
-    let usual = tempo(m.beats, last)
+    if m.mods.has(.ConstantSpeed) { return [Stretch { at: 0.0, rate: 1.0, deep: 0.0 }] }
+    let usual = m.usual
     let times: Vec<f64> = [b.at for b in m.beats]
     for p in m.paces { times.push(p.at) }
     times.sort_by { a, b => order(a, b) }

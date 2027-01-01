@@ -1,0 +1,41 @@
+namespace bloosu
+
+// Writes what Bloosu makes of a list of maps, one line for each note, to set beside what osu!lazer makes of them.
+
+fn plainly(v: f64) -> str {
+    let n = (v * 1000.0).round() / 1000.0
+    if n == n.trunc() { "${n.to_i64()}" } else { "$n" }
+}
+
+fn Object.told(o: Object, m: Beatmap) -> str {
+    match o.kind {
+        .Note => "N ${plainly(o.start)} ${plainly(o.start)} ${o.lane}",
+        .Hold => "H ${plainly(o.start)} ${plainly(o.end)} ${o.lane}",
+        _ => "? ${plainly(o.start)}",
+    }
+}
+
+pub fn tell_maps(what: str, mode: u64, mods: str, list: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let .Some(asked) = Mods.named(mods.replace("-", "").replace("+", "")) else { return }
+    asked.mode = mode
+    for path in (std.sys.Fs.read_text(list) catch { std.Malformed { .. } | std.sys.IoError { .. } => "" }).lines() {
+        let text = std.sys.Fs.read_text(path) catch { std.Malformed { .. } | std.sys.IoError { .. } => continue }
+        let map = Beatmap.modded(text, asked) catch { _ => {
+            say("# $path\n!! unread")?
+            continue
+        } }
+        if map.mode != mode { continue }
+        if what == "stars" {
+            let n = map.objects.len()
+            let r = Rater.of(map)
+            r.feed(map.mods, n)
+            let s = r.strength(map, n)
+            let full = Score.flawless(map)
+            say("$path|${s.stars}|${full.best}|${s.pp(map, s.flawless(map))}|${full.tally.line()}|$n")?
+            continue
+        }
+        let out = "# $path\n"
+        for o in map.objects { out.push("${o.told(map)}\n") }
+        std.sys.Stdio.write_out(out)?
+    }
+}

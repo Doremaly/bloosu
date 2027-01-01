@@ -129,14 +129,43 @@ fn App.shoot_layout(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs 
 
 fn Area.corner(a: Area, x: f32, y: f32) -> P { P { x: a.x + x, y: a.y + y } }
 
+// Pictures of one mode with some mods: NAME is MAP:MODE:MODS.
+fn App.shoot_mode(mut a: App, mut c: Paint, out: str, map: str, mode: u64, mods: Mods, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
+    a.turn_mode(mode)
+    a.mods = mods.in_mode(mode)
+    a.watch(map)?
+    a.screen = .Select
+    a.shoot_lobby(mut c, "$out/select.png")?
+    a.panel = .Mods
+    a.shoot_lobby(mut c, "$out/mods.png")?
+    a.settings.style = 1
+    a.shoot_lobby(mut c, "$out/mods-stable.png")?
+    a.settings.style = 0
+    a.panel = .None
+    a.screen = .Play
+    a.start()
+    a.shoot_play(mut c, "$out/play", times)?
+    for i in 0..a.library.skins.len() {
+        a.settings.skin = a.library.skins[i].name.clone()
+        a.wear()
+        a.start()
+        a.shoot_play(mut c, "$out/skin$i", times)?
+    }
+}
+
 pub fn take_shots(move library: Library, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
     if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
+    let asks = name.split(":")
     let c = Paint {}
     let a = App { library: move library, home: out.clone(), settings: Settings {}, play: Play.new(Beatmap {}), today: Mac.wall() }
     c.start()
     a.height = c.room.h
     a.sift()
     a.rank()
+    if asks.len() == 3 {
+        a.shoot_mode(mut c, out, asks[0], std.num.parse_u64(asks[1]) ?? 0, Mods.named(asks[2]) ?? Mods {}, times)?
+        return
+    }
     a.watch(name)?
     a.screen = .Menu
     a.shoot_lobby(mut c, "$out/menu.png")?

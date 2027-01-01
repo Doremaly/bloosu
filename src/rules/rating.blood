@@ -59,7 +59,7 @@ fn App.take_job(mut a: App, song: u64, chart: u64, rules: str, bare: bool) needs
             return
         }
     }
-    let map = Beatmap.modded(text, if bare { Mods {} } else { a.mods }) catch { BadMap.NotMap | BadMap.Line { .. } => Beatmap {} }
+    let map = Beatmap.modded(text, if bare { Mods {} } else { a.asked() }) catch { BadMap.NotMap | BadMap.Line { .. } => Beatmap {} }
     let rater = Rater.of(map)
     a.job = .Some(Job { song, chart, rules: rules.clone(), map, rater, bare })
 }

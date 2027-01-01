@@ -23,7 +23,7 @@ pub struct Stage {
     open: f32 = 1.0
 }
 
-@derive(Copy) struct Deck { x: f32, w: f32, h: f32, lane: f32, hit: f32, unit: f32, k: f64, up: bool, tall: f32, gap: f32, deep: f32 }
+@derive(Copy) struct Deck { x: f32, w: f32, h: f32, lane: f32, hit: f32, unit: f32, k: f64, up: bool, tall: f32, gap: f32, deep: f32, half: u64 = 64, split: f32 = 0.0 }
 
 const LONG_SINCE: f64 = -1000000.0
 const GROUND: u32 = 0xFF070607
@@ -39,6 +39,8 @@ const OKAY: u32 = 0xFFB9DC6B
 const HUES: [str; 10] = ["h", "br", "brb", "brrb", "brhrb", "brbbrb", "brbhbrb", "brbrrbrb", "brbrhrbrb", "brbrhhrbrb"]
 const TALLEST: f32 = 768.0
 const LANE_WIDE: f32 = 72.0
+const APART: f32 = 0.5
+const VEILS: f32 = 0.25
 const HIT_AT: f32 = 110.0
 const BANK: f32 = 6.0
 const BRIM: f32 = 8.0
@@ -66,6 +68,11 @@ fn lane_tone(k: u64, lanes: u64) -> u32 {
         'r' => BLOOD,
         _ => HONEY,
     }
+}
+
+fn Beatmap.hue(m: Beatmap, k: u64) -> u32 {
+    let own = m.lanes / m.stages
+    lane_tone(k % own, own)
 }
 
 fn Verdict.tone(v: Verdict) -> u32 {
@@ -108,11 +115,16 @@ fn Verdict.word(v: Verdict) -> str {
     }
 }
 
-fn Deck.of(r: Room, lanes: u64, s: Settings, rate: f64, open: f32) -> Deck {
+fn Deck.of(r: Room, lanes: u64, stages: u64, s: Settings, rate: f64, open: f32) -> Deck {
     let unit = r.h / TALLEST
-    let whole = (LANE_WIDE * unit).min(r.w * 0.94 / lanes.to_f32())
+    let wide = lanes.to_f32() + (if stages > 1 { APART } else { 0.0 })
+    let whole = (LANE_WIDE * unit).min(r.w * 0.94 / wide)
     let lane = whole * soften(open * 1.7)
-    let d = Deck.sized(r, lane * lanes.to_f32(), lane, HIT_AT * unit, s, rate)
+    let d = Deck.sized(r, lane * wide, lane, HIT_AT * unit, s, rate)
+    if stages > 1 {
+        d.half = lanes / 2
+        d.split = lane * APART
+    }
     d.tall = (whole * 0.3).min(22.0 * unit)
     d
 }
@@ -129,7 +141,12 @@ fn Deck.at(d: Deck, high: f32) -> f32 { if d.up { d.hit + high } else { d.hit - 
 
 fn Deck.span(d: Deck, x: f32, w: f32, low: f32, high: f32) -> Area { Area { x, y: d.at(if d.up { low } else { high }), w, h: high - low } }
 
-fn Deck.left(d: Deck, k: u64) -> f32 { d.x + d.lane * k.to_f32() }
+fn Deck.left(d: Deck, k: u64) -> f32 { d.x + d.lane * k.to_f32() + (if k >= d.half { d.split } else { 0.0 }) }
+
+fn Deck.along(d: Deck, u: f32) -> f32 { d.x + d.lane * u + (if u >= d.half.to_f32() { d.split } else { 0.0 }) }
+
+// The gap between two stages.
+fn Deck.gulf(d: Deck) -> Area { Area { x: d.x + d.lane * d.half.to_f32(), y: 0.0, w: d.split, h: d.h } }
 
 fn Deck.cell(d: Deck, k: u64, low: f32, high: f32) -> Area { d.span(d.left(k) + d.gap, (d.lane - d.gap * 2.0).max(0.0), low, high) }
 
@@ -194,7 +211,7 @@ fn Play.settle_stage(mut p: Play, ms: f64) {
     p.stage.pool.settle(ms, p.game.held, drains)
 }
 
-fn Play.deck(p: Play, r: Room, s: Settings) -> Deck { if p.album.rig.on { p.album.rig.deck(r, s, p.game.rate) } else { Deck.of(r, p.game.map.lanes, s, p.game.rate, p.stage.open) } }
+fn Play.deck(p: Play, r: Room, s: Settings) -> Deck { if p.album.rig.on { p.album.rig.deck(r, s, p.game.rate) } else { Deck.of(r, p.game.map.lanes, p.game.map.stages, s, p.game.rate, p.stage.open) } }
 
 fn Play.warmth(p: Play, k: u64, at: f64) -> f32 { if p.game.held & (1 << k) != 0 { 1.0 } else { 1.0 - soften(part_of(at, p.stage.lit[k], DARKENS)) } }
 
@@ -205,7 +222,7 @@ fn Play.draw_hold(p: Play, mut c: Paint, d: Deck, i: u64, now: f64, at: f64) {
     if fate.done && !lost { return }
     let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
     if alpha <= 0.0 { return }
-    let tone = if lost { ASHEN } else { lane_tone(o.lane, p.game.map.lanes) }
+    let tone = if lost { ASHEN } else { p.game.map.hue(o.lane) }
     let pinned = fate.tracking && at >= o.start
     let head = d.far(p.stage.falls[i].0 - now)
     let low = if pinned || (fate.head.landed() && !lost) { head.max(0.0) } else { head }
@@ -265,7 +282,7 @@ fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
             if fate.done && !(fate.head is .Miss) { continue }
             let alpha = if fate.done { 1.0 - part_of(at, fate.done_at, MISSED_FOR) } else { 1.0 }
             let low = d.far(p.stage.falls[i].0 - now)
-            c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { lane_tone(k, p.game.map.lanes) }, alpha))
+            c.block(d.cell(k, low, low + d.tall), faded(if fate.done { ASHEN } else { p.game.map.hue(k) }, alpha))
         }
     }
     c.warp = .None
@@ -273,19 +290,47 @@ fn Play.draw_notes(p: Play, mut c: Paint, d: Deck, at: f64) {
     c.veil = veil
 }
 
-fn Play.cover(p: Play, d: Deck) -> f32 { (160.0 + p.game.score.combo.to_f32() * 0.5).min(400.0) * d.unit }
+// What Hidden, Fade In and Cover leave of the notes.
+fn Play.mist(p: Play, d: Deck) -> Mist {
+    let m = p.game.map.mods
+    let full = (d.h - d.deep).max(1.0)
+    let grown = if p.game.map.resting(p.game.now) { 0.0 } else { (160.0 + p.game.score.combo.to_f32() * 0.5).min(400.0) * d.unit }
+    let own = full * m.dials[CO_SIZE].to_f32()
+    let soft = full * VEILS
+    if m.has(.Hidden) { return Mist { near: grown, far: grown + soft } }
+    if m.has(.FadeIn) { return Mist { near: full - grown - soft, far: full - grown, over: true } }
+    if !m.has(.Cover) { return Mist {} }
+    if m.on(CO_WAY) { Mist { near: own, far: own + soft } } else { Mist { near: full - own - soft, far: full - own, over: true } }
+}
 
 fn Play.draw_cover(p: Play, mut c: Paint, d: Deck) {
-    let deep = p.cover(d)
-    let soft = deep * 0.65
-    c.plate(d.span(d.x, d.w, 0.0, soft), 0.0, GROUND)
-    c.fade(d, d.span(d.x, d.w, soft, deep), GROUND, faded(GROUND, 0.0))
+    let m = p.mist(d)
+    if m.far <= m.near { return }
+    if m.over { c.plate(d.span(d.x, d.w, m.far, d.h + d.tall), 0.0, GROUND) } else { c.plate(d.span(d.x, d.w, 0.0, m.near), 0.0, GROUND) }
+    let (near, far) = if m.over { (faded(GROUND, 0.0), GROUND) } else { (GROUND, faded(GROUND, 0.0)) }
+    c.fade(d, d.span(d.x, d.w, m.near, m.far), near, far)
+}
+
+// Flashlight in mania: a lit strip across the middle of the screen.
+fn Play.draw_strip(p: Play, mut c: Paint) {
+    let m = p.game.map.mods
+    if !m.has(.Flashlight) { return }
+    let combo = p.game.score.combo
+    let size = 50.0 * m.dials[FL_SIZE].to_f32() * (if p.game.map.resting(p.game.now) { 2.5 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.8125 } else { 0.625 })
+    let (w, h) = (c.room.w, c.room.h)
+    let half = size * h / TALLEST
+    let soft = half * 0.1
+    let black = 0xFF000000u32
+    c.plate(Area { x: 0.0, y: 0.0, w, h: h / 2.0 - half }, 0.0, black)
+    c.plate(Area { x: 0.0, y: h / 2.0 + half, w, h: h / 2.0 - half }, 0.0, black)
+    c.ramp(Area { x: 0.0, y: h / 2.0 - half, w, h: soft }, 0.0, black, faded(black, 0.0), false, 0.0)
+    c.ramp(Area { x: 0.0, y: h / 2.0 + half - soft, w, h: soft }, 0.0, faded(black, 0.0), black, false, 0.0)
 }
 
 fn Play.draw_beams(p: Play, mut c: Paint, d: Deck, at: f64) {
     for k in 0..p.game.map.lanes {
         let warm = p.warmth(k, at)
-        let tone = lane_tone(k, p.game.map.lanes)
+        let tone = p.game.map.hue(k)
         if warm > 0.0 { c.fade(d, d.span(d.left(k), d.lane, 0.0, d.h * 0.42), faded(tone, 0.24 * warm), faded(tone, 0.0)) }
     }
 }
@@ -344,9 +389,9 @@ fn Play.draw_blood(p: Play, mut c: Paint, d: Deck, brim: f32, at: f64, late: boo
     let tone = if late { OLD_BLOOD } else { BLOOD }
     let r = 2.5 * d.unit
     let count = p.game.map.lanes * CELLS * 2
-    let step = d.w / count.to_f32()
+    let step = d.lane / (CELLS * 2).to_f32()
     let tops = [brim + p.surface(d, i.to_f32() / (CELLS * 2).to_f32(), at, late) - r for i in 0..count + 1]
-    let line = [P { x: d.x + i.to_f32() * step, y: d.at(tops[i]) } for i in 0..count + 1]
+    let line = [P { x: d.along(i.to_f32() / (CELLS * 2).to_f32()), y: d.at(tops[i]) } for i in 0..count + 1]
     for i in 0..count {
         let top = tops[i].min(tops[i + 1])
         if top > -d.deep { c.plate(d.span(line[i].x, step + 1.5, -d.deep, top), 0.0, tone) }
@@ -362,13 +407,13 @@ fn Play.draw_pool(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
             let r = b.r * d.lane
             let long = r * (1.0 + (b.go.y.abs() * 130.0).min(0.9))
             let y = brim + b.at.y * d.lane
-            c.plate(d.span(d.x + b.at.x * d.lane - r, r * 2.0, y - long, y + long), r, BLOOD)
+            c.plate(d.span(d.along(b.at.x) - r, r * 2.0, y - long, y + long), r, BLOOD)
         }
     }
     p.draw_blood(mut c, d, brim, at, false)
     for x in [d.x - BANK * d.unit, d.x + d.w] { c.plate(Area { x, y: 0.0, w: BANK * d.unit, h: d.h }, 0.0, GROUND) }
     c.plate(d.span(d.x, d.w, -2.5 * d.unit, 0.0), 0.0, WHITE)
-    let keys = s.keys_for(p.game.map.lanes)
+    let keys = s.keys_for(p.game.map.lanes, p.game.map.stages)
     let (low, size) = (d.deep * -0.6, 19.0 * d.unit * soften(p.stage.open))
     for k in 0..keys.len() {
         let sunk = ((brim + p.surface(d, k.to_f32() + 0.5, at, false) - low) / size + 0.5).clamp(0.0, 1.0)
@@ -378,13 +423,13 @@ fn Play.draw_pool(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { 
 
 fn Play.draw_pads(p: Play, mut c: Paint, d: Deck, s: Settings, at: f64) needs { Mac } {
     let shown = soften(p.stage.open * 1.5 - 0.5)
-    let keys = s.keys_for(p.game.map.lanes)
+    let keys = s.keys_for(p.game.map.lanes, p.game.map.stages)
     let (line, size) = (3.0 * d.unit, 17.0 * d.unit)
     c.plate(d.span(d.x, d.w, -d.deep, 0.0), 0.0, GROUND)
     for k in 0..p.game.map.lanes {
         let warm = p.warmth(k, at)
         let foot = -d.deep * shown
-        let tone = mixed(mixed(GROUND, WHITE, 0.08), lane_tone(k, p.game.map.lanes), warm)
+        let tone = mixed(mixed(GROUND, WHITE, 0.08), p.game.map.hue(k), warm)
         if foot < line * -2.0 { c.plate(d.cell(k, foot, line * -2.0), 0.0, tone) }
         if k < keys.len() { c.write(fitted(key_name(keys[k]), size, .Bold, d.lane - 6.0), P { x: d.left(k) + d.lane / 2.0, y: d.at(d.deep * -0.53) }, size, .Bold, faded(if light_of(tone) > 0.27 { INK } else { 0xFF9A9492 }, shown), 0.5) }
         let part = part_of(at, p.stage.struck[k], FLASHES)
@@ -402,13 +447,15 @@ fn Play.draw_stage(p: Play, mut c: Paint, s: Settings, at: f64) needs { Mac } {
     let d = p.deck(c.room, s)
     c.plate(Area { x: d.x - BANK * d.unit, y: 0.0, w: d.w + BANK * d.unit * 2.0, h: d.h }, 0.0, GROUND)
     for high in p.bars_ahead(d, at) { c.plate(d.span(d.x, d.w, high - 0.5, high + 0.5), 0.0, faded(WHITE, 0.16)) }
-    let hides = p.game.map.mods.has(.Hidden)
-    if !hides { p.draw_combo(mut c, d, s, at) }
+    let hides = p.game.map.mods.has(.Hidden) || p.game.map.mods.has(.FadeIn) || p.game.map.mods.has(.Cover)
+    let apart = d.split > 0.0
+    if !hides && !apart { p.draw_combo(mut c, d, s, at) }
     p.draw_notes(mut c, d, at)
-    if hides {
-        p.draw_cover(mut c, d)
-        p.draw_combo(mut c, d, s, at)
-    }
+    if hides { p.draw_cover(mut c, d) }
+    if hides && !apart { p.draw_combo(mut c, d, s, at) }
     p.draw_beams(mut c, d, at)
     if s.skin == BLOODY { p.draw_pool(mut c, d, s, at) } else { p.draw_pads(mut c, d, s, at) }
+    if !apart { return }
+    c.plate(d.gulf(), 0.0, 0xFF000000)
+    p.draw_combo(mut c, d, s, at)
 }

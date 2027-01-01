@@ -437,9 +437,16 @@ test "an osu! score without mods can be opened" {
 
 test "mod keys work by place or as in osu!stable" {
     let (q, d, k) = (12u32, 2u32, 40u32)
-    assert keyed_mods(0, q) == [0u64] && MODS[keyed_mods(0, d)[0]].short == "PF" && MODS[keyed_mods(0, k)[0]].short == "FL"
-    assert [MODS[i].short.clone() for i in keyed_mods(1, d)] == ["DT", "NC"] && keyed_mods(1, k).is_empty()
-    for i in 0..MODS.len() { assert MODS[i].id.place() == i && i >= PACKS[pack_of(i)].first && i < PACKS[pack_of(i)].last }
+    assert keyed_mods(0, q, 0) == [0u64] && MODS[keyed_mods(0, d, 0)[0]].short == "PF" && MODS[keyed_mods(0, k, 0)[0]].short == "FL"
+    assert [MODS[i].short.clone() for i in keyed_mods(1, d, 0)] == ["DT", "NC"] && keyed_mods(1, k, 0).is_empty()
+    for i in 0..MODS.len() {
+        let times: u64 = 0
+        for p in PACKS { if p.mods.split(" ").contains(MODS[i].short) { times += 1 } }
+        assert MODS[i].id.place() == i && times == 1
+        let homes: u64 = 0
+        for mode in 0..4u64 { if MODS[i].id.suits(mode) { homes += 1 } }
+        assert homes > 0
+    }
 }
 
 test "every mod setting starts inside its own limits" {

@@ -294,7 +294,7 @@ fn App.rate(a: App) -> f64 { a.play.game.rate }
 fn App.song_time(a: App, host: f64) -> f64 needs { Mac } { Mac.song_at(host) + a.ahead() }
 
 fn App.read_map(a: App, mods: Mods) -> Beatmap needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadMap } {
-    let map = Beatmap.modded(std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)?, mods)?
+    let map = Beatmap.modded(std.sys.Fs.read_text(a.library.songs[a.song].charts[a.chart].file)?, if a.watching is .Some(_) { mods } else { mods.turned(a.settings.rules) })?
     if map.objects.is_empty() { fail BadMap.NotMap }
     map
 }
@@ -514,7 +514,7 @@ fn App.skip(mut a: App, at: f64) -> bool needs { Mac } {
 }
 
 fn App.lane_of(a: App, code: u32) -> Option<u64> {
-    let keys = a.settings.keys_for(a.play.game.map.lanes)
+    let keys = a.settings.keys_for(a.play.game.map.lanes, a.play.game.map.stages)
     for k in 0..keys.len() { if keys[k] == code { return .Some(k) } }
     .None
 }
@@ -1010,6 +1010,7 @@ pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std
             return false
         }
     }
+    if a.settings.rules != past.mode { a.turn_mode(past.mode) }
     a.choose(found.0, found.1)
     a.watched = mods
     a.watching = .Some(move reel)
@@ -1030,6 +1031,7 @@ pub fn App.open_past(mut a: App, i: u64, results: bool) -> bool needs { Mac, std
 
 fn App.fetch(a: App, past: Past) -> (Reel, Mods) needs { std.sys.Fs } fails { std.sys.IoError, BadReplay, Broken } {
     let .Some(mods) = past.played() else { fail Broken.NoReplay }
+    mods = mods.in_mode(past.mode)
     if past.own && !past.is_brought() { return (read_play(a.home, past.replay)?, mods) }
     let replay = Replay.parse(std.sys.Fs.read(a.replay_file(past))?)?
     (replay.reel(), mods)

@@ -107,7 +107,7 @@ test "a replay with absurd numbers is refused" {
 test "mod settings from a file stay inside their limits" {
     let given = std.json.Cursor.new(std.bytes.of_str("[{\"acronym\":\"DT\",\"settings\":{\"speed_change\":0}},{\"acronym\":\"MR\",\"settings\":{\"reflection\":-7}},{\"acronym\":\"DA\",\"settings\":{\"approach_rate\":1e99}}]"))
     let m = Mods.told(given)? ?? Mods {}
-    assert m.dials[DT_SPEED] == 1.01 && m.dials[MR_AXES] == 0.0 && m.dials[DA_APPROACH] == 11.0
+    assert m.dials[DT_SPEED] == 1.01 && m.dials[MR_AXES] == 0.0 && m.dials[DA_APPROACH] == MOST_OWN
 }
 
 test "a mania play saved as an osr file opens with the same score" {

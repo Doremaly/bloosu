@@ -555,7 +555,7 @@ pub fn Album.dress(mut a: Album, k: Look, s: Settings, files: Map<str, str>, ski
     a.close()
     a.first = Mac.pictures_count()
     a.look = k.dressed(files, map, s.map_skin, s.map_colours)
-    if map.lanes > 0 { a.rig = Rig.load(k, skin, if s.map_skin { files } else { Map.new() }, map.lanes) }
+    if map.lanes > 0 { a.rig = Rig.load(k, skin, if s.map_skin { files } else { Map.new() }, map.lanes, map.stages) }
 }
 
 pub fn Album.close(mut a: Album) needs { Mac } {

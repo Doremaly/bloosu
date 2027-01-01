@@ -157,10 +157,10 @@ test "the options of the stable look have every setting once" {
     for i in 1..OLD_ROWS.len() { assert OLD_ROWS[i].0 >= OLD_ROWS[i - 1].0 && OLD_ROWS[i].0 < OLD_PARTS.len() }
 }
 
-test "the mods screen of the stable look has every mod once, in both modes" {
+test "the mods screen of the stable look has every mod once, in all modes" {
     let a = three_songs()
-    for falls in [false, true] {
-        a.settings.mode = if falls { MANIA } else { 0 }
+    for mode in 0..4u64 {
+        a.settings.rules = mode
         for i in 0..MODS.len() {
             if !a.offers(i) { continue }
             let seen: u64 = 0

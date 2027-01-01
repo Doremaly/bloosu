@@ -78,8 +78,10 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
 - 88 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
-- osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
+- osu!mania with 1 to 10 keys, or up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
+- standard maps played in mania, with the same notes as in osu!lazer, and all its mods there: 1K to 10K, Dual Stages, Invert,
+  Hold Off, Cover, Fade In, Constant Speed, No Release and the rest
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
 - mod presets: keep the mods you use together, with their settings, under a name and put them on with one click; the
@@ -144,7 +146,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
-| F5 | standard or mania maps |
+| F5 | the next mode: standard or mania |
 | F6 | look for new maps |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
@@ -259,7 +261,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, taiko and catch, standard maps turned into mania, the editor, and the list of scores that osu!stable
+Playing online, taiko and catch, the editor, and the list of scores that osu!stable
 keeps. Its replays open from `.osr` files.
 
 ## Credits

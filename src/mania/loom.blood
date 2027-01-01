@@ -1,0 +1,443 @@
+namespace bloosu
+
+// Turns a standard map into a mania map the way osu!lazer does, with the same lucky numbers.
+
+const WHISTLED: u8 = 2
+const FINISHED: u8 = 4
+const CLAPPED: u8 = 8
+const STACK_ON: u64 = 1
+const STACK_OFF: u64 = 2
+const ALONE: u64 = 4
+const FEW_NOTES: u64 = 8
+const GATHERED: u64 = 128
+const MIRRORED: u64 = 256
+const REVERSED: u64 = 512
+const CYCLED: u64 = 1024
+const STAIR: u64 = 2048
+const STAIR_BACK: u64 = 4096
+const LAST_SEEN: u64 = 7
+const CONVERTED_MOST: u64 = 7
+
+struct Motif { notes: Vec<Object> = [], taken: u64 = 0 }
+
+fn Motif.add(mut f: Motif, move o: Object) {
+    f.taken = f.taken | (1 << o.lane)
+    f.notes.push(move o)
+}
+
+fn Motif.holds(f: Motif, lane: u64) -> bool { f.taken & (1 << lane) != 0 }
+
+struct Loom {
+    dice: Lottery
+    lanes: u64
+    first: u64
+    level: f64
+    last: Motif = Motif {}
+    times: Vec<f64> = []
+    density: f64 = 2147483647.0
+    stair: u64 = STAIR
+    seen_at: f64 = 0.0
+    seen: P = P {}
+    bent: u64 = 0
+    begun: i64 = 0
+    done: i64 = 0
+    leg: i64 = 0
+}
+
+fn even(v: f64) -> f64 { v.round_ties_even() }
+
+fn Level.seed(l: Level) -> u32 { (even((l.drain + l.size).to_f64()) * 20.0 + (l.hard.to_f64() * 41.2).trunc() + even(l.approach.to_f64())).to_i64().to_u32() }
+
+pub fn lanes_for(own: Level, objects: u64, long: u64) -> u64 {
+    let (size, hard) = (even(own.size.to_f64()), even(own.hard.to_f64()))
+    if objects > 0 {
+        let part = long.to_f64() / objects.to_f64()
+        if part < 0.2 { return 7 }
+        if part < 0.3 || size >= 5.0 { return if hard > 5.0 { 7 } else { 6 } }
+        if part > 0.6 { return if hard > 4.0 { 5 } else { 4 } }
+    }
+    (hard + 1.0).clamp(4.0, CONVERTED_MOST.to_f64()).to_u64()
+}
+
+fn Beatmap.toughness(m: Beatmap) -> f64 {
+    let n = m.objects.len()
+    if n == 0 { return 0.0 }
+    let rest: f64 = 0.0
+    for r in m.rests { rest += r.to - r.from }
+    let drain = ((m.objects[n - 1].start - m.objects[0].start - rest) / 1000.0).trunc()
+    if drain == 0.0 { drain = 10000.0 }
+    let base = (m.own.drain + m.own.approach.clamp(4.0, 7.0)).to_f64()
+    ((base / 1.5 + n.to_f64() / drain * 9.0) / 38.0 * 5.0 / 1.15).min(12.0)
+}
+
+fn Loom.any(mut w: Loom, low: u64, high: u64) -> u64 { (low.to_f64() + w.dice.chance() * (high.to_f64() - low.to_f64())).to_u64() }
+
+fn Loom.column(w: Loom, x: f32, special: bool) -> u64 {
+    if special && w.lanes == 8 { return (x / (512.0f32 / 7.0)).floor().clamp(0.0, 6.0).to_u64() + 1 }
+    (x / (512.0f32 / w.lanes.to_f32())).floor().clamp(0.0, (w.lanes - 1).to_f32()).to_u64()
+}
+
+fn Loom.count(mut w: Loom, p2: f64, p3: f64, p4: f64, p5: f64) -> u64 {
+    let v = w.dice.chance()
+    if v >= 1.0 - p5 { return 5 }
+    if v >= 1.0 - p4 { return 4 }
+    if v >= 1.0 - p3 { return 3 }
+    if v >= 1.0 - p2 { 2 } else { 1 }
+}
+
+fn Loom.free_from(mut w: Loom, from: u64, low: u64, high: u64, barred: u64) -> u64 {
+    if barred & (1 << from) == 0 { return from }
+    let open = false
+    for k in low..high { open = open || barred & (1 << k) == 0 }
+    if !open { return from }
+    let at = from
+    while barred & (1 << at) != 0 {
+        if w.bent & GATHERED != 0 {
+            at += 1
+            if at == w.lanes { at = w.first }
+        } else { at = w.any(low, high) }
+    }
+    at
+}
+
+fn Loom.find(mut w: Loom, from: u64, barred: u64) -> u64 { w.free_from(from, w.first, w.lanes, barred) }
+
+fn Object.edge(o: Object, n: i64) -> u64 { std.num.clamp(n, 0, o.sounds.len().to_i64() - 1).to_u64() }
+
+fn Object.tap(o: Object, at: f64, lane: u64, edge: u64) -> Object { Object { kind: .Note, start: at, end: at, at: o.at, tip: o.at, lane, sounds: [o.sounds[edge]], banks: [o.banks[edge]], custom: o.custom } }
+
+fn Object.keep(o: Object, at: f64, end: f64, lane: u64, edge: u64) -> Object {
+    let last = o.sounds.len() - 1
+    Object { kind: .Hold, start: at, end, at: o.at, tip: o.at, lane, sounds: [o.sounds[edge], o.sounds[last]], banks: [o.banks[edge], o.banks[last]], custom: o.custom }
+}
+
+fn Loom.crowd(mut w: Loom, at: f64) {
+    w.times.push(at)
+    if w.times.len() > LAST_SEEN { w.times = w.times.slice(1, w.times.len()) }
+    let n = w.times.len()
+    if n >= 2 { w.density = (w.times[n - 1] - w.times[0]) / n.to_f64() }
+}
+
+fn Loom.note_down(mut w: Loom, at: f64, place: P) {
+    w.seen_at = at
+    w.seen = place
+}
+
+fn Loom.scatter(mut w: Loom, o: Object, asked: u64) -> Motif {
+    let out = Motif {}
+    let apart = w.bent & STACK_OFF != 0
+    let n = if apart { std.num.min(asked, (w.lanes - w.first).saturating_sub(w.last.taken.popcount())) } else { asked }
+    let lane = w.column(o.at.x, true)
+    for _ in 0..n {
+        lane = w.find(lane, out.taken | (if apart { w.last.taken } else { 0 }))
+        out.add(o.tap(o.start, lane, 0))
+    }
+    out
+}
+
+fn Loom.special(w: Loom, o: Object) -> bool { w.first > 0 && o.sounds[0] & CLAPPED != 0 && o.sounds[0] & FINISHED != 0 }
+
+fn Loom.lucky(mut w: Loom, o: Object, p2: f64, p3: f64, p4: f64, p5: f64) -> Motif {
+    let (a, b, c, d): (f64, f64, f64, f64) = match w.lanes {
+        2 => (0.0f64, 0.0f64, 0.0f64, 0.0f64),
+        3 => (p2.min(0.1), 0.0, 0.0, 0.0),
+        4 => (p2.min(0.23), p3.min(0.04), 0.0, 0.0),
+        5 => (p2, p3.min(0.15), p4.min(0.03), 0.0),
+        _ => (p2, p3, p4, p5),
+    }
+    if o.sounds[0] & CLAPPED != 0 { a = 1.0 }
+    let n = w.count(a, b, c, d)
+    let out = w.scatter(o, n)
+    if w.special(o) { out.add(o.tap(o.start, 0, 0)) }
+    out
+}
+
+fn Loom.reflect(mut w: Loom, o: Object, centre: f64, p2: f64, p3: f64) -> Motif {
+    if w.bent & STACK_OFF != 0 { return w.lucky(o, 0.5 + p2 / 2.0, p2, (p2 + p3) / 2.0, p3) }
+    let (c, a, b): (f64, f64, f64) = match w.lanes {
+        2 => (0.0f64, 0.0f64, 0.0f64),
+        3 => (centre.min(0.03), 0.0, 0.0),
+        4 => (0.0, 1.0 - ((1.0 - p2) * 2.0).max(0.8), 0.0),
+        5 => (centre.min(0.03), p2, 0.0),
+        6 => (0.0, 1.0 - ((1.0 - p2) * 2.0).max(0.5), 1.0 - ((1.0 - p3) * 2.0).max(0.85)),
+        _ => (centre, p2, p3),
+    }
+    let middle = w.dice.chance()
+    let n = w.count(a.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 0.0, 0.0)
+    let half = w.lanes / 2
+    let out = Motif {}
+    let lane = w.any(w.first, half)
+    for _ in 0..n {
+        lane = w.free_from(lane, w.first, half, out.taken)
+        out.add(o.tap(o.start, lane, 0))
+        out.add(o.tap(o.start, w.first + w.lanes - lane - 1, 0))
+    }
+    if w.lanes % 2 != 0 && n != 3 && middle > 1.0 - c { out.add(o.tap(o.start, half, 0)) }
+    if w.special(o) { out.add(o.tap(o.start, 0, 0)) }
+    out
+}
+
+fn Loom.bend(w: Loom, m: Beatmap, o: Object) -> u64 {
+    let beat = m.beat_of(o.start).length
+    let far = o.at.far(w.seen)
+    let gap = o.start - w.seen_at
+    let out: u64 = if gap <= 80.0 { STACK_OFF | ALONE } else if gap <= 95.0 { STACK_OFF | ALONE | w.stair } else if gap <= 105.0 { STACK_OFF | FEW_NOTES } else if gap <= 125.0 { STACK_OFF } else if gap <= 135.0 && far < 20.0 { CYCLED | ALONE } else if gap <= 150.0 && far < 20.0 { STACK_ON | FEW_NOTES } else if far < 20.0 && w.density >= beat / 2.5 { REVERSED | FEW_NOTES } else if w.density < beat / 2.5 || m.pace_at(o.start).kiai { 0 } else { FEW_NOTES }
+    if out & ALONE != 0 { return out }
+    if o.sounds[0] & FINISHED != 0 && w.lanes != 8 { out | MIRRORED } else if o.sounds[0] & CLAPPED != 0 { out | GATHERED } else { out }
+}
+
+fn Loom.single(mut w: Loom, o: Object) -> Motif {
+    let out = Motif {}
+    let n = w.last.notes.len()
+    let last = if n > 0 { w.last.notes[0].lane } else { 0 }
+    if w.lanes == 1 {
+        out.add(o.tap(o.start, 0, 0))
+        return out
+    }
+    if w.bent & REVERSED != 0 && n > 0 {
+        for k in w.first..w.lanes { if w.last.holds(k) { out.add(o.tap(o.start, w.first + w.lanes - k - 1, 0)) } }
+        return out
+    }
+    if w.bent & CYCLED != 0 && n == 1 && (w.lanes != 8 || last != 0) && (w.lanes % 2 == 0 || last != w.lanes / 2) {
+        out.add(o.tap(o.start, w.first + w.lanes - last - 1, 0))
+        return out
+    }
+    if w.bent & STACK_ON != 0 && n > 0 {
+        for k in w.first..w.lanes { if w.last.holds(k) { out.add(o.tap(o.start, k, 0)) } }
+        return out
+    }
+    if n == 1 && w.bent & STAIR != 0 {
+        out.add(o.tap(o.start, if last + 1 == w.lanes { w.first } else { last + 1 }, 0))
+        return out
+    }
+    if n == 1 && w.bent & STAIR_BACK != 0 {
+        out.add(o.tap(o.start, if last == w.first { w.lanes - 1 } else { last.saturating_sub(1) }, 0))
+        return out
+    }
+    if w.bent & ALONE != 0 { return w.scatter(o, 1) }
+    let few = w.bent & FEW_NOTES != 0
+    if w.bent & MIRRORED != 0 { return w.reflect(o, 0.12, if w.level > 6.5 { 0.38 } else if w.level > 4.0 { 0.17 } else { 0.0 }, if w.level > 6.5 { 0.12 } else { 0.0 }) }
+    if w.level > 6.5 { return if few { w.lucky(o, 0.78, 0.42, 0.0, 0.0) } else { w.lucky(o, 1.0, 0.62, 0.0, 0.0) } }
+    if w.level > 4.0 { return if few { w.lucky(o, 0.35, 0.08, 0.0, 0.0) } else { w.lucky(o, 0.52, 0.15, 0.0, 0.0) } }
+    if w.level > 2.0 { return w.lucky(o, if few { 0.18 } else { 0.45 }, 0.0, 0.0, 0.0) }
+    w.lucky(o, 0.0, 0.0, 0.0, 0.0)
+}
+
+fn Loom.step_stairs(mut w: Loom, f: Motif) {
+    for o in f.notes {
+        if w.bent & STAIR != 0 && o.lane == w.lanes - 1 { w.stair = STAIR_BACK }
+        if w.bent & STAIR_BACK != 0 && o.lane == w.first { w.stair = STAIR }
+    }
+}
+
+fn Loom.edge_at(w: Loom, o: Object, at: i64) -> u64 { o.edge(if w.leg == 0 { 0 } else { (at - w.begun) / w.leg }) }
+
+fn Loom.lay(w: Loom, mut f: Motif, o: Object, lane: u64, from: i64, to: i64) {
+    let edge = w.edge_at(o, from)
+    f.add(if from == to { o.tap(from.to_f64(), lane, edge) } else { o.keep(from.to_f64(), to.to_f64(), lane, edge) })
+}
+
+fn Loom.holds(mut w: Loom, o: Object, n: u64) -> Motif {
+    let out = Motif {}
+    let free = (w.lanes - w.first).to_i64() - w.last.taken.popcount().to_i64()
+    let lane = w.any(w.first, w.lanes)
+    for k in 0..n.to_i64() {
+        lane = w.find(lane, out.taken | (if k < free { w.last.taken } else { 0 }))
+        w.lay(mut out, o, lane, w.begun, w.done)
+    }
+    out
+}
+
+fn Loom.start_lane(mut w: Loom, o: Object) -> u64 {
+    let lane = w.column(o.at.x, true)
+    if w.bent & STACK_OFF != 0 && w.last.taken.popcount() < w.lanes { w.find(lane, w.last.taken) } else { lane }
+}
+
+fn Loom.walk(mut w: Loom, o: Object, n: u64) -> Motif {
+    let out = Motif {}
+    let lane = w.start_lane(o)
+    let at = w.begun
+    for _ in 0..n {
+        w.lay(mut out, o, lane, at, at)
+        lane = w.find(lane, 1 << lane)
+        at += w.leg
+    }
+    out
+}
+
+fn Loom.climb(mut w: Loom, o: Object) -> Motif {
+    let out = Motif {}
+    let lane = w.column(o.at.x, true)
+    let up = w.dice.chance() > 0.5
+    for s in 0..o.spans + 1 {
+        let at = w.begun + w.leg * s.to_i64()
+        w.lay(mut out, o, lane, at, at)
+        if up && lane >= w.lanes - 1 || !up && lane <= w.first { up = !up }
+        if up { lane += 1 } else { lane -= 1 }
+    }
+    out
+}
+
+fn Loom.pairs(mut w: Loom, o: Object) -> Motif {
+    let out = Motif {}
+    let old = if w.lanes >= 4 && w.lanes <= 8 { 1i64 } else { 0 }
+    let (lanes, first) = (w.lanes.to_i64(), w.first.to_i64())
+    let jump = w.any(1, w.lanes - old.to_u64()).to_i64()
+    let lane = w.column(o.at.x, true).to_i64()
+    for s in 0..o.spans + 1 {
+        let at = w.begun + w.leg * s.to_i64()
+        w.lay(mut out, o, lane.to_u64(), at, at)
+        lane += jump
+        if lane >= lanes - first { lane = lane - lanes - first + old }
+        lane += first
+        if w.lanes > 2 { w.lay(mut out, o, lane.to_u64(), at, at) }
+        lane = w.any(w.first, w.lanes).to_i64()
+    }
+    out
+}
+
+fn Loom.lucky_holds(mut w: Loom, o: Object, p2: f64, p3: f64, p4: f64) -> Motif {
+    let (a, b, c): (f64, f64, f64) = match w.lanes {
+        2 => (0.0f64, 0.0f64, 0.0f64),
+        3 => (p2.min(0.1), 0.0, 0.0),
+        4 => (p2.min(0.3), p3.min(0.04), 0.0),
+        5 => (p2.min(0.34), p3.min(0.1), p4.min(0.03)),
+        _ => (p2, p3, p4),
+    }
+    if w.bent & FEW_NOTES == 0 && (o.hum | o.sounds[0]) & (CLAPPED | FINISHED) != 0 { a = 1.0 }
+    let n = w.count(a, b, c, 0.0)
+    w.holds(o, n)
+}
+
+fn Loom.tiles(mut w: Loom, o: Object) -> Motif {
+    let out = Motif {}
+    let lane = w.start_lane(o)
+    let end = w.begun + w.leg * o.spans.to_i64()
+    for k in 0..std.num.min(o.spans, w.lanes) {
+        lane = w.find(lane, out.taken)
+        w.lay(mut out, o, lane, w.begun + w.leg * k.to_i64(), end)
+    }
+    out
+}
+
+fn Loom.mixed(mut w: Loom, o: Object) -> Motif {
+    let out = Motif {}
+    let held = w.start_lane(o)
+    w.lay(mut out, o, held, w.begun, w.done)
+    let lane = w.any(w.first, w.lanes)
+    let few = w.lanes < 6
+    let n: u64 = if w.level > 6.5 { w.count(0.63, 0.0, 0.0, 0.0) } else if w.level > 4.0 { w.count(if few { 0.12 } else { 0.45 }, 0.0, 0.0, 0.0) } else if w.level > 2.5 { w.count(if few { 0.0 } else { 0.24 }, 0.0, 0.0, 0.0) } else { 0 }
+    n = std.num.min(w.lanes - 1, n)
+    let silent = o.sounds[0] & (WHISTLED | FINISHED | CLAPPED) == 0
+    for s in 0..o.spans + 1 {
+        let at = w.begun + w.leg * s.to_i64()
+        if silent && at == w.begun { continue }
+        let row: u64 = 0
+        for _ in 0..n {
+            lane = w.find(lane, row | (1 << held))
+            row = row | (1 << lane)
+            w.lay(mut out, o, lane, at, at)
+        }
+    }
+    out
+}
+
+fn Loom.long(mut w: Loom, o: Object) -> Motif {
+    if w.lanes == 1 {
+        let out = Motif {}
+        w.lay(mut out, o, 0, w.begun, w.done)
+        return out
+    }
+    let few = w.bent & FEW_NOTES != 0
+    if o.spans > 1 {
+        if w.leg <= 90 { return w.holds(o, 1) }
+        if w.leg <= 120 {
+            w.bent = w.bent | STACK_OFF
+            return w.walk(o, o.spans + 1)
+        }
+        if w.leg <= 160 { return w.climb(o) }
+        if w.leg <= 200 && w.level > 3.0 { return w.pairs(o) }
+        if w.done - w.begun >= 4000 { return w.lucky_holds(o, 0.23, 0.0, 0.0) }
+        if w.leg > 400 && o.spans + 1 + w.first < w.lanes { return w.tiles(o) }
+        return w.mixed(o)
+    }
+    if w.leg <= 110 {
+        if w.last.taken.popcount() < w.lanes { w.bent = w.bent | STACK_OFF }
+        return w.walk(o, if w.leg < 80 { 1 } else { 2 })
+    }
+    if w.level > 6.5 { return if few { w.lucky_holds(o, 0.78, 0.3, 0.0) } else { w.lucky_holds(o, 0.85, 0.36, 0.03) } }
+    if w.level > 4.0 { return if few { w.lucky_holds(o, 0.43, 0.08, 0.0) } else { w.lucky_holds(o, 0.56, 0.18, 0.0) } }
+    if w.level > 2.5 { return if few { w.lucky_holds(o, 0.3, 0.0, 0.0) } else { w.lucky_holds(o, 0.37, 0.08, 0.0) } }
+    w.lucky_holds(o, if few { 0.17 } else { 0.27 }, 0.0, 0.0)
+}
+
+fn Loom.measure_slider(mut w: Loom, m: Beatmap, o: Object) {
+    let pace = m.pace_at(o.start)
+    let slow = (100.0 / pace.rate).to_f32().clamp(10.0, 10000.0).to_f64() / 100.0
+    w.begun = even(o.start).to_i64()
+    w.done = (w.begun.to_f64() + o.reach * (m.beat_of(o.start).length * slow) * o.spans.to_f64() * 0.01 / m.multiplier).floor().to_i64()
+    w.leg = (w.done - w.begun) / o.spans.to_i64()
+    w.bent = if pace.kiai { 0 } else { FEW_NOTES }
+}
+
+fn Loom.spin(mut w: Loom, o: Object) -> Object {
+    let (end, low) = (o.end.trunc(), if w.lanes == 8 { 1u64 } else { 0 })
+    w.bent = 0
+    let lane: u64 = if w.lanes == 8 && o.sounds[0] & FINISHED != 0 && end - o.start < 1000.0 { 0 } else {
+        let from = w.any(low, w.lanes)
+        w.free_from(from, low, w.lanes, if w.last.taken.popcount() == w.lanes { 0 } else { w.last.taken })
+    }
+    if end - o.start < SPUN_LONG { return o.tap(o.start, lane, 0) }
+    let out = o.keep(o.start, end, lane, 0)
+    out.sounds[0] = 0
+    out
+}
+
+fn Beatmap.weave(mut m: Beatmap) {
+    let long: u64 = 0
+    for o in m.objects { if o.kind is .Slider | .Spinner { long += 1 } }
+    let target = m.mods.lanes_asked() ?? lanes_for(m.own, m.objects.len(), long)
+    m.stages = if m.mods.has(.DualStages) { 2 } else { 1 }
+    m.lanes = target * m.stages
+    let w = Loom { dice: Lottery { x: m.own.seed() }, lanes: m.lanes, first: if m.lanes == 8 { 1 } else { 0 }, level: m.toughness() }
+    let out: Vec<Object> = []
+    for o in m.objects {
+        match o.kind {
+            .Slider => {
+                w.measure_slider(m, o)
+                let f = w.long(o)
+                for k in 0..o.spans + 1 {
+                    let at = o.start + (w.leg * k.to_i64()).to_f64()
+                    w.note_down(at, o.at)
+                    w.crowd(at)
+                }
+                let last = w.ends(f)
+                for n in f.notes { if even(n.end).to_i64() != w.done { out.push(n.clone()) } }
+                for n in last.notes { out.push(n.clone()) }
+                w.last = if f.notes.len() == 1 { move f } else { move last }
+            }
+            .Spinner => {
+                out.push(w.spin(o))
+                w.note_down(o.end, CENTRE)
+                w.crowd(o.end)
+            }
+            _ => {
+                w.crowd(o.start)
+                w.bent = w.bend(m, o)
+                w.note_down(o.start, o.at)
+                let f = w.single(o)
+                w.step_stairs(f)
+                for n in f.notes { out.push(n.clone()) }
+                w.last = move f
+            }
+        }
+    }
+    m.objects = move out
+    m.objects.sort_by { a, b => order(a.start, b.start) }
+}
+
+fn Loom.ends(w: Loom, f: Motif) -> Motif {
+    let out = Motif {}
+    for o in f.notes { if even(o.end).to_i64() == w.done { out.add(o.clone()) } }
+    out
+}

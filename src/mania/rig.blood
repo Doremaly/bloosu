@@ -10,6 +10,7 @@ pub struct Rig {
     burns: Vec<f32> = []
     lefts: Vec<f32> = []
     whole: f32 = 0.0
+    split: f32 = 0.0
     hit: f32 = 124.8
     lamp_at: f32 = 107.2
     combo_at: f32 = 177.6
@@ -175,11 +176,13 @@ fn Rig.hang(mut r: Rig, mut s: Shelf, mut map: Shelf) needs { Mac } {
     r.burn = r.hung(mut s, "lightingl", "lightingl", MIDDLE)
 }
 
-fn Rig.settled(move r: Rig, version: f64) -> Rig {
+fn Rig.settled(move r: Rig, version: f64, stages: u64) -> Rig {
     let x: f32 = 0.0
+    r.split = if stages > 1 { COLUMN * APART } else { 0.0 }
     let least = r.wide[0]
     r.lefts = []
     for k in 0..r.lanes {
+        if k > 0 && k == r.lanes / 2 { x += r.split }
         r.lefts.push(x)
         x += r.wide[k] + (if k < r.gaps.len() { r.gaps[k] } else { 0.0 })
         least = least.min(r.wide[k])
@@ -194,13 +197,13 @@ fn Rig.settled(move r: Rig, version: f64) -> Rig {
     r
 }
 
-pub fn Look.rig(k: Look, lanes: u64) -> Rig {
-    for r in k.rigs { if r.lanes == lanes { return r.clone().settled(k.age) } }
-    Rig.bare(lanes).settled(k.age)
+pub fn Look.rig(k: Look, lanes: u64, stages: u64) -> Rig {
+    for r in k.rigs { if r.lanes == lanes { return r.clone().settled(k.age, stages) } }
+    Rig.bare(lanes).settled(k.age, stages)
 }
 
-pub fn Rig.load(k: Look, skin: Map<str, str>, map: Map<str, str>, lanes: u64) -> Rig needs { Mac } {
-    let r = k.rig(lanes)
+pub fn Rig.load(k: Look, skin: Map<str, str>, map: Map<str, str>, lanes: u64, stages: u64) -> Rig needs { Mac } {
+    let r = k.rig(lanes, stages)
     let own = Shelf { files: skin.clone() }
     let more = Shelf { files: map.clone(), sharp: false }
     r.hang(mut own, mut more)

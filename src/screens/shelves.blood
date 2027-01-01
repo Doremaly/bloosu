@@ -148,7 +148,7 @@ fn App.matching(mut a: App) -> Vec<Seat> {
     a.found = 0
     for i in 0..a.library.songs.len() {
         let fit = [k for k in 0..a.library.songs[i].charts.len() if a.fits(a.library.songs[i].charts[k]) && sieve.keeps(a.library.songs[i], a.library.songs[i].charts[k], a.last_of(a.library.songs[i].charts[k]))]
-        if fit.is_empty() || a.library.songs[i].falls() != a.falls() { continue }
+        if fit.is_empty() || !a.hosts(i) { continue }
         a.found += 1
         if apart { for k in fit { rows.push(Seat { song: i, charts: [k], solo: true }) } } else { rows.push(Seat { song: i, charts: fit, solo: false }) }
     }
@@ -313,7 +313,7 @@ fn App.centred(a: App) -> f32 {
 }
 
 pub fn App.choose(mut a: App, song: u64, chart: u64) needs { Mac, std.sys.Fs } {
-    if a.library.songs[song].falls() != a.falls() { a.turn_mode() }
+    if !a.hosts(song) { a.turn_mode(a.library.songs[song].mode()) }
     a.land(song, chart, a.find(song, chart))
 }
 

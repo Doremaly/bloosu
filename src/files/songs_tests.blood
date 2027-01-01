@@ -72,7 +72,7 @@ test "osu!.db is read the same before and after osu! changed how it keeps stars"
     for version in [20160316u32, 20210316, 20250108] {
         let songs = read_list(listing(version, SETS_TOLD).view_of(), "/osu/Songs")?
         assert songs.len() == 3 && songs[0].charts.len() == 2 && songs[2].charts.len() == 1
-        assert !songs[0].falls() && songs[1].falls() && songs[1].charts[0].name == "Keys" && songs[1].charts[0].lanes == 7
+        assert songs[0].mode() == 0 && songs[1].mode() == MANIA && songs[1].charts[0].name == "Keys" && songs[1].charts[0].lanes == 7
         let (s, c) = (songs[0].clone(), songs[0].charts[1].clone())
         assert s.title == "Title 1 One" && s.artist == "Artist" && s.mapper == "Mapper" && c.preview == 40000.0
         assert s.folder == "/osu/Songs/1 One" && s.added == 1577836800
@@ -110,7 +110,7 @@ test "a map folder is a song: easy first, mania on its own, other modes left out
         std.sys.Fs.make_dir_all("/s/2")?
         assert read_folder("/s/2").is_empty() && read_folders("/s").len() == 2
         let keys = read_folders("/s")[1].clone()
-        assert keys.falls() && keys.title == "Name" && keys.charts.len() == 1 && keys.charts[0].lanes == 4
+        assert keys.mode() == MANIA && keys.title == "Name" && keys.charts.len() == 1 && keys.charts[0].lanes == 4
         let s = read_folders("/s")[0].clone()
         assert s.title == "Name" && s.artist == "Band" && s.mapper == "Someone"
         assert [c.name.clone() for c in s.charts] == ["Sparse", "Dense"]
@@ -186,10 +186,10 @@ test "the tempo is the one that lasts longest" {
 
 test "a set with osu! and mania maps becomes two songs" {
     let one = Chart { name: "Insane", stars: 4.0, length: 0.0, bpm: 0.0, hash: "a", md5: "" }
-    let two = Chart { name: "Hard", stars: 3.0, length: 0.0, bpm: 0.0, hash: "b", md5: "", lanes: 7 }
+    let two = Chart { name: "Hard", stars: 3.0, length: 0.0, bpm: 0.0, hash: "b", md5: "", mode: 3, lanes: 7 }
     let s = Song { title: "Both", artist: "", mapper: "", back: "", charts: [one, two] }
     let parts = halved([s])
-    assert parts.len() == 2 && !parts[0].falls() && parts[1].falls()
+    assert parts.len() == 2 && parts[0].mode() == 0 && parts[1].mode() == MANIA
     assert parts[0].charts.len() == 1 && parts[0].charts[0].hash == "a" && parts[1].charts[0].hash == "b"
     assert parts[1].charts[0].title() == "[7K] Hard" && parts[0].charts[0].title() == "Insane"
 }

@@ -1,6 +1,6 @@
 namespace bloosu
 
-const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --bench REPLAY | --verify | --shots DIR REPLAY SECOND...]"
+const USAGE: str = "bloosu [MAP.osz...] [--library DIR] [--measure] [--watch REPLAY | --bench REPLAY | --verify | --told objects|stars MODE MODS LIST | --shots DIR REPLAY SECOND...]"
 
 fn give_up(text: str, shown: bool) -> u8 needs { Mac, std.sys.Stdio } {
     std.sys.Stdio.eprintln(text)
@@ -30,6 +30,9 @@ pub fn main() -> u8 {
         while i < args.len() {
             if args[i] == "--verify" {
                 check = true
+            } else if args[i] == "--told" && i + 4 < args.len() {
+                tell_maps(args[i + 1], std.num.parse_u64(args[i + 2]) ?? 0, args[i + 3], args[i + 4]) catch { std.sys.IoError { path, .. } => return give_up("cannot read $path", false) }
+                return 0
             } else if args[i] == "--measure" {
                 measured = true
             } else if args[i] == "--library" && i + 1 < args.len() {

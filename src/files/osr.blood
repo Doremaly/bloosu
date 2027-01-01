@@ -192,8 +192,9 @@ fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.say("this replay cannot be read")
         return
     } }
-    if r.mode != 0 && r.mode != 3 {
-        a.say("this replay is not for osu! standard or mania")
+    let mode = r.mode.to_u64()
+    if !is_played(mode) {
+        a.say("this replay is for a mode that is not here")
         return
     }
     let .Some(mods) = r.asked() else {
@@ -204,7 +205,8 @@ fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.say("you do not have the map of this replay")
         return
     }
-    if a.library.songs[found.0].charts[found.1].mode() != r.mode.to_u64() {
+    let own = a.library.songs[found.0].charts[found.1].mode
+    if own != mode && own != 0 {
         a.say("this replay plays the map in another mode")
         return
     }
@@ -218,10 +220,10 @@ fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {
         a.say("cannot save the replay: $at")
         return
     } }
-    a.library.pasts.push(Past { by: if r.by.is_empty() { GUEST.clone() } else { r.by.clone() }, chart: a.library.songs[found.0].charts[found.1].hash.clone(), best: r.best, date: r.date, mods: mods.label(), rules: mods.json(), replay: "$hash.osr", old: if r.version < FIRST_LAZER { r.total } else { 0 }, own: true, mode: r.mode.to_u64() })
+    a.library.pasts.push(Past { by: if r.by.is_empty() { GUEST.clone() } else { r.by.clone() }, chart: a.library.songs[found.0].charts[found.1].hash.clone(), best: r.best, date: r.date, mods: mods.label(), rules: mods.json(), replay: "$hash.osr", old: if r.version < FIRST_LAZER { r.total } else { 0 }, own: true, mode })
     let i = a.library.pasts.len() - 1
     a.clear_filter()
-    a.sift()
+    if a.settings.rules != mode { a.turn_mode(mode) } else { a.sift() }
     if !a.open_past(i, true) {
         let _ = a.library.pasts.pop() ?? Past {}
         a.discard(play_file(a.home, "$hash.osr"))

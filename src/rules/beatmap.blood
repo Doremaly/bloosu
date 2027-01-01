@@ -32,6 +32,8 @@ pub struct Object {
     lane: u64 = 0
     loud: f32 = 0.0
     file: str = ""
+    hum: u8 = 0
+    reach: f64 = 0.0
 }
 
 @derive(Copy) pub struct Bank { hit: u8 = 0, more: u8 = 0 }
@@ -69,7 +71,10 @@ pub struct Beatmap {
     film: str = ""
     film_at: f64 = 0.0
     mode: u64 = 0
+    born: u64 = 0
     lanes: u64 = 0
+    stages: u64 = 1
+    usual: f64 = 0.0
     bands: bool = false
 }
 
@@ -167,13 +172,13 @@ pub fn tempo(beats: Vec<Beat>, end: f64) -> f64 {
 fn Beatmap.place(m: Beatmap, x: str, y: str) -> P fails { std.Malformed } {
     let p = P { x: within(x, MOST_AWAY)?.to_f32(), y: within(y, MOST_AWAY)?.to_f32() }
     if m.version < LAZER { p = P { x: p.x.trunc(), y: p.y.trunc() } }
-    if m.mode == MANIA { return p }
+    if m.mode != 0 { return p }
     let axes = if m.mods.has(.Mirror) { m.mods.dials[MR_AXES] } else { 3.0 }
     P { x: if axes == 0.0 || axes == 2.0 { 512.0 - p.x } else { p.x }, y: if axes == 1.0 || axes == 2.0 || m.mods.has(.HardRock) { 384.0 - p.y } else { p.y } }
 }
 
 pub fn Beatmap.modded(text: str, mods: Mods) -> Beatmap fails { BadMap } {
-    let m = Beatmap { mods }
+    let m = Beatmap { mods, mode: mods.mode }
     let lines = text.lines()
     let head = if lines.is_empty() { "" } else { lines[0].trim() }
     let mark = head.find("osu file format v") catch { NotFound => fail .NotMap }
@@ -203,7 +208,10 @@ fn Beatmap.read(mut m: Beatmap, section: str, line: str, shift: f64, mut own_app
         "[General]" => {
             let (key, value) = pair(line)
             if key == "StackLeniency" { m.leniency = real(value)?.to_f32() }
-            if key == "Mode" { m.mode = whole(value)?.to_u64() }
+            if key == "Mode" {
+                m.born = whole(value)?.to_u64()
+                m.mode = if m.born == 0 { m.mods.mode } else { m.born }
+            }
             if key == "LetterboxInBreaks" { m.bands = value == "1" }
             if key == "SampleSet" { m.bank = if value == "Soft" { 2 } else if value == "Drum" { 3 } else { 1 } }
         }
@@ -325,12 +333,12 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
             let given = cells[9].split("|")
             for i in 0..std.num.min(banks.len(), given.len()) { banks[i] = sample_of(given[i]).0 }
         }
-        m.objects.push(Object { kind: .Slider, start, end: start, at, tip: at, fresh: asked || after_spin, skip, curve, spans, sounds: edges, banks, custom })
+        m.objects.push(Object { kind: .Slider, start, end: start, at, tip: at, fresh: asked || after_spin, skip, curve, spans, sounds: edges, banks, custom, hum: sound, reach: length })
     } else if flags & 8 != 0 {
         if cells.len() < 6 { fail std.Malformed { at: 0 } }
         let (bank, custom) = sample_of(if cells.len() > 6 { cells[6] } else { "" })
         m.objects.push(Object { kind: .Spinner, start, end: start.max(real(cells[5])? + shift), at: CENTRE, tip: CENTRE, fresh: asked, sounds: [sound], banks: [bank], custom })
-    } else if flags & HOLDS != 0 && m.mode == MANIA {
+    } else if flags & HOLDS != 0 && m.born == MANIA {
         let (until, rest) = pair(if cells.len() > 5 { cells[5] } else { "" })
         let (bank, custom) = sample_of(rest)
         let end = if until.is_empty() { start } else { start.max(real(until)? + shift) }
@@ -418,7 +426,7 @@ fn settle_paces(marks: Vec<(Pace, bool)>) -> Vec<Pace> {
 }
 
 fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
-    m.size = m.size.clamp(0.0, 10.0)
+    m.size = m.size.clamp(0.0, if m.born == MANIA { 18.0 } else { 10.0 })
     m.hard = m.hard.clamp(0.0, 10.0)
     m.approach = m.approach.clamp(0.0, 10.0)
     m.drain = m.drain.clamp(0.0, 10.0)
