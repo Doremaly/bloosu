@@ -84,7 +84,7 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
     let date = (t.take(8)?.load_u64_le(0) / 10_000_000).to_i64() - YEAR_ONE
     let packed = t.blob()?
     let _ = t.take(8)?
-    let r = Replay { mode, version, map, legacy: if mode == 3 { Tally { great, ok, meh, miss, perfect, good } } else { Tally { great, ok, meh, miss } }, total, best, by, date, bits }
+    let r = Replay { mode, version, map, legacy: if mode == 3 { Tally { great, ok, meh, miss, perfect, good } } else if mode == 2 { Tally { great, ticks: ok, dots: meh, dots_lost: good, miss } } else { Tally { great, ok, meh, miss } }, total, best, by, date, bits }
     if version >= LAZER_REPLAY {
         let info = lzma.unpack(t.blob()?) catch { _ => fail .Malformed }
         r.read_info(info) catch { _ => fail .Malformed }
@@ -114,6 +114,8 @@ fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
         large: s.u64_or("large_bonus", 0)?,
         perfect: s.u64_or("perfect", 0)?,
         good: s.u64_or("good", 0)?,
+        dots: s.u64_or("small_tick_hit", 0)?,
+        dots_lost: s.u64_or("small_tick_miss", 0)?,
     }
     r.detailed = true
 }
@@ -173,6 +175,10 @@ fn Game.repeat(mut g: Game, mut r: Reel, to: f64) {
     while r.next < r.frames.len() && r.frames[r.next].at <= to {
         let f = r.frames[r.next]
         r.next += 1
+        if g.map.mode == CATCH {
+            g.step(f.at, f.spot, f.keys & 3)
+            continue
+        }
         g.reach(f.at)
         if f.keys & HELD != 0 { g.hold(f.keys & 3) } else if f.keys & IDLE_KEYS == 0 { g.step(f.at, f.spot, f.keys) }
     }

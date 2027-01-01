@@ -35,6 +35,7 @@ pub fn Game.sets(g: Game) -> (u64, u64) {
 pub fn Game.counts(g: Game) -> [u64; 6] {
     let t = g.score.tally
     if g.map.lanes > 0 { return [t.great, t.perfect, t.good, t.ok, t.meh, t.miss] }
+    if g.map.mode == CATCH { return [t.great, t.large, t.ticks, t.dots_lost, t.dots, t.miss + t.ticks_lost] }
     let (geki, katu) = g.sets()
     [t.great, geki, t.ok, katu, t.meh, t.miss]
 }
@@ -115,6 +116,7 @@ fn App.told_play(a: App) -> str needs { Mac } {
 }
 
 fn App.told_timing(a: App) -> str {
+    if a.play.game.map.mode == CATCH { return "" }
     let (mean, wide) = spread(a.play.slips)
     "${fixed(mean.abs(), 1)} ms ${if mean < 0.0 { "early" } else { "late" }}, UR ${fixed(wide * 10.0, 0)}"
 }
@@ -185,7 +187,7 @@ fn App.draw_flat(a: App, mut c: Paint, s: Sheet, d: Dye, gone: f64) needs { Mac 
     let tones = if falls { [d.hits[2], WHITE, d.hits[1], d.hits[0], faded(WHITE, 0.65), d.hits[3]] } else { [d.hits[0], WHITE, d.hits[1], WHITE, d.hits[2], d.hits[3]] }
     for i in 0..6u64 {
         let (x, y) = FLAT_ROWS[i]
-        let name = NAMED[if falls { 1 } else { 0 }][i]
+        let name = if g.map.mode == CATCH { ["300", "bonus", "100", "lost", "50", "miss"][i] } else { NAMED[if falls { 1 } else { 0 }][i] }
         let big = i % 2 == 0 || (falls && i < 5)
         c.step_in(s, gone, i + 2)
         c.words(s, name, x, y, if big { 30.0 } else { 20.0 }, .Round, tones[i], 0.5)

@@ -328,7 +328,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     play.stage.pool.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.timed(play.game.map.version)) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
-    if play.reel is .None && !play.game.map.keyed() {
+    if play.reel is .None && play.game.map.mode == 0 {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
     }
@@ -515,9 +515,20 @@ fn App.skip(mut a: App, at: f64) -> bool needs { Mac } {
 
 fn App.lane_of(a: App, code: u32) -> Option<u64> {
     if a.play.game.map.mode == TAIKO { return a.drum_key(code) }
+    if a.play.game.map.mode == CATCH { return a.way_key(code) }
     let keys = a.settings.keys_for(a.play.game.map.lanes, a.play.game.map.stages)
     for k in 0..keys.len() { if keys[k] == code { return .Some(k) } }
     .None
+}
+
+// Shift, Control and Option count as keys only while playing and when a key is chosen.
+const SIDE_KEYS: [u32; 6] = [56, 60, 59, 62, 58, 61]
+
+// Left, right and dash, each of them twice. The left mouse button dashes too.
+fn App.way_key(a: App, code: u32) -> Option<u64> {
+    let keys = a.settings.keys_for(6, 3)
+    for i in 0..keys.len() { if keys[i] == code { return .Some(i) } }
+    if code == MOUSE { .Some(6) } else { .None }
 }
 
 // Which bit of a taiko replay a key sets.
@@ -558,7 +569,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.touch_desk(t, r)
         return
     }
-    let falls = a.play.game.map.keyed()
+    let falls = a.play.game.by_keys()
     if falls && !a.watches() {
         if t.kind == LOST { a.play.stage.held = 0 }
         let lane: Option<u64> = if t.kind == PRESSED || t.kind == RELEASED { a.lane_of(t.code) } else { .None }
@@ -635,6 +646,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         }
         return
     }
+    if a.play.game.map.mode == CATCH && a.halt is .None && !t.points() { return }
     if t.points() { a.play.aim(when, a.play.field(r, when).under(at)) }
     if bit != 0 && (t.kind == PRESSED || t.kind == RELEASED) { a.play.press(when, bit, t.kind == PRESSED) }
     a.play.drain(a.kit, level, if t.kind == PRESSED { t.at } else { 0.0 })
@@ -644,6 +656,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play) && a.waiting is .None { return }
     if t.kind == PRESSED && t.code == F12 {
         a.snaps = true
         return
@@ -679,7 +692,7 @@ fn App.touch_load(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
     let (live, seen) = (a.song_time(now), a.song_time(due))
     let level = a.settings.level() * a.play.hit_level()
-    if a.halt is .Aim && a.play.game.map.keyed() && now - a.since > COUNTDOWN {
+    if a.halt is .Aim && a.play.game.map.mode != 0 && now - a.since > COUNTDOWN {
         a.play.free_lanes()
         Mac.song_roll(1)
         a.halt = .None

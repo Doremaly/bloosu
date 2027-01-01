@@ -484,7 +484,7 @@ pub fn Beatmap.worth(m: Beatmap) -> f64 { m.mods.worth_in(m.mode, m.own) }
 
 // What a mod does, where that is not the same in every mode.
 pub fn Mod.tells(m: Mod, mode: u64) -> str {
-    for (one, of, words) in [(Mod.Easy, TAIKO, "slower, more time to hit"), (.Relax, TAIKO, "every key is right"), (.Flashlight, TAIKO, "a light at the drum"), (.DifficultyAdjust, TAIKO, "set scroll speed, OD and HP"), (.HardRock, TAIKO, "faster and stricter"), (.Random, TAIKO, "dons and kats at random"), (.Easy, MANIA, "more time to hit, extra lives"), (.HardRock, MANIA, "less time to hit"), (.DifficultyAdjust, MANIA, "set OD and HP"), (.Flashlight, MANIA, "a strip of light")] { if one == m && of == mode { return words.clone() } }
+    for (one, of, words) in [(Mod.Easy, CATCH, "bigger fruit, extra lives"), (.HardRock, CATCH, "smaller, faster, spread out"), (.Hidden, CATCH, "fruit fades on its way"), (.Flashlight, CATCH, "a light around the catcher"), (.Relax, CATCH, "the mouse moves the catcher"), (.Mirror, CATCH, "left and right change places"), (.NoScope, CATCH, "the catcher goes out of sight"), (.DifficultyAdjust, CATCH, "set CS, AR, OD and HP"), (.Easy, TAIKO, "slower, more time to hit"), (.Relax, TAIKO, "every key is right"), (.Flashlight, TAIKO, "a light at the drum"), (.DifficultyAdjust, TAIKO, "set scroll speed, OD and HP"), (.HardRock, TAIKO, "faster and stricter"), (.Random, TAIKO, "dons and kats at random"), (.Easy, MANIA, "more time to hit, extra lives"), (.HardRock, MANIA, "less time to hit"), (.DifficultyAdjust, MANIA, "set OD and HP"), (.Flashlight, MANIA, "a strip of light")] { if one == m && of == mode { return words.clone() } }
     for c in MODS { if c.id == m { return c.about.clone() } }
     ""
 }
@@ -493,6 +493,7 @@ pub fn Mods.worth_in(m: Mods, mode: u64, own: Level) -> f64 {
     match mode {
         TAIKO => m.drums_worth(),
         MANIA => m.lanes_worth(),
+        CATCH => m.fruit_worth(),
         _ => m.worth(own),
     }
 }

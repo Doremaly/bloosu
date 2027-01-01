@@ -2,7 +2,7 @@ namespace bloosu
 
 @derive(Copy, Eq, Show) pub enum BadMap { NotMap, Line { at: u64 } }
 
-@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner, Note, Hold, Drum, Roll, Swell }
+@derive(Copy, Eq) pub enum Kind { Circle, Slider, Spinner, Note, Hold, Drum, Roll, Swell, Fruit, Drop, Dot, Banana }
 
 @derive(Copy, Eq) pub enum Stop { Tick, Repeat, Tail }
 
@@ -36,6 +36,8 @@ pub struct Object {
     reach: f64 = 0.0
     gap: f64 = 0.0
     big: bool = false
+    handle: f32 = 0.0
+    ends: bool = false
 }
 
 @derive(Copy) pub struct Bank { hit: u8 = 0, more: u8 = 0 }
@@ -54,6 +56,7 @@ pub struct Beatmap {
     approach: f32 = 5.0
     drain: f32 = 5.0
     multiplier: f64 = 1.4
+    parents: [u64; 3] = [0, 0, 0]
     tick_rate: f64 = 1.0
     beats: Vec<Beat> = []
     paces: Vec<Pace> = []
@@ -322,7 +325,9 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
         if cells.len() < 7 { fail std.Malformed { at: 0 } }
         let spans = std.num.clamp(whole(cells[6])?, 1, 9000).to_u64()
         let length = if cells.len() > 7 { within(cells[7], MOST_AWAY)?.max(0.0) } else { 0.0 }
-        let curve = Curve.build(m.read_knots(cells[5], at)?, if length > 0.0 { .Some(length) } else { .None })
+        let knots = m.read_knots(cells[5], at)?
+        let handle = if knots.is_empty() { 0.0f32 } else { knots[knots.len() - 1].at.x }
+        let curve = Curve.build(knots, if length > 0.0 { .Some(length) } else { .None })
         if curve.distance().abs() <= 0.0000001 { spans = 1 }
         let edges: Vec<u8> = Vec.filled(spans + 1, sound)
         if cells.len() > 8 && !cells[8].is_empty() {
@@ -335,7 +340,7 @@ fn Beatmap.read_object(mut m: Beatmap, cells: Vec<str>, shift: f64) fails { std.
             let given = cells[9].split("|")
             for i in 0..std.num.min(banks.len(), given.len()) { banks[i] = sample_of(given[i]).0 }
         }
-        m.objects.push(Object { kind: .Slider, start, end: start, at, tip: at, fresh: asked || after_spin, skip, curve, spans, sounds: edges, banks, custom, hum: sound, reach: length })
+        m.objects.push(Object { kind: .Slider, start, end: start, at, tip: at, fresh: asked || after_spin, skip, curve, spans, sounds: edges, banks, custom, hum: sound, reach: length, handle })
     } else if flags & 8 != 0 {
         if cells.len() < 6 { fail std.Malformed { at: 0 } }
         let (bank, custom) = sample_of(if cells.len() > 6 { cells[6] } else { "" })
@@ -444,6 +449,10 @@ fn Beatmap.finish(mut m: Beatmap, marks: Vec<(Pace, bool)>) {
     }
     if m.mode == TAIKO {
         m.drum_up()
+        return
+    }
+    if m.mode == CATCH {
+        m.bear_fruit()
         return
     }
     let shrink: f32 = 0.7

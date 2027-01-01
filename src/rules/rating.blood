@@ -5,13 +5,13 @@ const BATCH: u64 = 24
 
 pub struct Rate { rules: str, strength: Strength }
 
-pub struct Job { song: u64, chart: u64, rules: str, map: Beatmap, rater: Rater, bare: bool }
+pub struct Job { song: u64, chart: u64, rules: str, map: Beatmap, rater: Rater, bare: bool, fed: u64 = 0 }
 
-pub fn Score.haul(s: Score, old: u64) -> Haul { Haul { perfect: s.tally.perfect, great: s.tally.great, good: s.tally.good, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old } }
+pub fn Score.haul(s: Score, old: u64) -> Haul { if s.fruits { Haul { great: s.tally.great, ok: s.tally.ticks, meh: s.tally.dots, miss: s.tally.miss + s.tally.ticks_lost, best: s.best, accuracy: s.accuracy() } } else { Haul { perfect: s.tally.perfect, great: s.tally.great, good: s.tally.good, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old } } }
 
 pub fn Strength.most(s: Strength, m: Beatmap) -> f64 { s.pp(m, s.flawless(m)) }
 
-fn Strength.flawless(s: Strength, m: Beatmap) -> Haul { if m.mode == TAIKO { Haul { great: s.circles, best: s.best } } else if m.lanes > 0 { Haul { perfect: s.circles + s.sliders * 2 } } else { Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 } } }
+fn Strength.flawless(s: Strength, m: Beatmap) -> Haul { if m.mode == CATCH { Haul { great: s.circles, ok: s.sliders, meh: s.spinners, best: s.best } } else if m.mode == TAIKO { Haul { great: s.circles, best: s.best } } else if m.lanes > 0 { Haul { perfect: s.circles + s.sliders * 2 } } else { Haul { great: s.circles + s.sliders + s.spinners, ok: 0, meh: 0, miss: 0, ticks_lost: 0, tails: s.sliders, best: s.best, accuracy: 1.0, old: 0 } } }
 
 pub fn Play.earn(mut p: Play, to: u64) {
     if p.rater.fresh() && to > 1 { p.rater = Rater.of(p.game.map) }
@@ -106,13 +106,13 @@ fn App.appraise(mut a: App) needs { Mac, std.sys.Fs } {
     if a.job is .None { a.next_job() }
     let .Some(j) = a.job.take() else { return }
     let all = j.map.objects.len()
-    while j.rater.done + 1 < all {
+    while j.fed < all {
         if Mac.now() > end {
             a.job = .Some(move j)
             return
         }
-        let to = std.num.min(j.rater.done + 1 + BATCH, all)
-        j.rater.feed(j.map.mods, to)
+        j.fed = std.num.min(j.fed + BATCH, all)
+        j.rater.feed(j.map.mods, j.fed)
     }
     a.settle_job(j)
 }

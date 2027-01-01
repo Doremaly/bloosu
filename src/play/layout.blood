@@ -65,9 +65,11 @@ fn Play.has_part(p: Play, o: Settings, w: Widget) -> bool {
     if o.value(w.shows) == 0.0 { return false }
     let falls = p.game.map.lanes > 0
     match w.id {
-        .Errors | .Keys | .Taps => !falls,
-        .Combo => !falls && (p.posing || p.combo_seen.round() > 0.0),
+        .Errors => !falls && p.game.map.mode != CATCH,
+        .Keys | .Taps => !falls,
+        .Combo => !falls && !p.combo_rides() && (p.posing || p.combo_seen.round() > 0.0),
         .Pay => p.game.map.whole is .None,
+        .Steady => p.game.map.mode != CATCH,
         .Rivals => p.posing || !p.rivals.is_empty(),
         .Names => p.posing || p.game.map.mods.bits != 0,
         .Life => !falls || p.album.rig.on,
@@ -98,7 +100,7 @@ fn Play.part_script(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f3
     let k = r.h / 768.0
     let pop = 1.0 + 0.09 * (1.0 - soften(part_of(at, p.popped, 160.0)))
     let pays = o.pp && p.game.map.whole is .None
-    let below: f32 = 98.0 + (if pays && !(id is .Pay) { 24.0 } else { 0.0 }) + (if o.unstable && id is .Names { 24.0 } else { 0.0 })
+    let below: f32 = 98.0 + (if pays && !(id is .Pay) { 24.0 } else { 0.0 }) + (if o.unstable && p.game.map.mode != CATCH && id is .Names { 24.0 } else { 0.0 })
     match id {
         .Score => if l.score.is_empty() { Script { at: P { x: right, y: 40.0 }, size: 32.0 * size, weight: .Bold, much: 1.0, align: 1.0 } } else { Script { at: P { x: right, y: 36.0 }, size: k * 0.96 * size, weight: .Bold, much: 1.0, align: 1.0 } },
         .Share => if l.score.is_empty() { Script { at: P { x: right, y: 70.0 }, size: 17.0 * size, weight: .Bold, much: 0.6, align: 1.0 } } else { Script { at: P { x: right, y: 36.0 + l.score[0].h * k * 0.85 }, size: k * 0.58 * size, weight: .Bold, much: 1.0, align: 1.0 } },
@@ -129,6 +131,7 @@ fn Play.quickness(p: Play) -> u64 {
 fn Play.count_rows(p: Play) -> Vec<(str, u64, u32)> {
     let t = p.game.score.tally
     if p.game.map.mode == TAIKO { return [("great", t.great, 0xFF66CCFF), ("ok", t.ok, GOOD), ("miss", t.miss, BAD)] }
+    if p.game.map.mode == CATCH { return [("fruit", t.great, 0xFF66CCFF), ("drop", t.ticks, GOOD), ("droplet", t.dots, WARN), ("banana", t.large, 0xFFFFD84A), ("miss", t.miss + t.ticks_lost, BAD)] }
     if p.game.map.lanes == 0 { return [("300", t.great, 0xFF66CCFF), ("100", t.ok, GOOD), ("50", t.meh, WARN), ("miss", t.miss, BAD)] }
     [("max", t.perfect, 0xFF99EEFF), ("300", t.great, 0xFF66CCFF), ("200", t.good, GOOD), ("100", t.ok, 0xFF8FD11E), ("50", t.meh, WARN), ("miss", t.miss, BAD)]
 }
@@ -183,8 +186,10 @@ fn life_area(r: Room, size: f32) -> Area { Area { x: 28.0, y: 28.0, w: (r.w * 0.
 
 fn errors_at(r: Room, size: f32) -> P { P { x: r.w / 2.0, y: r.h - 14.0 - 12.0 * size } }
 
+fn Play.key_rows(p: Play) -> u64 { if p.game.map.mode == CATCH { 3 } else if p.reel is .Some(_) && p.game.map.mode != TAIKO { 2 } else { 4 } }
+
 fn Play.keys_area(p: Play, r: Room, size: f32) -> Area {
-    let (shown, side): (f32, f32) = (if p.reel is .Some(_) && p.game.map.mode != TAIKO { 2.0 } else { 4.0 }, 46.0 * size)
+    let (shown, side): (f32, f32) = (p.key_rows().to_f32(), 46.0 * size)
     let tall = shown * (side + 4.0)
     Area { x: r.w - side - 8.0, y: r.h / 2.0 - tall / 2.0, w: side, h: tall - 4.0 }
 }
@@ -268,9 +273,8 @@ fn Play.draw_life(p: Play, mut c: Paint, bar: Area) {
 
 fn Play.draw_keys(p: Play, mut c: Paint, all: Area, size: f32) needs { Mac } {
     let drums = p.game.map.mode == TAIKO
-    let names = if drums { ["kat", "don", "don", "kat"] } else { ["K1", "K2", "M1", "M2"] }
-    let shown: u64 = if p.reel is .Some(_) && !drums { 2 } else { 4 }
-    for i in 0..shown {
+    let names = if drums { ["kat", "don", "don", "kat"] } else if p.game.map.mode == CATCH { ["left", "right", "dash", ""] } else { ["K1", "K2", "M1", "M2"] }
+    for i in 0..p.key_rows() {
         let k = p.sunk_keys[i]
         let box = Area { x: all.x, y: all.y + i.to_f32() * (all.w + 4.0), w: all.w, h: all.w }
         c.frame(box.inset(3.0 * k * size), 8.0 * size, mixed(0x90000000, faded(ROSE, 0.9), k), faded(WHITE, 0.35 + 0.55 * k), 2.0 * size)

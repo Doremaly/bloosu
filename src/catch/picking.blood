@@ -1,0 +1,172 @@
+namespace bloosu
+
+// The rules of playing catch: where the catcher stands, what it catches, and what that is worth.
+const DROPLET_PART: f64 = 400000.0
+
+fn Score.flawless_fruits(m: Beatmap) -> Score {
+    let s = Score { fruits: true }
+    for o in m.objects { s.add(o.caught()) }
+    s
+}
+
+fn Object.caught(o: Object) -> Verdict { match o.kind { .Fruit => .Great, .Drop => .TickHit, .Dot => .SmallHit, _ => .LargeBonus } }
+
+fn Object.dropped(o: Object) -> Verdict { match o.kind { .Fruit => .Miss, .Drop => .TickMiss, .Dot => .SmallMiss, _ => .None } }
+
+// Droplets share their part of the score evenly. The rest of it follows the combo.
+fn Score.fruit_total(s: Score, full: Score, chain: f64) -> f64 {
+    let (dots, fruits) = (full.tally.dots.to_f64(), full.tally.great.to_f64())
+    let part = if dots + fruits == 0.0 { 0.0 } else { dots / (dots + fruits) }
+    (1000000.0 - DROPLET_PART * part) * (if full.chain > 0.0 { chain } else { 1.0 }) + DROPLET_PART * part * (if dots == 0.0 { 0.0 } else { s.tally.dots.to_f64() / dots }) + s.bonus.to_f64()
+}
+
+const GO_LEFT: u64 = 1
+const GO_RIGHT: u64 = 2
+const GO_FAST: u64 = 4
+const FRAME_MS: f64 = 1000.0 / 60.0
+
+// How the catcher moves. A hyper dash makes it faster until it stands under the next fruit.
+@derive(Copy) pub struct Catcher { driven: bool = false, held: u64 = 0, exact: f64 = 256.0, way: i64 = 0, facing: i64 = 1, dashes: bool = false, hyper: f64 = 1.0, goal: f32 = 0.0, course: i64 = 0, began: f64 = -1000000.0 }
+
+fn Catcher.races(c: Catcher) -> bool { c.hyper != 1.0 }
+
+fn Catcher.calm_down(mut c: Catcher) {
+    c.hyper = 1.0
+    c.course = 0
+    c.began = -1000000.0
+}
+
+fn Catcher.launch(mut c: Catcher, from: f32, goal: f32, wait: f64, now: f64) {
+    let speed = ((goal - from).to_f64() / (wait - FRAME_MS).max(1.0)).abs()
+    if speed <= 1.0 || from == goal {
+        c.calm_down()
+        return
+    }
+    c.hyper = speed
+    c.goal = goal
+    c.course = if goal > from { 1 } else { -1 }
+    c.began = now
+}
+
+// Keeps the catcher from running past the end of a hyper dash.
+fn Catcher.settle_at(mut c: Catcher, x: f32) -> f32 {
+    if (c.course > 0 && c.goal < x) || (c.course < 0 && c.goal > x) {
+        let goal = c.goal
+        c.calm_down()
+        c.exact = goal.to_f64()
+        return goal
+    }
+    x
+}
+
+fn Game.fast_keys(g: Game) -> bool { (g.catcher.held & GO_FAST != 0) != g.map.mods.has(.MovingFast) }
+
+// Where the held keys bring the catcher in this time.
+fn Game.walk(mut g: Game, ms: f64) -> f32 {
+    let way: i64 = (if g.catcher.held & GO_RIGHT != 0 { 1 } else { 0 }) - (if g.catcher.held & GO_LEFT != 0 { 1 } else { 0 })
+    let speed = (if g.fast_keys() { 1.0 } else { 0.5 }) * g.catcher.hyper
+    g.catcher.exact = (g.catcher.exact + speed * way.to_f64() * ms.max(0.0)).clamp(0.0, TREES.to_f64())
+    fine(g.catcher.exact).to_f32()
+}
+
+fn Game.step_fruit(mut g: Game, now: f64, cursor: P, keys: u8) {
+    let (before, from) = (g.now, g.cursor.x)
+    let to = in_trees(cursor.x)
+    if g.catcher.driven {
+        to = g.walk(if before < now - LATEST { 0.0 } else { now - before })
+        g.catcher.way = (if g.catcher.held & GO_RIGHT != 0 { 1 } else { 0 }) - (if g.catcher.held & GO_LEFT != 0 { 1 } else { 0 })
+        g.catcher.dashes = g.fast_keys()
+        g.keys = if g.catcher.dashes { LEFT } else { 0 }
+    } else {
+        g.catcher.way = if to > from { 1 } else if to < from { -1 } else { 0 }
+        g.catcher.dashes = keys & LEFT != 0
+        g.keys = keys
+    }
+    to = g.catcher.settle_at(to)
+    if to != from { g.catcher.facing = if to > from { 1 } else { -1 } }
+    let past = before
+    while g.next < g.fates.len() && g.map.objects[g.next].start <= now {
+        let at = g.map.objects[g.next].start.max(past)
+        g.health.pass(past, at)
+        past = at
+        g.now = at
+        g.cursor = P { x: if now > before { from + (to - from) * ((at - before) / (now - before)).clamp(0.0, 1.0).to_f32() } else { to }, y: 0.0 }
+        g.gather(g.next)
+        g.next += 1
+    }
+    g.health.pass(past, now)
+    g.now = now
+    g.seen = now
+    g.cursor = P { x: to, y: 0.0 }
+}
+
+fn Game.gather(mut g: Game, i: u64) {
+    let (kind, x, hyper, goal) = (g.map.objects[i].kind, g.map.objects[i].at.x, g.map.objects[i].big, g.map.objects[i].tip.x)
+    let half = g.map.plate() * 0.5
+    let caught = x >= g.cursor.x - half && x <= g.cursor.x + half
+    let verdict = if caught { g.map.objects[i].caught() } else { g.map.objects[i].dropped() }
+    g.fates[i].head = verdict
+    g.fates[i].head_at = g.now
+    g.fates[i].done = true
+    g.fates[i].done_at = g.now
+    g.fates[i].lean = x - g.cursor.x
+    g.fates[i].traced = caught
+    if !(verdict is .None) { g.score.add(verdict) }
+    g.feel_fruit(i, verdict)
+    g.life.push(Breath { at: g.now, level: g.health.level.to_f32() })
+    g.events.push(Event { at: g.now, object: i, verdict, place: P { x, y: 440.0 }, spot: g.cursor })
+    if kind is .Dot || g.catcher.began == g.now { return }
+    if caught && hyper { g.catcher.launch(g.cursor.x, goal, g.map.objects[g.map.objects[i].extra].start - g.map.objects[i].start, g.now) } else { g.catcher.calm_down() }
+}
+
+fn Verdict.nourishes(v: Verdict, drain: f64) -> f64 {
+    match v {
+        .Great => 0.03,
+        .TickHit => 0.015,
+        .SmallHit => 0.0015,
+        .LargeBonus => 0.0025,
+        .Miss | .TickMiss => ranged(drain, -0.03, -0.125, -0.2),
+        _ => 0.0,
+    }
+}
+
+fn Game.feel_fruit(mut g: Game, i: u64, verdict: Verdict) {
+    if g.health.failed || verdict is .None { return }
+    let gain = verdict.nourishes(g.map.drain.to_f64())
+    if gain > 0.0 { gain *= g.health.gain }
+    g.health.level = (g.health.level + gain).clamp(0.0, 1.0)
+    if verdict is .SmallMiss { if g.forbids(verdict) { g.health.end(g.map.mods, true) } } else { g.health.end(g.map.mods, g.forbids(verdict)) }
+}
+
+// Goes to every fruit in time, dashing where walking is too slow.
+fn Beatmap.perform_fruit(m: Beatmap) -> Reel {
+    let half = m.plate() * 0.5
+    let (x, at) = (256.0f32, m.objects[0].start - m.preempt - 1000.0)
+    let out: Vec<Frame> = [Frame { at, spot: P { x }, keys: 0 }]
+    for o in m.objects {
+        let goal = o.at.x
+        let (way, time) = ((goal - x).abs(), o.start - at)
+        if x - half < goal && x + half > goal {
+            at = o.start
+            out.push(Frame { at, spot: P { x }, keys: 0 })
+            continue
+        }
+        let speed = if time > 0.0 { way.to_f64() / time } else { std.f64.INFINITY }
+        if speed <= 0.5 { out.push(Frame { at: o.start - way.to_f64() / 0.5, spot: P { x }, keys: 0 }) } else if speed <= 1.0 {
+            let quick = way.to_f64() / 0.5 - time
+            out.push(Frame { at: at + 0.01, spot: P { x }, keys: LEFT })
+            if quick < time { out.push(Frame { at: at + quick.max(0.02), spot: P { x: x + (if goal > x { 1.0 } else { -1.0 }) * quick.to_f32() }, keys: 0 }) }
+        } else { out.push(Frame { at, spot: P { x }, keys: LEFT }) }
+        x = goal
+        at = o.start
+        out.push(Frame { at, spot: P { x }, keys: 0 })
+    }
+    Reel { frames: out }
+}
+
+pub fn Mods.fruit_worth(m: Mods) -> f64 {
+    let out: f64 = 1.0
+    for (one, v) in [(Mod.Easy, 0.5f64), (.NoFail, 0.5), (.DifficultyAdjust, 0.5), (.Relax, 0.1), (.WindUp, 0.5), (.WindDown, 0.5), (.Synesthesia, 0.8)] { if m.has(one) { out *= v } }
+    for (one, v) in [(Mod.HardRock, 1.12f64), (.Hidden, 1.06), (.Flashlight, 1.12)] { if m.has(one) && !m.changed(one) { out *= v } }
+    out * m.rate_worth()
+}

@@ -90,6 +90,7 @@ pub struct Game {
     taps: [u64; 2] = [0, 0]
     beaten: u64 = 0
     beaten_at: f64 = -1000000.0
+    catcher: Catcher = Catcher {}
 }
 
 pub fn Game.new(move map: Beatmap) -> Game {
@@ -112,6 +113,10 @@ pub fn Game.new(move map: Beatmap) -> Game {
         g.cursor = P {}
         g.ahead = g.map.reach_ahead(g.windows)
     }
+    if g.map.mode == CATCH {
+        g.score.fruits = true
+        g.cursor = P { x: 256.0, y: 0.0 }
+    }
     g.relaxed = g.map.mods.has(.Relax)
     if g.map.mods.has(.Alternate) || g.map.mods.has(.SingleTap) { g.quiet = g.lulls() }
     g
@@ -125,6 +130,7 @@ pub fn Game.shown(g: Game, i: u64) -> bool { i < g.map.objects.len() && g.map.ob
 
 pub fn Game.lateness(g: Game, e: Event) -> Option<f64> {
     if g.map.lanes > 0 { return if e.verdict.landed() { .Some(e.offset) } else { .None } }
+    if g.map.mode == CATCH { return .None }
     if g.map.mode == TAIKO { return if e.node == 0 && e.verdict.landed() && g.map.objects[e.object].kind is .Drum { .Some(e.offset) } else { .None } }
     if e.node > 0 || e.whole || g.map.objects[e.object].kind is .Spinner || !(e.verdict is .Great | .Ok | .Meh) { .None } else { .Some(e.offset) }
 }
@@ -138,6 +144,10 @@ pub fn Game.step(mut g: Game, now: f64, cursor: P, keys: u8) {
     }
     if g.map.mode == TAIKO {
         g.step_drums(now, cursor)
+        return
+    }
+    if g.map.mode == CATCH {
+        g.step_fruit(now, cursor, keys)
         return
     }
     let before = g.now

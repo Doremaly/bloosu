@@ -192,6 +192,10 @@ pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac
         g.ring_drum(k, e, level, tapped)
         return
     }
+    if g.map.mode == CATCH {
+        g.ring_fruit(k, e, level)
+        return
+    }
     if g.map.lanes > 0 {
         g.ring_lane(k, e, level, tapped)
         return
@@ -222,7 +226,7 @@ fn Game.ear(g: Game, e: Event) -> Ear {
 pub fn hush() needs { Mac } { for slot in 0..3u32 { Mac.loop_sound(slot, SILENT, 0.0, 0.0) } }
 
 pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
-    if g.map.keyed() { return }
+    if g.map.mode != 0 { return }
     let (slide, hum, whirl) = (false, false, false)
     let i = g.next
     while g.shown(i) {

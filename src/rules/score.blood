@@ -4,6 +4,7 @@ const FULL: f64 = 300.0
 const LADDER: f64 = 4.0
 const LEAST_STEP: f64 = 0.5
 const LAST_COMBO: f64 = 400.0
+const MOST_FRUITS: f64 = 200.0
 
 @derive(Copy, Eq, Show) pub enum Verdict { None, Great, Ok, Meh, Miss, TickHit, TickMiss, TailHit, TailMiss, SmallHit, SmallMiss, SmallBonus, LargeBonus, Perfect, Good, Break }
 
@@ -63,6 +64,7 @@ pub struct Score {
     bonus: u64 = 0
     lanes: bool = false
     drums: bool = false
+    fruits: bool = false
 }
 
 pub fn Score.add(mut s: Score, v: Verdict) { s.add_times(v, 1) }
@@ -91,7 +93,16 @@ fn Score.add_times(mut s: Score, v: Verdict, times: u64) {
     if s.combo > s.best { s.best = s.combo }
     let peak = v.peak()
     if peak == 0 {
-        s.bonus += v.worth() * times
+        s.bonus += (if s.fruits { 200 } else { v.worth() }) * times
+        return
+    }
+    if s.fruits {
+        s.peak += 300
+        s.judged += 1
+        if !v.landed() { return }
+        s.base += 300
+        let worth: f64 = match v { .Great => 300.0, .TickHit => 100.0, _ => 0.0 }
+        s.chain += worth * (s.combo.to_f64().max(1.0).ln() / LADDER.ln()).clamp(LEAST_STEP, MOST_FRUITS.ln() / LADDER.ln())
         return
     }
     if s.drums {
@@ -119,6 +130,7 @@ fn Score.lose_tail(mut s: Score) { s.peak += Verdict.TailHit.peak() - Verdict.Ti
 
 pub fn Score.flawless(m: Beatmap) -> Score {
     if m.mode == TAIKO { return Score.flawless_drums(m) }
+    if m.mode == CATCH { return Score.flawless_fruits(m) }
     let s = Score {}
     let old = m.mods.asks(.Classic, CL_HEADS)
     if m.lanes > 0 {
@@ -143,12 +155,13 @@ pub fn Score.total(s: Score, full: Score, worth: f64) -> u64 {
     let accuracy = s.accuracy()
     let chain = if full.chain > 0.0 { s.chain / full.chain } else { 1.0 }
     let done = if full.judged > 0 { s.judged.to_f64() / full.judged.to_f64() } else { 1.0 }
-    let plain = if s.drums { (250000.0 * chain + 750000.0 * accuracy.pow(3.6) * done + s.bonus.to_f64()).round_ties_even() } else if s.lanes { (150000.0 * chain + 850000.0 * accuracy.pow(2.0 + 2.0 * accuracy) * done).round_ties_even() } else { (500000.0 * accuracy * chain + 500000.0 * accuracy.pow(5.0) * done + s.bonus.to_f64()).round_ties_even() }
+    let plain = if s.fruits { s.fruit_total(full, chain).round_ties_even() } else if s.drums { (250000.0 * chain + 750000.0 * accuracy.pow(3.6) * done + s.bonus.to_f64()).round_ties_even() } else if s.lanes { (150000.0 * chain + 850000.0 * accuracy.pow(2.0 + 2.0 * accuracy) * done).round_ties_even() } else { (500000.0 * accuracy * chain + 500000.0 * accuracy.pow(5.0) * done + s.bonus.to_f64()).round_ties_even() }
     (plain * worth).round_ties_even().to_u64()
 }
 
 pub fn Score.grade(s: Score) -> str {
     let a = s.accuracy()
+    if s.fruits { return if a == 1.0 { "SS" } else if a >= 0.98 { "S" } else if a >= 0.94 { "A" } else if a >= 0.9 { "B" } else if a >= 0.85 { "C" } else { "D" } }
     if s.lanes && a >= 0.95 { return if s.tally.good + s.tally.ok + s.tally.meh + s.tally.miss == 0 { "SS" } else { "S" } }
     if a >= 0.95 { return if s.tally.miss > 0 { "A" } else if a == 1.0 { "SS" } else { "S" } }
     if a >= 0.9 { "A" } else if a >= 0.8 { "B" } else if a >= 0.7 { "C" } else { "D" }

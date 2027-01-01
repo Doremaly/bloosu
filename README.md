@@ -1,7 +1,7 @@
 # Bloosu
 
 A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard, taiko and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only reads the osu!
+standard, taiko, catch and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only reads the osu!
 folder and never writes to it.
 
 ![The main menu of Bloosu](docs/menu.png)
@@ -63,6 +63,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - `src/rules`: maps, judgement, score, health, mods, star rating and pp
 - `src/mania`: the mania mode and its skins
 - `src/taiko`: the taiko mode and its skins
+- `src/catch`: the catch mode and its skins
 - `src/files`: reading the libraries of osu!, `.osz` files and replays
 - `host`: the window, graphics, sound and video of each system in C and Objective-C, with fonts and sounds
 - `tools`: scripts that build FFmpeg, the apps, the icon and the icon font
@@ -77,12 +78,14 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 88 settings with a search and a way back to the default for each one
+- over 100 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania with 1 to 10 keys, or up to 18 on two stages, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
 - osu!taiko, and standard maps played in taiko, with the same notes, stars and pp as in osu!lazer: drum rolls, swells, big notes
   for both hands, its own health and score, all its mods, and the taiko part of a skin with its mascot and sounds
+- osu!catch, and standard maps played in catch, with the same fruit, hyper dashes, stars and pp as in osu!lazer: its own
+  score and health, all its mods, and the catch part of a skin with its catcher, trails and combo counter
 - standard maps played in mania, with the same notes as in osu!lazer, and all its mods there: 1K to 10K, Dual Stages, Invert,
   Hold Off, Cover, Fade In, Constant Speed, No Release and the rest
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
@@ -149,7 +152,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
 | F2, F3, F4 | random song, sorting, settings |
-| F5 | the next mode: standard, taiko or mania |
+| F5 | the next mode: standard, taiko, catch or mania |
 | F6 | look for new maps |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
@@ -174,6 +177,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | Z, X, mouse buttons | hit |
 | D F J K | hit in mania with 4 keys; with 7 keys it is S D F Space J K L |
 | D F J K | hit in taiko: F and J are the inside of the drum, D and K the edge |
+| ← and →, or Z and X; Shift or the left mouse button | walk and dash in catch |
 | F3 and F4 | slower or faster notes in mania |
 | Space | skip the intro, or the rest of a storyboard after the last note |
 | Esc | pause |
@@ -191,7 +195,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | on the results: S, or click the grade | the statistics |
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
-two keys on each side. Mania has its own keys for 4 to 10 lanes, and taiko its own four, in Settings → Other modes. The mod screen can use the keys of osu!stable instead.
+two keys on each side. Mania has its own keys for 4 to 10 lanes, taiko its own four, and catch its own six, in Settings → Other modes. The mod screen can use the keys of osu!stable instead.
 
 Settings, scores, replays, skins and maps you added, and the `exports` folder with saved replays are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
@@ -265,7 +269,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, catch, the editor, and the list of scores that osu!stable
+Playing online, the editor, and the list of scores that osu!stable
 keeps. Its replays open from `.osr` files.
 
 ## Credits

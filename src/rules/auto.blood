@@ -33,6 +33,7 @@ pub fn Beatmap.perform(m: Beatmap) -> Reel {
     if m.objects.is_empty() { return Reel { frames: [] } }
     if m.lanes > 0 { return m.perform_lanes() }
     if m.mode == TAIKO { return m.perform_drums() }
+    if m.mode == CATCH { return m.perform_fruit() }
     let h = Hand { at: m.objects[0].start - m.preempt - 1000.0 }
     h.put(h.at, CENTRE, false)
     for i in 0..m.objects.len() {

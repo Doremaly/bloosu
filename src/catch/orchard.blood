@@ -1,0 +1,230 @@
+namespace bloosu
+
+// The maps of catch: every circle, slider and spinner becomes fruit, drops, droplets and bananas that fall on their own.
+pub const CATCH: u64 = 2
+pub const TREES: f32 = 512.0
+const CATCHER_SIZE: f32 = 106.75
+const REACHES: f32 = 0.8
+const FRUIT_SEED: u32 = 1337
+const LAST_TICK: f64 = 36.0
+const TINY_FROM: f64 = 80.0
+const TINY_MOST: f64 = 100.0
+const QUARTER_FRAME: f32 = 4.1666665
+
+@derive(Copy) struct Streak { at: f64, along: f64 }
+
+fn in_trees(x: f32) -> f32 { x.clamp(0.0, TREES) }
+
+pub fn Beatmap.plate(m: Beatmap) -> f32 { CATCHER_SIZE * (m.scale * 2.0).abs() * REACHES }
+
+pub fn Object.solid(o: Object) -> bool { o.kind is .Fruit | .Drop }
+
+fn Object.falling(o: Object, kind: Kind, at: f64, raw: f32, off: f32, index: u64) -> Object {
+    let x = in_trees(raw + off)
+    Object { kind, start: at, end: at, at: P { x, y: 0.0 }, tip: P { x, y: 0.0 }, number: index, colour: index + 1, custom: o.custom }
+}
+
+@overflow(wrap)
+fn Lottery.toss(mut l: Lottery, low: i64, high: i64) -> f32 { (low.to_f64() + l.chance() * (high - low).to_f64()).trunc().to_f32() }
+
+struct Sower { dice: Lottery = Lottery { x: FRUIT_SEED }, spicy: bool, last: Option<f32> = .None, last_at: f64 = 0.0, coins: u32 = 0, used: u64 = 32 }
+
+fn Sower.coin(mut s: Sower) -> bool {
+    if s.used == 32 {
+        s.dice.chance()
+        s.coins = s.dice.w
+        s.used = 1
+    } else {
+        s.used += 1
+        s.coins = s.coins >> 1
+    }
+    s.coins & 1 == 1
+}
+
+// Hard Rock moves fruit sideways so that hardly any two fall in one place.
+fn Sower.nudge(mut s: Sower, x: f32, at: f64) -> f32 {
+    let last = s.last ?? 0.0
+    let wait = (at - s.last_at).trunc().to_i64()
+    if last == 0.0 || wait > 1000 {
+        s.last = .Some(x)
+        s.last_at = at
+        return 0.0
+    }
+    let gap = x - last
+    let to = x
+    if gap == 0.0 {
+        let right = s.coin()
+        let far = (s.dice.chance() * (wait.to_f64() / 4.0).max(0.0)).trunc().to_f32().min(20.0)
+        if right { if to + far <= TREES { to += far } else { to -= far } } else if to - far >= 0.0 { to -= far } else { to += far }
+        return to - x
+    }
+    if gap.abs() < (wait / 3).to_f32() && (if gap > 0.0 { to + gap < TREES } else { to + gap > 0.0 }) { to += gap }
+    s.last = .Some(to)
+    s.last_at = at
+    to - x
+}
+
+fn Beatmap.pour(m: Beatmap, o: Object, index: u64, mut s: Sower, mut out: Vec<Object>) {
+    let pace = m.pace_at(o.start)
+    let beat = m.beat_of(o.start).length
+    let slow: f32 = (100.0 / pace.rate).to_f32()
+    let velocity = 100.0 * m.multiplier / (beat * (slow.clamp(10.0, 1000.0).to_f64() / 100.0))
+    let gap = velocity * beat / m.tick_rate
+    if m.version < 8 { gap *= (1.0 / pace.rate).to_f32().to_f64() }
+    let length = o.curve.distance()
+    let spans = o.spans.to_f64()
+    let span = spans * length / velocity / spans
+    let limit = length.min(100000.0)
+    let step = gap.clamp(0.0, limit)
+    let from = in_trees(o.at.x)
+    let last = Streak { at: o.start, along: 0.0 }
+    let node: u64 = 0
+    s.last = .Some(o.at.x + o.handle)
+    s.last_at = o.start
+    out.push(o.node_fruit(0, o.start, from + o.curve.at(0.0).x, index))
+    for n in 0..o.spans + 1 {
+        let marks: Vec<(Option<Stop>, Streak)> = []
+        let begins = o.start + n.to_f64() * span
+        let back = n % 2 == 1
+        if n < o.spans {
+            let d = step
+            while step > 0.0 && d <= limit && d < limit - velocity * 10.0 {
+                let along = d / limit
+                marks.push((.Some(.Tick), Streak { at: begins + (if back { 1.0 - along } else { along }) * span, along }))
+                d += step
+            }
+            if back { marks.reverse() }
+            if n + 1 < o.spans { marks.push((.Some(.Repeat), Streak { at: begins + span, along: ((n + 1) % 2).to_f64() })) }
+        } else {
+            let whole = spans * span
+            let final_from = o.start + (spans - 1.0) * span
+            let at = (o.start + whole / 2.0).max(final_from + span - LAST_TICK)
+            let along = (at - final_from) / span
+            marks.push((.None, Streak { at, along: if o.spans % 2 == 0 { 1.0 - along } else { along } }))
+            marks.push((.Some(.Tail), Streak { at: o.start + whole, along: (o.spans % 2).to_f64() }))
+        }
+        for (stop, e) in marks {
+            let since = e.at.trunc() - last.at.trunc()
+            if since > TINY_FROM {
+                let tiny = since
+                while tiny > TINY_MOST { tiny /= 2.0 }
+                let t = tiny
+                while t < since {
+                    let raw = from + o.curve.at(last.along + t / since * (e.along - last.along)).x
+                    out.push(o.falling(.Dot, t + last.at, raw, s.dice.toss(-20, 20).clamp(-raw, TREES - raw), index))
+                    t += tiny
+                }
+            }
+            last = e
+            let .Some(what) = stop else { continue }
+            let raw = from + o.curve.at(e.along).x
+            if what is .Tick {
+                s.dice.chance()
+                let drop = o.falling(.Drop, e.at, raw, 0.0, index)
+                drop.sounds = [o.hum]
+                drop.banks = [o.banks[0]]
+                out.push(move drop)
+            } else {
+                node += 1
+                out.push(o.node_fruit(node, e.at, raw, index))
+            }
+        }
+    }
+}
+
+fn Object.node_fruit(o: Object, node: u64, at: f64, raw: f32, index: u64) -> Object {
+    let fruit = o.falling(.Fruit, at, raw, 0.0, index)
+    fruit.sounds = [o.sounds[std.num.min(node, o.sounds.len() - 1)]]
+    fruit.banks = [o.banks[std.num.min(node, o.banks.len() - 1)]]
+    fruit
+}
+
+fn Object.shower(o: Object, index: u64, mut s: Sower, mut out: Vec<Object>) {
+    let spacing = (o.end - o.start).to_f32()
+    while spacing > 100.0 { spacing /= 2.0 }
+    if !(spacing > 0.0) { return }
+    let at = o.start.trunc().to_f32()
+    let end = o.end.trunc().to_f32()
+    while at <= end {
+        out.push(o.falling(.Banana, at.to_f64(), 0.0, (s.dice.chance() * TREES.to_f64()).to_f32(), index))
+        for _ in 0..3u64 { s.dice.chance() }
+        let next = at + spacing
+        if next == at { break }
+        at = next
+    }
+}
+
+// A fruit that nobody can reach by dashing carries the catcher to the next one.
+fn Beatmap.dash_far(mut m: Beatmap) {
+    let half = (m.plate() / 2.0).to_f64() / REACHES.to_f64()
+    let solid = [i for i in 0..m.objects.len() if m.objects[i].solid()]
+    let way: i64 = 0
+    let over = half
+    for k in 1..solid.len() {
+        let (i, j) = (solid[k - 1], solid[k])
+        let (from, to) = (m.objects[i].at.x, m.objects[j].at.x)
+        let now: i64 = if to > from { 1 } else { -1 }
+        let time = ((m.objects[j].start.trunc() - m.objects[i].start.trunc()).to_f32() - QUARTER_FRAME).to_f64()
+        let far = (to - from).abs().to_f64() - (if way == now { over } else { half })
+        let spare = (time - far).to_f32()
+        if spare < 0.0 {
+            m.objects[i].big = true
+            m.objects[i].tip = P { x: to, y: 0.0 }
+            m.objects[i].extra = j
+            over = half
+        } else {
+            m.objects[i].reach = spare.to_f64()
+            over = spare.to_f64().clamp(0.0, half)
+        }
+        way = now
+    }
+}
+
+fn Beatmap.bear_fruit(mut m: Beatmap) {
+    let shrink: f32 = 0.7
+    m.scale = (1.0 - shrink.to_f64() * ((m.size.to_f64() - 5.0) / 5.0)).to_f32() / 2.0
+    m.preempt = ranged(m.approach.to_f64(), 1800.0, 1200.0, 450.0).floor()
+    let s = Sower { spicy: m.mods.has(.HardRock) || m.mods.asks(.DifficultyAdjust, DA_SPICY) }
+    let out: Vec<Object> = []
+    let after_shower = true
+    let rest: u64 = 0
+    for k in 0..m.objects.len() {
+        let o = m.objects[k]
+        let fresh = o.fresh
+        m.parents[match o.kind { .Slider => 1, .Spinner => 2, _ => 0 }] += 1
+        while rest < m.rests.len() && m.rests[rest].to < o.start {
+            fresh = true
+            rest += 1
+        }
+        let n = out.len()
+        let shower = o.kind is .Spinner
+        fresh = !shower && (fresh || after_shower)
+        if fresh && n > 0 { out[n - 1].ends = true }
+        after_shower = shower
+        match o.kind {
+            .Slider => m.pour(o, k, mut s, mut out),
+            .Spinner => o.shower(k, mut s, mut out),
+            _ => {
+                let fruit = o.falling(.Fruit, o.start, o.at.x, if s.spicy { s.nudge(o.at.x, o.start) } else { 0.0 }, k)
+                fruit.sounds = o.sounds.clone()
+                fruit.banks = o.banks.clone()
+                out.push(move fruit)
+            }
+        }
+        if out.len() > n {
+            out[n].fresh = fresh
+            if shower {
+                let last = out.len() - 1
+                out[last].ends = true
+            }
+        }
+    }
+    out.sort_by { a, b => order(a.start, b.start) }
+    m.objects = move out
+    for i in 0..m.objects.len() { m.objects[i].preempt = m.preempt }
+    m.dash_far()
+    if m.mods.has(.Mirror) { for o in mut m.objects {
+        o.at.x = TREES - o.at.x
+        o.tip.x = TREES - o.tip.x
+    } }
+}

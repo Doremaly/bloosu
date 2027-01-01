@@ -101,7 +101,13 @@ fn Beatmap.facts(m: Beatmap) -> Facts {
             .Circle | .Note | .Drum => { f.circles += 1 }
             .Slider | .Hold | .Roll => { f.sliders += 1 }
             .Spinner | .Swell => { f.spinners += 1 }
+            _ => {}
         }
+        if m.mode == CATCH { 
+            f.circles = m.parents[0]
+            f.sliders = m.parents[1]
+            f.spinners = m.parents[2]
+         }
         f.crowd[std.num.min(((o.start - first) / wide).to_u64(), CROWD - 1)] += (1000.0 / wide).to_f32()
     }
     f
@@ -484,7 +490,7 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
         at += 34.0 + measure("$n", 12.5, .Bold)
     }
     if a.map is .Some(m) {
-        let values: Vec<(str, f32)> = if m.mode == TAIKO { [("SV", g.scroll), ("OD", g.hard), ("HP", g.drain)] } else if m.lanes > 0 { [("Keys", m.lanes.to_f32()), ("OD", g.hard), ("HP", g.drain)] } else { [("CS", g.size), ("AR", g.approach), ("OD", g.hard), ("HP", g.drain)] }
+        let values: Vec<(str, f32)> = if m.mode == TAIKO { [("SV", g.scroll), ("OD", g.hard), ("HP", g.drain)] } else if m.mode == CATCH { [("CS", g.size), ("AR", g.approach), ("HP", g.drain)] } else if m.lanes > 0 { [("Keys", m.lanes.to_f32()), ("OD", g.hard), ("HP", g.drain)] } else { [("CS", g.size), ("AR", g.approach), ("OD", g.hard), ("HP", g.drain)] }
         for i in 0..values.len() { c.fact(P { x: wide - 58.0 - (values.len() - i).to_f32() * 77.0, y: 194.0 }, values[i].0, values[i].1, tone) }
     }
 }

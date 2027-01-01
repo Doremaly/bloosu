@@ -33,6 +33,24 @@ pub fn Replay.asked(r: Replay) -> Option<Mods> {
     .Some(if r.version < FIRST_LAZER { m.toggled(.Classic) } else { m })
 }
 
+// The way of a catcher is made of straight pieces. Only their ends are kept.
+fn corners(tape: Vec<Frame>, shift: f64) -> Vec<Frame> {
+    let out: Vec<Frame> = []
+    for i in 0..tape.len() {
+        let f = tape[i]
+        let keeps = i == 0 || i + 1 == tape.len() || (f.keys & LEFT) != (tape[i - 1].keys & LEFT)
+        if !keeps {
+            let (a, b) = (out[out.len() - 1], tape[i + 1])
+            let at = f.at + shift
+            let straight = a.spot.x + (b.spot.x - a.spot.x) * ((at - a.at) / (b.at + shift - a.at).max(0.001)).to_f32()
+            keeps = (straight - f.spot.x).abs() > 0.05
+        }
+        if keeps { out.push(Frame { at: f.at + shift, spot: P { x: f.spot.x }, keys: f.keys & LEFT }) }
+    }
+    for f in mut out { f.at = f.at.round_ties_even() }
+    out
+}
+
 pub fn thinned(tape: Vec<Frame>, shift: f64, lanes: bool) -> (Vec<Frame>, Vec<f64>) {
     let (out, pauses): (Vec<Frame>, Vec<f64>) = ([], [])
     let keys: u8 = 0
@@ -102,14 +120,16 @@ pub fn Game.osr(g: Game, tape: Vec<Frame>, map: str, name: str, date: i64) -> Ve
     let s = g.score
     let mods = g.map.mods
     let t = s.tally
-    let (frames, pauses) = thinned(tape, if g.map.version < 5 { -EARLY } else { 0.0 }, g.map.keyed())
+    let shift: f64 = if g.map.version < 5 { -EARLY } else { 0.0 }
+    let (frames, pauses) = thinned(tape, shift, g.map.keyed())
+    if g.map.mode == CATCH { frames = corners(tape, shift) }
     let out = std.bytes.Bytes.new()
     out.push_byte(g.map.mode.to_u8())
     out.push_u32_le(NOW_WRITES)
     put_text(mut out, map)
     put_text(mut out, name)
     put_text(mut out, std.enc.hex_str(std.crypto.md5(std.bytes.of_str("lazer-$name-$date"))))
-    for n in [t.great, t.ok, t.meh, t.perfect, t.good, t.miss] { out.push_u16_le(std.num.min(n, 65535).to_u16()) }
+    for n in if g.map.mode == CATCH { [t.great, t.ticks, t.dots, 0, t.dots_lost, t.miss + t.ticks_lost] } else { [t.great, t.ok, t.meh, t.perfect, t.good, t.miss] } { out.push_u16_le(std.num.min(n, 65535).to_u16()) }
     out.push_u32_le(g.total().to_u32())
     out.push_u16_le(std.num.min(s.best, 65535).to_u16())
     out.push_byte(if s.best == g.full.best { 1 } else { 0 })
@@ -177,10 +197,15 @@ fn Replay.score(r: Replay, full: Score) -> Score {
     let (base, most): (u64, u64) = (0, 0)
     for (_, n, v) in t.parts() {
         if v.peak() == 0 { continue }
+        if full.fruits || full.drums {
+            base += n * (if v is .Ok { 150 } else if v.landed() { 300 } else { 0 })
+            most += n * 300
+            continue
+        }
         base += n * v.worth()
         most += n * (if full.lanes { Verdict.Perfect.peak() } else { v.peak() })
     }
-    Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, lanes: full.lanes }
+    Score { tally: t, best: r.best, base, peak: if r.detailed { full.peak } else { most }, lanes: full.lanes, drums: full.drums, fruits: full.fruits }
 }
 
 fn App.bring_replay(mut a: App, path: str) needs { Mac, std.sys.Fs } {

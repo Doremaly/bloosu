@@ -31,9 +31,10 @@ fn Beatmap.combo_tone(m: Beatmap, i: u64) -> u32 {
     0xFF000000 | (if m.colours.is_empty() { COLOURS[n % 4] } else { m.colours[n % m.colours.len()] })
 }
 
-fn Beatmap.tones(m: Beatmap) -> Vec<(u32, u32)> { if m.mods.has(.Synesthesia) { [(m.snap_tone(o.start), m.snap_tone(o.end)) for o in m.objects] } else { [(m.combo_tone(i), m.combo_tone(i)) for i in 0..m.objects.len()] } }
+fn Beatmap.tones(m: Beatmap) -> Vec<(u32, u32)> { if m.mode == CATCH { m.fruit_tones() } else if m.mods.has(.Synesthesia) { [(m.snap_tone(o.start), m.snap_tone(o.end)) for o in m.objects] } else { [(m.combo_tone(i), m.combo_tone(i)) for i in 0..m.objects.len()] } }
 
 pub fn Play.field(p: Play, r: Room, at: f64) -> Field {
+    if p.game.map.mode == CATCH { return Field.orchard(r) }
     let f = Field.of(r)
     let m = p.game.map.mods
     if !m.has(.BarrelRoll) { return f }

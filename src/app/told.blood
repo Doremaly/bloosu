@@ -14,6 +14,7 @@ fn Object.told(o: Object, m: Beatmap) -> str {
         .Drum => "${if o.lane == KAT { "K" } else { "D" }}${if o.big { "!" } else { "" }} ${plainly(o.start)}",
         .Roll => "R${if o.big { "!" } else { "" }} ${plainly(o.start)} ${plainly(o.end)} ticks ${o.parts.len()} rate ${if m.tick_rate == 3.0 { "3" } else { "4" }}",
         .Swell => "S ${plainly(o.start)} ${plainly(o.end)} ${o.turns}",
+        .Fruit | .Drop | .Dot | .Banana => "${match o.kind { .Fruit => "F", .Drop => "L", .Dot => "T", _ => "B" }} ${plainly(o.start)} ${plainly(o.at.x.to_f64())} ${if o.big { "hyper" } else { plainly(o.reach) }} ${o.number}${if o.ends { " ends" } else { "" }}",
         _ => "? ${plainly(o.start)}",
     }
 }

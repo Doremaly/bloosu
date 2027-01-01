@@ -1,0 +1,97 @@
+namespace bloosu
+
+const ORCHARD: str = "osu file format v14\n\n[General]\nMode: 2\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,2,0,60,1,0\n\n[HitObjects]\n"
+
+fn grown(spots: Vec<(f64, f64)>, mods: Mods) -> Game fails { BadMap } {
+    let lines = ["${x.to_i64()},192,${at.to_i64()},1,0,0:0:0:0:" for (x, at) in spots]
+    Game.new(Beatmap.modded("$ORCHARD${std.text.join(lines, "\n")}\n", mods.in_mode(CATCH))?)
+}
+
+// Plays with keys: from each time on these are held.
+fn Game.walked(mut g: Game, turns: Vec<(f64, u64)>, end: f64) -> Vec<Frame> {
+    let out: Vec<Frame> = []
+    g.catcher.driven = true
+    let at = -2.0
+    let here = g.cursor
+    g.step(at, here, 0)
+    let i: u64 = 0
+    while at < end {
+        at += 2.0
+        while i < turns.len() && turns[i].0 < at {
+            g.catcher.held = turns[i].1
+            i += 1
+        }
+        let here = g.cursor
+        g.step(at, here, 0)
+        out.push(Frame { at, spot: g.cursor, keys: g.keys })
+    }
+    out
+}
+
+test "the catcher walks half a unit each millisecond and dashes twice as fast" {
+    for (keys, mods, want) in [(GO_RIGHT, Mods {}, 306.0f32), (GO_RIGHT | GO_FAST, Mods {}, 356.0), (GO_LEFT, Mods {}, 206.0), (GO_LEFT | GO_RIGHT, Mods {}, 256.0), (GO_RIGHT, Mods {}.toggled(.MovingFast), 356.0), (GO_RIGHT | GO_FAST, Mods {}.toggled(.MovingFast), 306.0)] {
+        let g = grown([(256.0, 5000.0)], mods)?
+        let _ = g.walked([(0.0, keys)], 100.0)
+        assert (g.cursor.x - want).abs() < 0.1
+    }
+}
+
+test "a fruit counts when its middle is over the plate" {
+    let half = (grown([(256.0, 1000.0)], Mods {})?.map.plate() * 0.5).to_f64()
+    for (off, caught) in [(half - 2.0, true), (half + 2.0, false), (-half + 2.0, true), (-half - 2.0, false)] {
+        let g = grown([((256.0 + off).round(), 1000.0)], Mods {})?
+        let _ = g.walked([], 1100.0)
+        assert g.score.tally.great == (if caught { 1u64 } else { 0 }) && g.score.tally.miss == (if caught { 0u64 } else { 1 })
+    }
+}
+
+test "a hyper fruit carries the catcher to the next one and ends there" {
+    let g = grown([(256.0, 1000.0), (500.0, 1150.0), (500.0, 3000.0)], Mods {})?
+    assert g.map.objects[0].big
+    let _ = g.walked([(1000.0, GO_RIGHT | GO_FAST), (1150.0, 0)], 1200.0)
+    assert g.score.tally.great == 2 && g.score.best == 2 && g.cursor.x >= 500.0 && !g.catcher.races()
+    let slow = grown([(256.0, 1000.0), (500.0, 1150.0), (500.0, 3000.0)], Mods {})?
+    let _ = slow.walked([(1000.0, 0)], 1200.0)
+    assert slow.score.tally.miss == 1 && !slow.catcher.races()
+}
+
+test "the steps of a play by keys give the same play again" {
+    let spots: Vec<(f64, f64)> = [(300.0, 1000.0), (480.0, 1160.0), (100.0, 1420.0), (260.0, 1900.0), (20.0, 2100.0)]
+    let g = grown(spots, Mods {})?
+    let tape = g.walked([(900.0, GO_RIGHT), (1002.0, GO_RIGHT | GO_FAST), (1161.0, GO_LEFT | GO_FAST), (1430.0, GO_RIGHT), (1905.0, GO_LEFT)], 2200.0)
+    let again = grown(spots, Mods {})?
+    for f in tape { again.step(f.at, f.spot, f.keys) }
+    assert again.score.tally.line() == g.score.tally.line() && again.health.level == g.health.level && again.cursor.x == g.cursor.x
+}
+
+test "autoplay catches everything for a million and the bananas" {
+    let text = "$ORCHARD\n64,192,1000,2,0,B|464:192,2,280\n256,192,4000,12,0,6000,0:0:0:0:\n400,192,7000,1,0,0:0:0:0:\n"
+    let g = Game.new(Beatmap.modded(text, Mods {}.in_mode(CATCH))?)
+    for f in g.map.perform().frames { g.step(f.at, f.spot, f.keys) }
+    let here = g.cursor
+    g.step(9000.0, here, 0)
+    let bananas = [i for i in 0..g.map.objects.len() if g.map.objects[i].kind is .Banana].len()
+    assert g.score.tally.miss == 0 && g.score.tally.dots == g.full.tally.dots && g.score.accuracy() == 1.0
+    assert bananas > 0 && g.full.tally.large == bananas && g.score.total(g.full, 1.0) >= 1000000
+}
+
+test "a lost droplet costs accuracy and no combo" {
+    let s = Score { fruits: true }
+    for v in [Verdict.Great, .SmallMiss, .TickHit, .LargeBonus] { s.add(v) }
+    assert s.best == 2 && s.accuracy() < 1.0
+    s.add(.TickMiss)
+    s.add(.Great)
+    assert s.best == 2 && s.combo == 1
+}
+
+test "a catch replay keeps its catches through a file" {
+    let spots: Vec<(f64, f64)> = [(300.0, 1000.0), (480.0, 1160.0), (100.0, 1420.0), (260.0, 1900.0), (20.0, 2100.0)]
+    let g = grown(spots, Mods {})?
+    let tape = g.walked([(900.0, GO_RIGHT), (1002.0, GO_RIGHT | GO_FAST), (1161.0, GO_LEFT | GO_FAST), (1430.0, GO_RIGHT), (1905.0, GO_LEFT)], 2200.0)
+    let file = Replay.parse(g.osr(tape, "", "", 0))?
+    let again = grown(spots, Mods {})?
+    for f in file.frames { again.step(f.at, f.spot, f.keys) }
+    let s = file.score(g.full)
+    assert s.accuracy() == g.score.accuracy() && s.fruits
+    assert file.frames.len() < 40 && again.score.tally.line() == g.score.tally.line()
+}

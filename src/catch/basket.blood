@@ -1,0 +1,360 @@
+namespace bloosu
+
+// A fruit on the plate. Its place counts from the middle of the catcher's top edge.
+@derive(Copy) struct Held { object: u64, at: P, size: f32, turn: f32 }
+
+@derive(Copy) struct Loose { object: u64, at: P, lean: f32, size: f32, turn: f32, since: f64, bursts: bool }
+
+@derive(Copy) struct Shade { at: f64, x: f32, facing: i64, kind: u64, mood: u64 }
+
+@derive(Copy) struct Spark { at: f64, lean: f32, tone: u32 }
+
+// What the playfield of catch shows besides the falling fruit.
+pub struct Basket {
+    held: Vec<Held> = []
+    loose: Vec<Loose> = []
+    shades: Vec<Shade> = []
+    sparks: Vec<Spark> = []
+    mood: u64 = 0
+    mood_at: f64 = LONG_SINCE
+    heat: f32 = 0.0
+    raced: bool = false
+    shaded: f64 = LONG_SINCE
+    was: u64 = 0
+    combo: u64 = 0
+    combo_was: u64 = 0
+    combo_at: f64 = LONG_SINCE
+    combo_tone: u32 = WHITE
+    lots: u64 = 0
+}
+
+// The playfield on the screen. Floating Fruits turns it upside down.
+@derive(Copy) struct Grove { f: Field, tall: f32, flips: bool }
+
+const CATCH_LINE: f32 = 440.0
+const FALL_MS: f64 = 750.0
+const MISS_MS: f64 = 250.0
+const SHADE_MS: f64 = 800.0
+const AFTER_MS: f64 = 1200.0
+const SPARK_MS: f64 = 400.0
+const SHADE_STEP: f64 = 16.0
+const HYPER_RED: u32 = 0xFFFF2020
+const BANANAS: [u32; 3] = [0xFFFFF000, 0xFFFFC000, 0xFFD6DD1C]
+const PULPS: [(u64, f32); 4] = [(3, 0.5), (3, 0.0), (4, 0.25), (4, 0.0)]
+
+fn Field.orchard(r: Room) -> Field {
+    let u = (r.w / 1024.0).min(r.h / 768.0)
+    Field { x: r.w / 2.0 - 409.6 * u, y: r.h / 2.0 - 428.8 * u, k: 1.6 * u }
+}
+
+fn Grove.at(g: Grove, p: P) -> P {
+    let q = g.f.on(p)
+    if g.flips { P { x: q.x, y: g.tall - q.y } } else { q }
+}
+
+fn Grove.pin(g: Grove, mut c: Paint, pic: Pic, at: P, k: f32, turn: f32, tint: u32, add: bool, back: bool) {
+    let size = P { x: pic.w * k * (if back { -1.0 } else { 1.0 }), y: pic.h * k * (if g.flips { -1.0 } else { 1.0 }) }
+    c.sprite(pic.id, at, size, if g.flips { -turn } else { turn }, tint, add, 0.0, 0.0)
+}
+
+fn Beatmap.fruit_tones(m: Beatmap) -> Vec<(u32, u32)> {
+    let out: Vec<(u32, u32)> = []
+    for i in 0..m.objects.len() {
+        let o = m.objects[i]
+        let tone = if o.kind is .Banana { BANANAS[std.num.min((speck(o.start, 7) * 3.0).to_u64(), 2)] } else if !m.mods.has(.Synesthesia) { m.combo_tone(i) } else if o.kind is .Fruit { m.snap_tone(o.start) } else { 0xFF90EE90 }
+        out.push((tone, tone))
+    }
+    out
+}
+
+// Arrow keys and the second set of keys do the same.
+fn ways_of(held: u64) -> u64 {
+    let out: u64 = 0
+    for i in 0..7u64 { if held & (1 << i) != 0 { out = out | (if i == 6 { GO_FAST } else { 1u64 << (i % 3) }) } }
+    out
+}
+
+pub fn Game.by_keys(g: Game) -> bool { g.map.keyed() || (g.map.mode == CATCH && !g.relaxed) }
+
+fn Play.moves(p: Play) -> u64 {
+    if p.reel is .None && !p.game.relaxed { return ways_of(p.stage.held) }
+    let c = p.game.catcher
+    (if c.way < 0 { GO_LEFT } else if c.way > 0 { GO_RIGHT } else { 0 }) | (if c.dashes { GO_FAST } else { 0 })
+}
+
+fn Play.reach_fruit(mut p: Play, to: f64) {
+    let at = fine(to)
+    p.game.catcher.driven = !p.game.relaxed
+    if p.game.now < at - LATEST { p.tread(at - LATEST) }
+    while p.game.now < at { p.tread((p.game.now + STEP).min(at)) }
+}
+
+fn Play.tread(mut p: Play, at: f64) {
+    let (cursor, keys) = (p.game.cursor, p.game.keys)
+    p.game.step(at, cursor, keys)
+    p.tape.push(Frame { at, spot: p.game.cursor, keys: p.game.keys & LEFT })
+}
+
+// The combo of a skin is shown over the catcher.
+fn Play.combo_rides(p: Play) -> bool { p.game.map.mode == CATCH && !p.album.look.combo.is_empty() }
+
+fn Play.fruit_size(p: Play, i: u64, at: f64) -> f32 {
+    let o = p.game.map.objects[i]
+    let scale = p.game.map.scale
+    match o.kind {
+        .Dot => scale / 2.0,
+        .Banana => {
+            let k = ((at - o.start + o.preempt) / o.preempt).min(1.0).to_f32()
+            scale * (0.6 + 1.6 * speck(o.start, 3) * (1.0 - k))
+        }
+        _ => scale,
+    }
+}
+
+fn Play.fruit_turn(p: Play, i: u64, at: f64) -> f32 {
+    let o = p.game.map.objects[i]
+    let gone = at - o.start + o.preempt
+    (match o.kind {
+        .Fruit => (speck(o.start, 1) - 0.5) * 40.0,
+        .Banana => {
+            let (a, b) = (speck(o.start, 1) * 360.0 - 180.0, speck(o.start, 2) * 360.0 - 180.0)
+            a + (b - a) * (gone / o.preempt).min(1.0).to_f32()
+        }
+        _ => speck(o.start, 1) * 20.0 + 720.0 * (gone / (o.preempt + 2000.0)).to_f32(),
+    }) * std.f32.PI / 180.0
+}
+
+fn Play.watch_fruit(mut p: Play) {
+    let hidden = p.game.map.mods.has(.Hidden)
+    for e in p.game.events {
+        let i = e.object
+        let (kind, ends, start) = (p.game.map.objects[i].kind, p.game.map.objects[i].ends, p.game.map.objects[i].start)
+        let caught = p.game.fates[i].traced
+        let lean = p.game.fates[i].lean
+        let (size, turn) = (p.fruit_size(i, e.at), p.fruit_turn(i, e.at))
+        if caught {
+            let mood: u64 = if p.game.map.pace_at(start).kiai { 1 } else { 0 }
+            if mood != p.basket.mood { p.basket.mood_at = e.at }
+            p.basket.mood = mood
+            p.basket.sparks.push(Spark { at: e.at, lean, tone: p.tones[i].0 })
+            if !hidden {
+                let at = p.basket.room_for(lean, size * 20.0)
+                if kind is .Fruit | .Banana { p.basket.held.push(Held { object: i, at, size: size * 0.5, turn }) } else { p.basket.loose.push(Loose { object: i, at: P { x: e.spot.x + at.x, y: CATCH_LINE + at.y }, lean: at.x, size: size * 0.5, turn, since: e.at, bursts: true }) }
+            }
+        } else if !(kind is .Banana) {
+            if p.basket.mood != 2 { p.basket.mood_at = e.at }
+            p.basket.mood = 2
+        }
+        if ends {
+            for h in p.basket.held { p.basket.loose.push(Loose { object: h.object, at: P { x: e.spot.x + h.at.x, y: CATCH_LINE + h.at.y }, lean: h.at.x, size: h.size, turn: h.turn, since: e.at, bursts: caught || kind is .Banana }) }
+            p.basket.held.clear()
+        }
+        if kind is .Fruit | .Drop {
+            p.basket.combo_was = p.basket.combo
+            p.basket.combo = if caught { p.basket.combo + 1 } else { 0 }
+            p.basket.combo_at = e.at
+            p.basket.combo_tone = p.tones[i].0
+        }
+    }
+    let now = p.game.now
+    let moves = p.moves()
+    for i in 0..3u64 { if moves & (1 << i) != 0 && p.basket.was & (1 << i) == 0 {
+        p.counts[i] += 1
+        p.tap(now, p.game.cursor)
+    } }
+    p.basket.was = moves
+    let c = p.game.catcher
+    let (races, x, mood) = (c.races(), p.game.cursor.x, p.basket.mood)
+    if races && !p.basket.raced { p.basket.shades.push(Shade { at: now, x, facing: c.facing, kind: 2, mood }) }
+    p.basket.raced = races
+    if (races || c.dashes) && (now - p.basket.shaded).abs() >= SHADE_STEP {
+        p.basket.shades.push(Shade { at: now, x, facing: c.facing, kind: if races { 1 } else { 0 }, mood })
+        p.basket.shaded = now
+    }
+}
+
+// Fruit on the plate does not cover other fruit: it is moved until there is room.
+fn Basket.room_for(mut b: Basket, lean: f32, r: f32) -> P {
+    let at = P { x: lean, y: -5.0 }
+    for _ in 0..200u64 {
+        let near = false
+        for h in b.held { near = near || h.at.minus(at).square() < r * r }
+        if !near { break }
+        b.lots += 1
+        at.x += (speck(b.lots.to_f64(), 11) * 2.0 - 1.0) * r
+        at.y -= speck(b.lots.to_f64(), 12) * 5.0
+    }
+    at
+}
+
+fn Play.settle_basket(mut p: Play, ms: f64) {
+    let now = p.game.now
+    p.basket.heat = nears(p.basket.heat, if p.basket.raced { 1.0 } else { 0.0 }, ms, 35.0)
+    p.basket.loose = [d for d in p.basket.loose if now - d.since < FALL_MS && now >= d.since]
+    p.basket.shades = [d for d in p.basket.shades if now - d.at < AFTER_MS && now >= d.at]
+    p.basket.sparks = [d for d in p.basket.sparks if now - d.at < SPARK_MS && now >= d.at]
+}
+
+fn Look.hyper_tone(l: Look, n: u64) -> u32 { l.hyper[n] ?? (l.hyper[0] ?? HYPER_RED) }
+
+fn Play.draw_fruit(p: Play, mut c: Paint, l: Look, g: Grove, i: u64, place: P, size: f32, turn: f32, alpha: f32) {
+    if alpha <= 0.0 { return }
+    let o = p.game.map.objects[i]
+    let b = p.album.crate
+    let at = g.at(place)
+    let (tone, small) = (p.tones[i].0, o.kind is .Drop | .Dot)
+    let base = if small { b.drop } else if o.kind is .Banana { b.banana } else if b.fruit.is_empty() { [] } else { b.fruit[o.number % 4] }
+    if !base.is_empty() {
+        let over = if small { b.drop_over } else if o.kind is .Banana { b.banana_over } else { b.fruit_over[o.number % 4] }
+        let fits = (160.0 / base[0].w.max(base[0].h).max(1.0)).min(1.0)
+        let k = g.f.k * size * (if small { 0.8 } else { 1.0 }) * fits
+        if o.big { g.pin(mut c, base[0], at, k * 1.2, turn, faded(l.hyper_tone(1), 0.7 * alpha), true, false) }
+        g.pin(mut c, base[0], at, k, turn, faded(tone, alpha), false, false)
+        if !over.is_empty() { g.pin(mut c, over[0], at, k, turn, faded(WHITE, alpha), false, false) }
+        return
+    }
+    let r = 64.0 * size * g.f.k * (if small { 0.45 } else { 0.92 })
+    if o.big {
+        c.glow(at, r, r * 0.45, faded(HYPER_RED, 0.6 * alpha))
+        c.ring(at, r * 1.14, r * 0.14, faded(HYPER_RED, alpha))
+    }
+    c.disc(at, r, faded(0xD0101014, alpha))
+    c.disc(at, r, faded(tone, 0.3 * alpha))
+    c.ring(at, r, r * (if small { 0.28 } else { 0.13 }), faded(tone, alpha))
+    if small { return }
+    let spin = if g.flips { -turn } else { turn }
+    if o.kind is .Banana {
+        for side in [-0.32f32, 0.0, 0.32] { c.bar(at.plus(P { x: side * r, y: 0.0 }.rotated(spin)), spin + std.f32.PI / 2.0, -r * (0.42 - side.abs() * 0.4), r * (0.84 - side.abs() * 0.8), r * 0.16, faded(mixed(tone, WHITE, 0.45), alpha)) }
+        return
+    }
+    let (count, from) = PULPS[o.number % 4]
+    let bright = faded(mixed(tone, WHITE, 0.55), alpha)
+    for n in 0..count {
+        let angle = (n.to_f32() + from) / count.to_f32() * std.f32.TAU + spin
+        c.disc(at.plus(P { x: angle.sin() * r * 0.4, y: -angle.cos() * r * 0.4 }), r * (if count == 3 { 0.21 } else { 0.17 }), bright)
+    }
+    c.disc(at.plus(P { x: 0.0, y: -r * 0.72 }.rotated(spin)), r * 0.08, bright)
+}
+
+fn rise_out(t: f32) -> f32 { (t * std.f32.PI / 2.0).sin() }
+
+fn drop_in(t: f32) -> f32 { 1.0 - (t * std.f32.PI / 2.0).cos() }
+
+fn Play.draw_loose(p: Play, mut c: Paint, l: Look, g: Grove, d: Loose, now: f64) {
+    let t = (now - d.since).to_f32()
+    if t < 0.0 || t >= FALL_MS.to_f32() { return }
+    let (x, y) = if d.bursts { (d.lean * 6.0 * t / 1000.0, if t < 250.0 { -50.0 * rise_out(t / 250.0) } else { -50.0 + 100.0 * drop_in(((t - 250.0) / 500.0).min(1.0)) }) } else { (0.0f32, 75.0 * drop_in(t / 750.0)) }
+    p.draw_fruit(mut c, l, g, d.object, d.at.plus(P { x, y }), d.size, d.turn, 1.0 - t / FALL_MS.to_f32())
+}
+
+// The catcher is a bar as wide as it can catch, or the picture of a skin.
+fn Play.draw_catcher(p: Play, mut c: Paint, l: Look, g: Grove, x: f32, lift: f32, much: f32, facing: i64, mood: u64, tone: u32, alpha: f32, add: bool, now: f64) {
+    let scale = p.game.map.scale * 2.0 * much
+    let b = p.album.crate
+    let frames = if b.moods.is_empty() { [] } else if b.moods[mood].is_empty() { b.moods[0] } else { b.moods[mood] }
+    if !frames.is_empty() && frames[0].h > 0.0 {
+        let pic = l.frame(frames, now)
+        let k = scale * 0.35
+        g.pin(mut c, pic, g.at(P { x, y: CATCH_LINE + lift + (pic.h / 2.0 - 16.0) * k }), k * g.f.k, 0.0, faded(tone, alpha), add, facing < 0)
+        return
+    }
+    let (at, k) = (g.at(P { x, y: CATCH_LINE + lift }), g.f.k)
+    let half = CATCHER_SIZE * scale / 2.0 * k
+    let wide = half * REACHES
+    let tall = 10.0 * scale * k
+    let down: f32 = if g.flips { -1.0 } else { 1.0 }
+    if !add {
+        c.shadow(Area { x: at.x - wide, y: at.y - tall / 2.0, w: wide * 2.0, h: tall }, tall / 2.0, tall, faded(0xFF000000, 0.5 * alpha), 0.0)
+        for side in [-1.0f32, 1.0] {
+            let long = half * 20.0
+            c.ramp(Area { x: if side < 0.0 { at.x - half - long } else { at.x + half }, y: at.y - 0.9 * k, w: long, h: 1.8 * k }, 0.0, faded(tone, if side < 0.0 { 0.0 } else { 0.25 * alpha }), faded(tone, if side < 0.0 { 0.25 * alpha } else { 0.0 }), true, 0.0)
+        }
+    }
+    c.plate(Area { x: at.x - half, y: at.y - 2.0 * k, w: half * 2.0, h: 4.0 * k }, 2.0 * k, faded(tone, alpha * 0.8))
+    c.plate(Area { x: at.x - wide, y: at.y - tall / 2.0, w: wide * 2.0, h: tall }, tall / 2.0, faded(if mood == 2 && !add { mixed(tone, 0xFF6A6A74, 0.6) } else { tone }, alpha))
+    if add { return }
+    let low = P { x: at.x, y: at.y + down * tall * 1.9 }
+    c.chevron(P { x: low.x + facing.to_f32() * tall * 0.2, y: low.y }, tall * 0.8, tall * 0.35, if facing > 0 { 0.0 } else { std.f32.PI }, faded(tone, alpha * 0.8))
+}
+
+fn Play.fruit_veil(p: Play, o: Object, now: f64) -> f32 {
+    if !p.game.map.mods.has(.Hidden) { return 1.0 }
+    1.0 - part_of(now, o.start - o.preempt * 0.6, o.preempt * 0.16)
+}
+
+fn Play.draw_orchard(p: Play, mut c: Paint, l: Look, s: Settings, now: f64) needs { Mac } {
+    let m = p.game.map
+    let g = Grove { f: Field.orchard(c.room), tall: c.room.h, flips: m.mods.has(.FloatingFruits) }
+    let x = p.game.cursor.x
+    let range = ranged(m.approach.to_f64(), 1800.0, 1200.0, 450.0)
+    for d in p.basket.loose { p.draw_loose(mut c, l, g, d, now) }
+    c.veil = p.ghost
+    for h in p.basket.held { p.draw_fruit(mut c, l, g, h.object, P { x: x + h.at.x, y: CATCH_LINE + h.at.y }, h.size, h.turn, 1.0) }
+    c.veil = 1.0
+    let until = p.game.next
+    while until < m.objects.len() && m.objects[until].start - m.objects[until].preempt <= now { until += 1 }
+    let from = p.game.next
+    while from > 0 && now - m.objects[from - 1].start < MISS_MS { from -= 1 }
+    let i = until
+    while i > from {
+        i -= 1
+        let o = m.objects[i]
+        if p.game.fates[i].traced { continue }
+        let gone = if p.game.fates[i].done { part_of(now, p.game.fates[i].head_at, MISS_MS) } else { 0.0 }
+        let turned = p.fruit_turn(i, now) * (1.0 + soften(gone))
+        p.draw_fruit(mut c, l, g, i, P { x: o.at.x, y: CATCH_LINE * (1.0 - (o.start - now) / range).to_f32() }, p.fruit_size(i, now), turned, p.fruit_veil(o, now) * (1.0 - gone))
+    }
+    c.veil = p.ghost
+    for d in p.basket.shades {
+        let since = now - d.at
+        if since < 0.0 || since >= (if d.kind == 2 { AFTER_MS } else { SHADE_MS }) { continue }
+        let t = (since / (if d.kind == 2 { AFTER_MS } else { SHADE_MS })).to_f32()
+        let tone = if d.kind == 0 { WHITE } else if d.kind == 1 { l.hyper_tone(0) } else { l.hyper_tone(2) }
+        if d.kind == 2 { p.draw_catcher(mut c, l, g, d.x, -10.0 * t * t, 0.95 + 0.25 * t * t, d.facing, d.mood, tone, 1.0 - t, true, now) } else { p.draw_catcher(mut c, l, g, d.x, 0.0, 1.0, d.facing, d.mood, tone, 0.4 * (1.0 - t).pow(5.0), true, now) }
+    }
+    p.draw_catcher(mut c, l, g, x, 0.0, 1.0, p.game.catcher.facing, p.basket.mood, mixed(WHITE, l.hyper_tone(0), p.basket.heat), 1.0, false, now)
+    if s.bursts { for d in p.basket.sparks {
+        let left = 1.0 - part_of(now, d.at, SPARK_MS)
+        c.glow(g.at(P { x: x + d.lean, y: CATCH_LINE }), 7.0 * g.f.k, 26.0 * g.f.k, faded(mixed(d.tone, WHITE, 0.3), 0.4 * left * left))
+    } }
+    if p.combo_rides() && p.dash_seen(s, now) > 0.0 { p.draw_riding(mut c, l, g, now) }
+    c.veil = 1.0
+    if m.mods.has(.Flashlight) { c.torch(g.at(P { x, y: CATCH_LINE }), p.beam / BEAM * 203.125 * c.room.h / TALLEST, 0.0) }
+}
+
+fn Play.draw_riding(p: Play, mut c: Paint, l: Look, g: Grove, now: f64) {
+    let b = p.basket
+    let since = now - b.combo_at
+    if since < 0.0 { return }
+    let at = g.at(P { x: p.game.cursor.x, y: CATCH_LINE - 175.0 })
+    let k = g.f.k * 0.8
+    if b.combo == 0 {
+        let left = 1.0 - soften(part_of(since, 0.0, 400.0))
+        if left > 0.0 && b.combo_was > 0 { c.figures(l.combo, "0", l.combo_lap, at, k, 0.5, faded(WHITE, left)) }
+        return
+    }
+    let shown = 1.0 - part_of(since, 1000.0, 300.0)
+    if shown <= 0.0 { return }
+    let t = part_of(since, 0.0, 250.0)
+    let grown = if since < 250.0 { 1.5 - 0.7 * (1.0 - (1.0 - t) * (1.0 - t)) } else if since < 310.0 { 1.0 + 0.1 * part_of(since, 250.0, 60.0) } else { 1.1 - 0.1 * part_of(since, 310.0, 30.0) }
+    let fades = part_of(since, 0.0, 400.0)
+    if fades < 1.0 { c.figures(l.combo, "${b.combo}", l.combo_lap, at, k * (1.5 + 0.4 * (1.0 - (1.0 - fades) * (1.0 - fades))), 0.5, faded(b.combo_tone, 0.65 * (1.0 - fades) * shown)) }
+    c.figures(l.combo, "${if since < 250.0 { b.combo_was } else { b.combo }}", l.combo_lap, at, k * grown, 0.5, faded(WHITE, shown))
+}
+
+fn Game.ring_fruit(g: Game, k: Kit, e: Event, level: f32) needs { Mac } {
+    let pan = k.pan(e.place)
+    match e.verdict {
+        .Great => {
+            let (t, bits) = g.struck(e)
+            Mac.hit(k.find(t.hit, NAMES[0], t.custom, TAP), level * t.volume, pan, 0.0)
+            for (bit, n) in [(2u8, 1u64), (4, 2), (8, 3)] { if bits & bit != 0 { Mac.hit(k.find(t.more, NAMES[n], t.custom, n.to_u32()), level * t.volume, pan, 0.0) } }
+        }
+        .TickHit => {
+            let (t, _) = g.struck(e)
+            Mac.hit(k.find(t.hit, "slidertick", t.custom, TICK), level * t.volume, pan, 0.0)
+        }
+        .LargeBonus => Mac.hit(k.named("catch-banana", BELL), level * 0.4, pan, 0.0),
+        _ => {}
+    }
+}

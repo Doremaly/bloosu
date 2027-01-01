@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 95] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 96] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Interface", .Style, "Look"),
     (0, "Interface", .Native, "Show metadata in original language"),
@@ -85,6 +85,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 95] = [
     (5, "Keyboard", .Hide, "Toggle interface"),
     (5, "Other modes", .Converts, "Show standard maps in the other modes"),
     (5, "osu!taiko layout", .Drums, "Keys"),
+    (5, "osu!catch layout", .Ways, "Keys"),
     (5, "osu!mania layout", .Four, "4K"),
     (5, "osu!mania layout", .Five, "5K"),
     (5, "osu!mania layout", .Six, "6K"),

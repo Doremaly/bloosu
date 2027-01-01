@@ -77,10 +77,10 @@ fn App.draw_digits(a: App, mut c: Paint, s: Sheet, at: f64) needs { Mac } {
         c.words(s, "${fixed(p.pp_seen, 0)} pp", right, y, 16.0, .Plain, faded(WHITE, 0.75), 1.0)
         y += 20.0
     }
-    if o.unstable { c.words(s, "${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR", right, y, 16.0, .Plain, faded(WHITE, 0.75), 1.0) }
+    if o.unstable && p.game.map.mode != CATCH { c.words(s, "${if p.slips.is_empty() { "–" } else { fixed(spread(p.slips).1 * 10.0, 0) }} UR", right, y, 16.0, .Plain, faded(WHITE, 0.75), 1.0) }
     if o.names { a.draw_badges(mut c, p.game.map.mods, s.at(s.w - 48.0, a.crawl_at() + 44.0), s.k, -1.0, 300.0 * s.k) }
     let combo = p.combo_seen.round().to_u64()
-    if !o.combo || combo == 0 || p.game.map.lanes > 0 { return }
+    if !o.combo || combo == 0 || p.game.map.lanes > 0 || p.combo_rides() { return }
     let swell = part_of(at, p.popped, 300.0)
     let pop = 1.0 + 0.06 * (1.0 - soften(part_of(at, p.popped, 160.0)))
     for (grown, tone) in [(1.56 - 0.56 * swell, faded(WHITE, 0.6 * (1.0 - swell))), (pop, WHITE)] {
@@ -93,14 +93,14 @@ fn App.draw_old_keys(a: App, mut c: Paint, s: Sheet) needs { Mac } {
     let p = a.play
     if a.worn("inputoverlay-background") is .Some(b) { c.sprite(b.id, s.at(s.w - b.h / 2.0, 320.0 + b.w * 0.525), P { x: b.w * 1.05 * s.k, y: b.h * s.k }, std.f32.PI / 2.0, WHITE, false, 0.0, 0.0) }
     let own = a.pic("inputoverlay-key")
-    for i in 0..4u64 {
+    for i in 0..(if p.game.map.mode == CATCH { 3u64 } else { 4 }) {
         let k = p.sunk_keys[i]
         let grown = 1.0 - 0.25 * k
         let at = s.at(s.w - 24.0, KEY_SPOTS[i])
         let tone = mixed(WHITE, KEY_TONES[i / 2], k)
         let half = KEY_SIDE * grown * s.k / 2.0
         if own is .Some(b) { if b.w > 0.0 { c.picture(b, at, s.k * grown, 0.0, tone, false) } } else { c.plate(Area { x: at.x - half, y: at.y - half, w: half * 2.0, h: half * 2.0 }, 6.0 * s.k, tone) }
-        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else { ["K1", "K2", "M1", "M2"][i] }, at, s.letter(19.0) * grown, .Bold, p.album.look.keyed ?? 0xFF202020, 0.5)
+        c.write(if p.counts[i] > 0 { "${p.counts[i]}" } else if p.game.map.mode == CATCH { ["<", ">", "+", ""][i].clone() } else { ["K1", "K2", "M1", "M2"][i].clone() }, at, s.letter(19.0) * grown, .Bold, p.album.look.keyed ?? 0xFF202020, 0.5)
     }
 }
 
@@ -171,7 +171,7 @@ fn App.draw_dash(a: App, mut c: Paint, at: f64) needs { Mac } {
     if c.veil <= 0.0 { return }
     let s = c.room.sheet()
     c.slide = P { y: (1.0 - come) * 40.0 }
-    if o.errors { if falls { p.draw_slips(mut c, o, at) } else { a.draw_ruler(mut c, s, at) } }
+    if o.errors && p.game.map.mode != CATCH { if falls { p.draw_slips(mut c, o, at) } else { a.draw_ruler(mut c, s, at) } }
     c.slide = P { y: (come - 1.0) * 40.0 }
     if o.health_bar && (!falls || p.album.rig.on) { a.draw_gauge(mut c, s) }
     a.draw_digits(mut c, s, at)

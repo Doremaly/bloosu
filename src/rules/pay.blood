@@ -136,6 +136,7 @@ fn Strength.pay_accuracy(s: Strength, h: Haul, mods: Mods, classic: bool, hard: 
 
 pub fn Strength.pp(s: Strength, m: Beatmap, given: Haul) -> f64 {
     match m.mode {
+        CATCH => s.fruit_pp(m, given),
         TAIKO => s.drum_pp(m, given),
         MANIA => s.lanes_pp(m.mods, given),
         _ => s.purse(m, given).all,

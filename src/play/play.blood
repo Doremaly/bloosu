@@ -41,6 +41,7 @@ pub struct Play {
     album: Album = Album {}
     stage: Stage = Stage {}
     hall: Hall = Hall {}
+    basket: Basket = Basket {}
     rater: Rater = Rater { notes: [] }
     strength: Strength = Strength {}
     rated: u64 = 0
@@ -131,6 +132,10 @@ pub fn Play.reach(mut p: Play, to: f64) {
         p.leave(p.game.now, p.game.cursor)
         return
     }
+    if p.game.map.mode == CATCH {
+        p.reach_fruit(to)
+        return
+    }
     p.guide(to)
     let at = fine(to)
     if at <= p.game.now { return }
@@ -139,7 +144,7 @@ pub fn Play.reach(mut p: Play, to: f64) {
 }
 
 fn Play.count(mut p: Play, r: Reel, from: u64, held: u8) {
-    if p.game.relaxed || p.game.map.keyed() { return }
+    if p.game.relaxed || p.game.map.mode != 0 { return }
     let old = held
     for i in from..r.next {
         let f = r.frames[i]
@@ -223,6 +228,7 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
     }
     if p.game.map.lanes > 0 { p.watch_lanes() }
     if p.game.map.mode == TAIKO { p.watch_drums(k, level) }
+    if p.game.map.mode == CATCH { p.watch_fruit() }
     for e in p.game.events {
         if p.game.lateness(e) is .Some(late) {
             p.slips.push(Slip { at: e.at, late, rate: p.game.rate })
@@ -256,9 +262,10 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     p.life += (p.game.health.level.to_f32() - p.life) * k
     p.settle_stage(ms)
     if p.game.map.mode == TAIKO { p.settle_hall(ms) }
+    if p.game.map.mode == CATCH { p.settle_basket(ms) }
     let combo = p.game.score.combo
     let m = p.game.map.mods
-    let goal = BEAM * m.dials[FL_SIZE].to_f32() * (if p.game.map.resting(p.game.now) { 2.5 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.8125 } else { 0.625 })
+    let goal = BEAM * m.dials[FL_SIZE].to_f32() * (if p.game.map.mode == CATCH { if p.game.map.resting(p.game.now) { 1.538 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.885 } else { 0.77 } } else if p.game.map.resting(p.game.now) { 2.5 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.8125 } else { 0.625 })
     let most = BEAM * (ms * 0.001875).to_f32()
     p.beam += (goal - p.beam).clamp(-most, most)
     let part = (ms / m.dials[FL_DELAY]).min(1.0).to_f32()
@@ -283,7 +290,7 @@ fn Play.count_up(mut p: Play, ms: f64, combo: f64) {
     }
 }
 
-fn Play.sinks(p: Play, i: u64) -> bool { if p.game.map.mode == TAIKO { p.game.held & [LEFT_KAT, LEFT_DON, RIGHT_DON, RIGHT_KAT][i] != 0 } else if p.reel is .Some(_) { i < 2 && p.game.keys & (1u8 << i.to_u8()) != 0 } else { p.held & KEY_BITS[i] != 0 } }
+fn Play.sinks(p: Play, i: u64) -> bool { if p.game.map.mode == CATCH { p.moves() & (1u64 << i) != 0 } else if p.game.map.mode == TAIKO { p.game.held & [LEFT_KAT, LEFT_DON, RIGHT_DON, RIGHT_KAT][i] != 0 } else if p.reel is .Some(_) { i < 2 && p.game.keys & (1u8 << i.to_u8()) != 0 } else { p.held & KEY_BITS[i] != 0 } }
 
 fn soften(k: f32) -> f32 {
     let left = 1.0 - k.clamp(0.0, 1.0)
@@ -742,7 +749,7 @@ pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, 
 }
 
 pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
-    if p.game.map.mods.has(.Cinema) || p.game.map.keyed() { return }
+    if p.game.map.mods.has(.Cinema) || p.game.map.mode != 0 { return }
     let f = p.field(c.room, at)
     let size = p.pointer_size(s)
     c.veil = p.ghost
@@ -814,7 +821,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         p.board.draw(mut c, p.album, at, light, true)
         return
     }
-    if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else if g.map.mode == TAIKO { p.draw_hall(mut c, l, at) } else { p.draw_field(mut c, l, s, f, at) }
+    if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else if g.map.mode == TAIKO { p.draw_hall(mut c, l, at) } else if g.map.mode == CATCH { p.draw_orchard(mut c, l, s, at) } else { p.draw_field(mut c, l, s, f, at) }
     if g.map.lanes > 0 { p.draw_strip(mut c) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.danger { p.draw_danger(mut c) }

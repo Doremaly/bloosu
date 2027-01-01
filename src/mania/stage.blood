@@ -159,10 +159,14 @@ pub fn Play.press_lane(mut p: Play, at: f64, k: u64, down: bool) {
     if down == (p.stage.held & bit != 0) { return }
     p.stage.held = p.stage.held ^ bit
     p.reach(at)
+    if p.game.map.mode == CATCH {
+        p.game.catcher.held = ways_of(p.stage.held)
+        return
+    }
     p.step(P { x: p.stage.held.to_f32() }, 0)
 }
 
-pub fn Play.free_lanes(mut p: Play) { p.step(P { x: p.stage.held.to_f32() }, 0) }
+pub fn Play.free_lanes(mut p: Play) { if p.game.map.mode == CATCH { p.game.catcher.held = ways_of(p.stage.held) } else { p.step(P { x: p.stage.held.to_f32() }, 0) } }
 
 fn Play.watch_lanes(mut p: Play) {
     for k in 0..p.game.map.lanes { if p.game.held & (1 << k) != 0 { p.stage.lit[k] = p.game.now } }

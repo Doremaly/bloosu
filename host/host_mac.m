@@ -917,6 +917,12 @@ static void take(NSEvent *e) {
         }
         return;
     }
+    if (type == NSEventTypeFlagsChanged) {
+        // The bits that tell the left and the right one of these keys apart.
+        static const struct { uint16_t code; NSUInteger bit; } sides[] = { { 56, 0x2 }, { 60, 0x4 }, { 59, 0x1 }, { 62, 0x2000 }, { 58, 0x20 }, { 61, 0x40 } };
+        for (size_t i = 0; i < sizeof sides / sizeof sides[0]; i++)
+            if (e.keyCode == sides[i].code && ours) push((Touch){ t.at, 0, 0, e.modifierFlags & sides[i].bit ? PRESSED : RELEASED, e.keyCode });
+    }
     if (ours && (type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {
         if (type != NSEventTypeScrollWheel && bc_now() - pen.at < PEN_HOLDS) return;
         NSPoint p = [g.view convertPoint:e.locationInWindow fromView:nil];

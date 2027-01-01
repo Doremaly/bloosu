@@ -1,0 +1,50 @@
+namespace bloosu
+
+// The parts of a skin that only catch uses.
+pub struct Crate {
+    fruit: Vec<Vec<Pic>> = []
+    fruit_over: Vec<Vec<Pic>> = []
+    banana: Vec<Pic> = []
+    banana_over: Vec<Pic> = []
+    drop: Vec<Pic> = []
+    drop_over: Vec<Pic> = []
+    moods: Vec<Vec<Pic>> = []
+}
+
+const FRUIT_NAMES: [str; 4] = ["fruit-pear", "fruit-grapes", "fruit-apple", "fruit-orange"]
+const CATCHER_MOODS: [str; 3] = ["fruit-catcher-idle", "fruit-catcher-kiai", "fruit-catcher-fail"]
+
+fn worn_reel(mut map: Shelf, mut skin: Shelf, name: str) -> Vec<Pic> needs { Mac } {
+    let own = map.reel(name, "-", LARGE)
+    if own.is_empty() { skin.reel(name, "-", LARGE) } else { own }
+}
+
+fn Crate.pack(mut b: Crate, mut map: Shelf, mut skin: Shelf, old: bool) needs { Mac } {
+    b.fruit = []
+    b.fruit_over = []
+    for name in FRUIT_NAMES {
+        b.fruit.push(worn_film(mut map, mut skin, name, MIDDLE))
+        b.fruit_over.push(worn_film(mut map, mut skin, "$name-overlay", MIDDLE))
+    }
+    b.banana = worn_film(mut map, mut skin, "fruit-bananas", MIDDLE)
+    b.banana_over = worn_film(mut map, mut skin, "fruit-bananas-overlay", MIDDLE)
+    b.drop = worn_film(mut map, mut skin, "fruit-drop", MIDDLE)
+    b.drop_over = worn_film(mut map, mut skin, "fruit-drop-overlay", MIDDLE)
+    b.moods = []
+    if old {
+        let own = worn_reel(mut map, mut skin, "fruit-ryuuta")
+        if !own.is_empty() { b.moods = [own.clone(), own.clone(), own.clone()] }
+    }
+    if b.moods.is_empty() { for name in CATCHER_MOODS { b.moods.push(worn_reel(mut map, mut skin, name)) } }
+}
+
+pub fn Crate.load(k: Look, skin: Map<str, str>, map: Map<str, str>) -> Crate needs { Mac } {
+    let b = Crate {}
+    let own = Shelf { files: skin.clone() }
+    let more = Shelf { files: map.clone(), sharp: false }
+    b.pack(mut more, mut own, k.age < 2.3)
+    own.asking = false
+    more.asking = false
+    b.pack(mut more, mut own, k.age < 2.3)
+    b
+}
