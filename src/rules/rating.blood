@@ -5,7 +5,7 @@ const BATCH: u64 = 24
 
 pub struct Rate { rules: str, strength: Strength }
 
-pub struct Job { song: u64, chart: u64, rules: str, map: Beatmap, rater: Rater, bare: bool, fed: u64 = 0 }
+pub struct Job { song: u64, chart: u64, rules: str, map: Beatmap, rater: Rater, bare: bool, mode: u64 = 0, fed: u64 = 0 }
 
 pub fn Score.haul(s: Score, old: u64) -> Haul { if s.fruits { Haul { great: s.tally.great, ok: s.tally.ticks, meh: s.tally.dots, miss: s.tally.miss + s.tally.ticks_lost, best: s.best, accuracy: s.accuracy() } } else { Haul { perfect: s.tally.perfect, great: s.tally.great, good: s.tally.good, ok: s.tally.ok, meh: s.tally.meh, miss: s.tally.miss, ticks_lost: s.tally.ticks_lost, tails: s.tally.tails, best: s.best, accuracy: s.accuracy(), old } } }
 
@@ -49,9 +49,38 @@ fn App.list_bare(mut a: App) {
         }
         if missing { a.library.songs[i].charts.sort_by { x, y => order(x.stars, y.stars) } }
     }
+    a.turn_stars()
 }
 
-fn App.take_job(mut a: App, song: u64, chart: u64, rules: str, bare: bool) needs { std.sys.Fs } {
+// A standard map has other stars in every other mode. Those that are not known yet are counted one by one.
+fn App.turn_stars(mut a: App) {
+    let mode = a.settings.rules
+    a.turns = []
+    for i in 0..a.library.songs.len() {
+        for k in 0..a.library.songs[i].charts.len() {
+            if a.library.songs[i].charts[k].mode != 0 { continue }
+            if a.library.songs[i].charts[k].native <= 0.0 { a.library.songs[i].charts[k].native = a.library.songs[i].charts[k].stars }
+            let own = a.library.songs[i].charts[k].native
+            let hash = a.library.songs[i].charts[k].hash.clone()
+            let known = if mode == 0 { own } else if a.memos.get_view(hash) is .Some(m) && mode < m.turned.len() { m.turned[mode] } else { 0.0 }
+            a.library.songs[i].charts[k].stars = if known > 0.0 { known } else { own }
+            if known <= 0.0 && mode != 0 && a.settings.converts { a.turns.push(hash) }
+        }
+    }
+}
+
+fn App.settle_turn(mut a: App, j: Job, stars: f64) needs { Mac, std.sys.Fs } {
+    let hash = a.library.songs[j.song].charts[j.chart].hash.clone()
+    let memo = a.memo_of(hash)
+    while memo.turned.len() < 4 { memo.turned.push(0.0) }
+    memo.turned[j.mode] = stars.max(0.01)
+    a.memos.insert(hash, memo)
+    if a.settings.rules == j.mode { a.library.songs[j.song].charts[j.chart].stars = stars }
+    if a.turns.len() % 200 == 0 { a.keep_memos() }
+    if a.turns.is_empty() && (a.apart() || a.low > 0.0 || a.high < MOST || a.query.contains("star")) { a.sift() }
+}
+
+fn App.take_job(mut a: App, song: u64, chart: u64, rules: str, bare: bool, mode: u64) needs { std.sys.Fs } {
     let c = a.library.songs[song].charts[chart].clone()
     let text = std.sys.Fs.read_text(c.file) catch {
         std.sys.IoError { .. } | std.Malformed { .. } => {
@@ -59,21 +88,27 @@ fn App.take_job(mut a: App, song: u64, chart: u64, rules: str, bare: bool) needs
             return
         }
     }
-    let map = Beatmap.modded(text, if bare { Mods {} } else { a.asked() }) catch { BadMap.NotMap | BadMap.Line { .. } => Beatmap {} }
+    let map = Beatmap.modded(text, if bare { Mods {}.turned(mode) } else { a.asked() }) catch { BadMap.NotMap | BadMap.Line { .. } => Beatmap {} }
     let rater = Rater.of(map)
-    a.job = .Some(Job { song, chart, rules: rules.clone(), map, rater, bare })
+    a.job = .Some(Job { song, chart, rules: rules.clone(), map, rater, bare, mode })
 }
 
 fn App.next_job(mut a: App) needs { std.sys.Fs } {
     if a.screen is .Select | .Load {
         if a.unrated() is .Some(i) {
             let (song, rules) = (a.song, a.rules.clone())
-            a.take_job(song, i, rules, false)
+            a.take_job(song, i, rules, false, 0)
             return
         }
     }
+    if a.bare.is_empty() {
+        let hash = a.turns.pop() ?? return
+        let mode = a.settings.rules
+        if a.library.chart_of(hash) is .Some(at) { a.take_job(at.0, at.1, "", true, mode) }
+        return
+    }
     let hash = a.bare.pop() ?? return
-    if a.library.chart_of(hash) is .Some(at) { a.take_job(at.0, at.1, "", true) }
+    if a.library.chart_of(hash) is .Some(at) { a.take_job(at.0, at.1, "", true, 0) }
 }
 
 fn App.settle_job(mut a: App, j: Job) needs { Mac, std.sys.Fs } {
@@ -83,10 +118,15 @@ fn App.settle_job(mut a: App, j: Job) needs { Mac, std.sys.Fs } {
         a.rates.insert(hash, Rate { rules: j.rules.clone(), strength })
         return
     }
+    if j.mode != 0 {
+        a.settle_turn(j, strength.stars)
+        return
+    }
     let memo = a.memo_of(hash)
     memo.stars = strength.stars
     a.memos.insert(hash.clone(), memo)
     a.library.songs[j.song].charts[j.chart].stars = strength.stars
+    a.library.songs[j.song].charts[j.chart].native = strength.stars
     let chosen = a.library.songs[a.song].charts[a.chart].hash.clone()
     a.library.songs[j.song].charts.sort_by { x, y => order(x.stars, y.stars) }
     if j.song == a.song {
@@ -95,6 +135,7 @@ fn App.settle_job(mut a: App, j: Job) needs { Mac, std.sys.Fs } {
     }
     if a.bare.is_empty() {
         a.keep_memos()
+        a.turn_stars()
         a.sift()
     }
 }

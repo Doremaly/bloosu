@@ -18,6 +18,7 @@
             <key>CFBundleTypeExtensions</key>
             <array>
                 <string>osz</string>
+                <string>olz</string>
             </array>
             <key>CFBundleTypeRole</key>
             <string>Viewer</string>

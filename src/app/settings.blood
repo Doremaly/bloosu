@@ -22,6 +22,8 @@ namespace bloosu
     pen: bool = true
     pen_wide: f64 = 0.0
     pen_tall: f64 = 0.0
+    pen_shape: u64 = 0
+    pen_ratio: f64 = 0.0
     pen_x: f64 = 0.0
     pen_y: f64 = 0.0
     pen_turn: f64 = 0.0
@@ -106,7 +108,7 @@ namespace bloosu
     way_keys: Vec<u32> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Ways, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Converts, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Ways, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenShape, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Converts, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Size, Middle, Degrees }
 
@@ -117,7 +119,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Other modes", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 103] = [
+const KNOBS: [Knob; 104] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -180,6 +182,7 @@ const KNOBS: [Knob; 103] = [
     Knob { part: 5, id: .Pen, name: "Tablet", dial: .Flag },
     Knob { part: 5, id: .PenWide, name: "Tablet area, width", dial: .Slide(0.0, 350.0, 0.5, .Size) },
     Knob { part: 5, id: .PenTall, name: "Tablet area, height", dial: .Slide(0.0, 250.0, 0.5, .Size) },
+    Knob { part: 5, id: .PenShape, name: "Tablet area, shape", dial: .Words("free|kept|as the window") },
     Knob { part: 5, id: .PenX, name: "Tablet area, middle from the left", dial: .Slide(0.0, 350.0, 0.5, .Middle) },
     Knob { part: 5, id: .PenY, name: "Tablet area, middle from the top", dial: .Slide(0.0, 250.0, 0.5, .Middle) },
     Knob { part: 5, id: .PenTurn, name: "Tablet area, turned", dial: .Slide(0.0, 359.0, 1.0, .Degrees) },
@@ -349,6 +352,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Pen => bit(s.pen),
         .PenWide => s.pen_wide,
         .PenTall => s.pen_tall,
+        .PenShape => s.pen_shape.to_f64(),
         .PenX => s.pen_x,
         .PenY => s.pen_y,
         .PenTurn => s.pen_turn,
@@ -443,6 +447,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Pen => { s.pen = on }
         .PenWide => { s.pen_wide = v }
         .PenTall => { s.pen_tall = v }
+        .PenShape => { s.pen_shape = v.to_u64() }
         .PenX => { s.pen_x = v }
         .PenY => { s.pen_y = v }
         .PenTurn => { s.pen_turn = v }
@@ -492,6 +497,18 @@ pub fn Settings.loud(s: Settings) -> f32 { (s.music * s.master).to_f32() }
 
 // What the host is asked for: a multiple of the screen, or 0 for as many frames as osu!lazer allows.
 pub fn Settings.rush(s: Settings) -> u32 { if s.frames >= 4 { 0 } else { 1u32 << s.frames.to_u32() } }
+
+fn Settings.keep_shape(mut s: Settings, by_height: bool, window: f64) {
+    if s.pen_shape == 0 || s.pen_ratio <= 0.0 { s.pen_ratio = if s.pen_tall > 0.0 { s.pen_wide / s.pen_tall } else { 0.0 } }
+    if s.pen_shape == 2 && window > 0.0 { s.pen_ratio = window }
+    if s.pen_shape == 0 || s.pen_ratio <= 0.0 { return }
+    if by_height { s.pen_wide = s.pen_tall * s.pen_ratio } else { s.pen_tall = s.pen_wide / s.pen_ratio }
+    let over = (s.pen_wide / 350.0).max(s.pen_tall / 250.0)
+    if over > 1.0 {
+        s.pen_wide /= over
+        s.pen_tall /= over
+    }
+}
 
 fn Settings.patch(s: Settings) -> Vec<f32> { [s.pen_wide.to_f32(), s.pen_tall.to_f32(), s.pen_x.to_f32(), s.pen_y.to_f32(), s.pen_turn.to_f32(), s.pen_press.to_f32()] }
 

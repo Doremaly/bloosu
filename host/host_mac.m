@@ -1273,7 +1273,7 @@ void bc_pick(uint32_t folder) {
         panel.canChooseDirectories = folder == 1;
         panel.canChooseFiles = folder != 1;
         NSMutableArray<UTType *> *kinds = [NSMutableArray array];
-        for (NSString *end in folder == 2 ? @[ @"mp3", @"ogg", @"wav", @"jpg", @"jpeg", @"png", @"mp4", @"avi" ] : @[ @"osz", @"osk", @"osr" ]) {
+        for (NSString *end in folder == 2 ? @[ @"mp3", @"ogg", @"wav", @"jpg", @"jpeg", @"png", @"mp4", @"avi" ] : @[ @"osz", @"olz", @"osk", @"osr" ]) {
             UTType *kind = [UTType typeWithFilenameExtension:end];
             if (kind) [kinds addObject:kind];
         }

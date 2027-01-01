@@ -117,3 +117,19 @@ test "collection.db is read, a cut one is refused" {
     assert piles.len() == 2 && piles[0].name == "Streams" && piles[0].maps[1] == "two" && piles[1].maps.is_empty()
     assert (try read_piles(b.view_of()[..20])) is .Err(_)
 }
+
+test "standard maps have their own stars in every mode, and the missing ones are counted" {
+    let a = three_songs()
+    let hash = a.library.songs[0].charts[0].hash.clone()
+    let own = a.library.songs[0].charts[0].stars
+    a.memos.insert(hash.clone(), Memo { chart: hash.clone(), turned: [0.0, 3.25] })
+    a.settings.rules = TAIKO
+    a.list_bare()
+    assert a.library.songs[0].charts[0].stars == 3.25 && !a.turns.contains(hash) && a.turns.len() > 0
+    a.settings.rules = CATCH
+    a.turn_stars()
+    assert a.library.songs[0].charts[0].stars == own && a.turns.contains(hash)
+    a.settings.rules = 0
+    a.turn_stars()
+    assert a.library.songs[0].charts[0].stars == own && a.turns.is_empty()
+}

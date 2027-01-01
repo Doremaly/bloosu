@@ -1,6 +1,6 @@
 namespace bloosu
 
-pub struct Chart { name: str, stars: f64, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, mode: u64 = 0, lanes: u64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0, audio: str = "", preview: f64 = -1.0 }
+pub struct Chart { name: str, stars: f64, native: f64 = 0.0, length: f64, bpm: f64, hash: str, md5: str, file: str = "", played: i64 = 0, mode: u64 = 0, lanes: u64 = 0, level: Level = Level {}, snap: i64 = 0, status: i64 = NO_STATUS, tags: Vec<str> = [], shift: f64 = 0.0, audio: str = "", preview: f64 = -1.0 }
 
 pub struct Song {
     title: str

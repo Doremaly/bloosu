@@ -1,6 +1,6 @@
 // Graphics tablets without a driver: which tablet it is, how it is woken and what its reports say. The system parts are in
 // host_mac.m and host_pc.c, the list of tablets is in tablets.h.
-enum { PLAIN, UCLOGIC, UCLOGIC_TILT, UCLOGIC_1, UCLOGIC_2, GIANO, INSPIROY, XP_PEN, XP_PEN_AUX, XP_PEN_SOFT, XP_PEN_DECO, XP_PEN_2, INTUOS, INTUOS_1, INTUOS_2, INTUOS_3, BAMBOO, VEIKK, VEIKK_TILT, VEIKK_1, XENX };
+enum { PLAIN, UCLOGIC, UCLOGIC_TILT, UCLOGIC_1, UCLOGIC_2, GIANO, INSPIROY, XP_PEN, XP_PEN_AUX, XP_PEN_SOFT, XP_PEN_DECO, XP_PEN_2, INTUOS, INTUOS_1, INTUOS_2, INTUOS_3, BAMBOO, VEIKK, VEIKK_TILT, VEIKK_1, XENX, VEIKK_A15, UCLOGIC_0, KAMVAS, XENCELABS, ACEPEN, GENIUS, GENIUS_2, LIFETEC, WOODPAD, BOSTO, ROBOT, FMA, BAMBOO_PAD, PL, LAST_FORMAT = PL };
 enum { PEN_KEEPS, PEN_MOVES, PEN_GONE };
 enum { NO_TABLET, TABLET_READY, TABLET_REFUSED, TABLET_TAKEN };
 enum { LONGEST_REPORT = 512 };
@@ -170,6 +170,20 @@ static uint32_t read_pen(const Seat *s, const uint8_t *r, size_t len, Nib *n) {
         case VEIKK: return b == 0x43 || !(r[2] & 0x20) || len < 11 ? PEN_KEEPS : pen_at(n, three(r + 3), three(r + 6), two(r + 9));
         case VEIKK_TILT: return b != 0x41 || len < 11 ? PEN_KEEPS : r[2] == 0xC0 ? PEN_GONE : pen_at(n, three(r + 3), three(r + 6), two(r + 9));
         case VEIKK_1: return r[0] == 3 || b != 0x41 || len < 9 ? PEN_KEEPS : r[2] == 0xC0 ? PEN_GONE : (r[2] & 0xF0) == 0xA0 ? plain_pen(r + 1, n) : PEN_KEEPS;
+        case VEIKK_A15: return b == 0x43 || !(r[2] & 0x20) || len < 9 ? PEN_KEEPS : plain_pen(r + 1, n);
+        case UCLOGIC_0: return b == 0xC0 ? PEN_GONE : b == 0xE0 && (r[3] == 0x01 || r[3] == 0x10) ? PEN_KEEPS : plain_pen(r, n);
+        case KAMVAS: return b == 0xC0 ? PEN_GONE : b == 0xF0 || b == 0xF1 || (b & 0x60) == 0x60 || len < 9 ? PEN_KEEPS : pen_at(n, two(r + 2) | (r[4] & 1u) << 16, two(r + 5), two(r + 7));
+        case XENCELABS: return (b & 0xF0) == 0xF0 || !(b & 0x20) ? PEN_KEEPS : plain_pen(r, n);
+        case ACEPEN: return b != 0x41 || (r[2] & 0xF0) != 0xA0 || len < 9 ? PEN_KEEPS : plain_pen(r + 1, n);
+        case GENIUS: return r[0] != 0x10 ? PEN_KEEPS : plain_pen(r, n);
+        case GENIUS_2: return r[0] != 2 ? PEN_KEEPS : pen_at(n, two(r + 1), two(r + 3), r[5] & 4 ? two(r + 6) : 0);
+        case LIFETEC: return r[0] != 2 ? PEN_KEEPS : pen_at(n, two(r + 1), two(r + 3), two(r + 6));
+        case WOODPAD: return len < 12 || (r[9] & 3) != 3 ? PEN_KEEPS : pen_at(n, two(r + 1), two(r + 5), r[9] & 4 ? two(r + 10) : 0);
+        case BOSTO: return r[0] == 4 ? PEN_KEEPS : r[0] == 1 && b & 0x10 ? plain_pen(r, n) : PEN_GONE;
+        case ROBOT: return b != 0x42 ? PEN_GONE : len < 12 ? PEN_KEEPS : pen_at(n, two(r + 6), two(r + 8), two(r + 10));
+        case FMA: return r[0] != 1 || len < 12 ? PEN_KEEPS : b & 0x20 ? plain_pen(r, n) : PEN_GONE;
+        case BAMBOO_PAD: return r[0] != 0x10 || b != 1 || len < 9 ? PEN_KEEPS : plain_pen(r + 1, n);
+        case PL: return !(b & 0x40) ? PEN_GONE : pen_at(n, (b & 3u) << 14 | (uint32_t)r[2] << 7 | r[3], (r[4] & 3u) << 14 | (uint32_t)r[5] << 7 | r[6], (uint32_t)(r[7] ^ 0x40) << 2 | (r[4] & 0x40u) >> 5 | (r[4] & 4u) >> 2);
         case XENX: return r[0] != 1 ? PEN_KEEPS : b ? plain_pen(r, n) : PEN_GONE;
     }
     return PEN_KEEPS;

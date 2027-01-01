@@ -101,3 +101,17 @@ test "the frame limit is a multiple of the screen, and the last one is all that 
     s.adopt("", "FrameSync = Unlimited\n")
     assert s.frames == 4
 }
+
+test "the tablet area keeps its shape" {
+    let s = Settings { pen_wide: 80.0, pen_tall: 40.0, pen_shape: 1 }
+    s.keep_shape(false, 1.6)
+    s.pen_wide = 100.0
+    s.keep_shape(false, 1.6)
+    assert s.pen_tall == 50.0
+    s.pen_tall = 60.0
+    s.keep_shape(true, 1.6)
+    assert s.pen_wide == 120.0
+    s.pen_shape = 2
+    s.keep_shape(false, 1.6)
+    assert s.pen_tall == 75.0
+}

@@ -61,6 +61,7 @@ pub fn App.asked(a: App) -> Mods {
 fn App.turn_mode(mut a: App, mode: u64) needs { Mac } {
     a.settings.rules = mode
     a.mods = a.mods.turned(mode)
+    a.turn_stars()
     a.sift()
 }
 

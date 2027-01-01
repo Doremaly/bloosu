@@ -49,7 +49,12 @@ int main(void) {
     assert(reads(VEIKK_1, 0, (uint8_t[9]){ 9, 0x41, 0xA1, 1, 0, 2, 0, 3, 0 }, 9, &n) == PEN_MOVES && is(n, 1, 2, 3));
     assert(reads(BAMBOO, 0, (uint8_t[9]){ 2, 0xA1, 1, 0, 2, 0, 3, 1 }, 9, &n) == PEN_MOVES && is(n, 1, 2, 0x103));
     assert(reads(BAMBOO, 0, (uint8_t[9]){ 2 }, 9, &n) == PEN_GONE && reads(BAMBOO, 0, (uint8_t[9]){ 2, 0xE1, 1 }, 9, &n) == PEN_KEEPS);
-    for (uint8_t f = PLAIN; f <= XENX; f++) for (uint8_t skip = 0; skip < 2; skip++) for (int b = 0; b < 256; b++) for (size_t len = 0; len < 20; len++) {
+    assert(reads(VEIKK_A15, 0, (uint8_t[9]){ 9, 0x41, 0x20, 1, 0, 2, 0, 3, 0 }, 9, &n) == PEN_MOVES && is(n, 1, 2, 3));
+    assert(reads(KAMVAS, 0, (uint8_t[12]){ 8, 0x81, 1, 0, 1, 2, 0, 3, 0 }, 12, &n) == PEN_MOVES && is(n, 0x10001, 2, 3));
+    assert(reads(GENIUS_2, 0, (uint8_t[8]){ 2, 1, 0, 2, 0, 4, 3, 0 }, 8, &n) == PEN_MOVES && is(n, 1, 2, 3));
+    assert(reads(WOODPAD, 0, (uint8_t[12]){ 1, 1, 0, 0, 0, 2, 0, 0, 0, 7, 3, 0 }, 12, &n) == PEN_MOVES && is(n, 1, 2, 3));
+    assert(reads(PL, 0, (uint8_t[8]){ 2, 0x41, 1, 1, 0x01, 1, 2, 0x41 }, 8, &n) == PEN_MOVES && is(n, 0x4081, 0x4082, 4) && reads(PL, 0, (uint8_t[8]){ 2 }, 8, &n) == PEN_GONE);
+    for (uint8_t f = PLAIN; f <= LAST_FORMAT; f++) for (uint8_t skip = 0; skip < 2; skip++) for (int b = 0; b < 256; b++) for (size_t len = 0; len < 20; len++) {
         uint8_t *tight = (uint8_t[20]){ 0 } + (20 - len);
         if (len > 1u + skip) tight[1 + skip] = (uint8_t)b;
         reads(f, skip, tight, len, &n);

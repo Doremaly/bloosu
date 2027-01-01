@@ -13,6 +13,9 @@ FORMATS = {
     "BambooReportParser": ("BAMBOO", 0), "GraphireReportParser": ("BAMBOO", 0),
     "IntuosV2ReportParser": ("INTUOS_2", 0), "WacomDriverIntuosV2ReportParser": ("INTUOS_2", 1), "IntuosV3ReportParser": ("INTUOS_3", 0),
     "VeikkReportParser": ("VEIKK", 0), "VeikkTiltReportParser": ("VEIKK_TILT", 0), "VeikkV1ReportParser": ("VEIKK_1", 0), "XENXReportParser": ("XENX", 0),
+    "VeikkA15ReportParser": ("VEIKK_A15", 0), "UCLogicV0ReportParser": ("UCLOGIC_0", 0), "KamvasOffsetReportParser": ("KAMVAS", 0), "XenceLabsReportParser": ("XENCELABS", 0), "AcepenReportParser": ("ACEPEN", 0),
+    "GeniusReportParser": ("GENIUS", 0), "GeniusReportParserV2": ("GENIUS_2", 0), "SilvercrestReportParser": ("GENIUS_2", 0), "LifetecReportParser": ("LIFETEC", 0), "WoodPadReportParser": ("WOODPAD", 0),
+    "BostoReportParser": ("BOSTO", 0), "RobotPenReportParser": ("ROBOT", 0), "FmaReportParser": ("FMA", 0), "BambooPadReportParser": ("BAMBOO_PAD", 0), "PLReportParser": ("PL", 0), "PTUReportParser": ("PLAIN", 0),
 }
 for name in ["IntuosV1", "IntuosPro", "Intuos3", "Intuos4"]:
     FORMATS[name + "ReportParser"] = ("INTUOS_1", 0)

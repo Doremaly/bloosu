@@ -142,13 +142,29 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Stereo | .FirstBreak => a.tune_kit(),
         .Small => Mac.zoom(a.settings.small.to_f32()),
         .Frames => Mac.frames(a.settings.rush()),
-        .Pen | .PenWide | .PenTall | .PenX | .PenY | .PenTurn | .PenPress => a.set_tablet(),
+        .PenWide | .PenTall => {
+            a.shape_pen(id)
+            a.set_tablet()
+        }
+        .Pen | .PenX | .PenY | .PenTurn | .PenPress => a.set_tablet(),
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
         .Style => a.restyle(),
+        .Converts => a.turn_stars(),
+        .PenShape => {
+            a.shape_pen(id)
+            a.set_tablet()
+        }
         _ => {}
     }
     a.keep()
+}
+
+// Keeps the shape of the tablet area: that of before, or that of the window.
+fn App.shape_pen(mut a: App, id: Tweak) needs { Mac } {
+    let r = Room {}
+    Mac.size(mut r)
+    a.settings.keep_shape(id is .PenTall, if r.h > 0.0 { (r.w / r.h).to_f64() } else { 0.0 })
 }
 
 fn App.tune_kit(mut a: App) {

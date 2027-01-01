@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 96] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 97] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Interface", .Style, "Look"),
     (0, "Interface", .Native, "Show metadata in original language"),
@@ -71,6 +71,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 96] = [
     (5, "Tablet", .Pen, "Use the tablet without a driver"),
     (5, "Tablet", .PenWide, "Width of the area"),
     (5, "Tablet", .PenTall, "Height of the area"),
+    (5, "Tablet", .PenShape, "Shape of the area"),
     (5, "Tablet", .PenX, "Middle from the left"),
     (5, "Tablet", .PenY, "Middle from the top"),
     (5, "Tablet", .PenTurn, "Turn of the area"),

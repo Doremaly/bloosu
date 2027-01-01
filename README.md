@@ -1,7 +1,7 @@
 # Bloosu
 
 A small osu! client for Windows, Linux and Mac, written in [Blood](https://github.com/anomalyco/blood). It plays the
-standard, taiko, catch and mania maps you already have in osu!, with your skins, and the `.osz`, `.osk` and `.osr` files you give it. It only reads the osu!
+standard, taiko, catch and mania maps you already have in osu!, with your skins, and the `.osz`, `.olz`, `.osk` and `.osr` files you give it. It only reads the osu!
 folder and never writes to it.
 
 ![The main menu of Bloosu](docs/menu.png)
@@ -128,8 +128,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
   and tapping, setup, and a check of the map for mistakes. Maps of osu! stay as they are: a changed one is saved as a map of your own
 - a search for new maps: covers, previews and downloads straight into the library, from the menu (add map) or F6 in song
   select
-- graphics tablets without a driver: 346 models of Wacom, Huion, XP-Pen, Gaomon, Veikk and others, with an area, a turn and
-  the pressure of a press: Settings → Input
+- graphics tablets without a driver: 369 models of Wacom, Huion, XP-Pen, Gaomon, Veikk and others, with an area that can keep its shape
+  or take that of the window, a turn and the pressure of a press: Settings → Input
 - your osu!lazer settings on the first start: keys, skin, volumes, dim, blur, mouse and what is on the screen
 - statistics on the results: where you hit the notes, seen from the way that led to them, and the pp of aim, speed,
   accuracy and reading next to what a perfect play gives

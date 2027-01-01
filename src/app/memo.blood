@@ -1,6 +1,6 @@
 namespace bloosu
 
-@derive(std.Json) pub struct Memo { chart: str = "", plays: u64 = 0, last: i64 = 0, stars: f64 = 0.0, shift: Option<f64> = .None }
+@derive(std.Json) pub struct Memo { chart: str = "", plays: u64 = 0, last: i64 = 0, stars: f64 = 0.0, turned: Vec<f64> = [], shift: Option<f64> = .None }
 
 pub fn read_memos(home: str) -> Map<str, Memo> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let out: Map<str, Memo> = Map.new()
