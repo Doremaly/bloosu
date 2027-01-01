@@ -11,7 +11,7 @@ Package {
             include_dirs: ["build/ffmpeg/include"]
             lib_dirs: ["build/ffmpeg/lib"]
             libs: ["avformat", "avcodec", "swscale", "avutil"]
-            frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreText", "GameController", "ImageIO", "Metal", "MetalPerformanceShaders", "QuartzCore", "UniformTypeIdentifiers"]
+            frameworks: ["AppKit", "AudioToolbox", "CoreAudio", "CoreGraphics", "CoreText", "GameController", "IOKit", "ImageIO", "Metal", "MetalPerformanceShaders", "QuartzCore", "UniformTypeIdentifiers"]
         }
         linux: Link {
             c_sources: ["host/host_pc.c"]

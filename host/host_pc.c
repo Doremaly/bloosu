@@ -37,6 +37,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "film.c"
+#include "tablet.c"
 #include "sounds/clips.h"
 
 enum { ATLAS = 2048, RING = 1024, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, FACES = 48, CLOCKS = 4, BROUGHT = 32, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, HAZES = 6, TALLEST = 16384 };
@@ -655,6 +656,166 @@ void bc_size(Room *out) {
     *out = (Room){ w / g.scale, h / g.scale, g.scale, 0 };
 }
 
+static struct { SDL_Thread *thread; SDL_Mutex *lock; Patch patch; double at; Uint32 type; const Seat *seat; uint32_t state; bool on, down; atomic_bool stop; } pen;
+
+static bool hid_text(void *ctx, uint8_t index, char *out, size_t len) {
+    wchar_t text[256] = L"";
+    if (SDL_hid_get_indexed_string(ctx, index, text, 255) < 0) return false;
+    size_t n = 0;
+    for (; text[n] && n + 1 < len; n++) out[n] = text[n] < 128 ? (char)text[n] : '?';
+    out[n] = 0;
+    return true;
+}
+
+static void tell_tablet(const Seat *seat, uint32_t state) {
+    SDL_LockMutex(pen.lock);
+    bool same = pen.seat == seat && pen.state == state;
+    pen.seat = seat;
+    pen.state = state;
+    SDL_UnlockMutex(pen.lock);
+    if (!same) SDL_PushEvent(&(SDL_Event){ .user = { .type = pen.type, .code = PEN_KEEPS } });
+}
+
+static SDL_hid_device *find_tablet(size_t *longest) {
+    SDL_hid_device_info *all = SDL_hid_enumerate(0, 0);
+    SDL_hid_device *found = NULL;
+    uint32_t state = NO_TABLET;
+    for (SDL_hid_device_info *d = all; d && !found; d = d->next) {
+        bool known = false;
+        for (size_t i = 0; i < sizeof SEATS / sizeof *SEATS && !known; i++) known = SEATS[i].vendor == d->vendor_id && SEATS[i].product == d->product_id;
+        if (!known) continue;
+        SDL_hid_device *device = SDL_hid_open_path(d->path);
+        if (!device) {
+            state = TABLET_TAKEN;
+            continue;
+        }
+        static uint8_t shape[4096];
+        int n = SDL_hid_get_report_descriptor(device, shape, sizeof shape);
+        uint32_t in = 0, out = 0;
+        bool numbered;
+        if (n > 0) report_sizes(shape, (size_t)n, &in, &out, &numbered);
+        const Seat *seat = n > 0 ? seat_of(d->vendor_id, d->product_id, in, out, hid_text, device) : NULL;
+        if (!seat) {
+            SDL_hid_close(device);
+            continue;
+        }
+        uint8_t bytes[LONGEST_REPORT];
+        size_t len;
+        char kind;
+        for (const char *step = seat->wake; (step = wake_step(step, &kind, bytes, &len));) {
+            char text[256];
+            if (kind == 's') hid_text(device, bytes[0], text, sizeof text);
+            else if (kind == 'f') SDL_hid_send_feature_report(device, bytes, len);
+            else SDL_hid_write(device, bytes, len);
+            if (kind == 'f') SDL_Delay(TABLETS[seat->tablet].wait);
+        }
+        // Without numbers the first byte of a report is missing. It is put back by reading one byte further on.
+        *longest = numbered ? in : (size_t)in | 1u << 16;
+        found = device;
+        tell_tablet(seat, TABLET_READY);
+    }
+    SDL_hid_free_enumeration(all);
+    if (!found) tell_tablet(NULL, state);
+    return found;
+}
+
+static int SDLCALL hear_pen(void *ctx) {
+    (void)ctx;
+    if (SDL_hid_init() < 0) return 0;
+    SDL_hid_device *device = NULL;
+    size_t longest = 0;
+    Uint32 seen = 0;
+    bool looked = false, down = false;
+    while (!atomic_load(&pen.stop)) {
+        if (!device) {
+            Uint32 now = SDL_hid_device_change_count();
+            if (!looked || now != seen) device = find_tablet(&longest);
+            looked = true;
+            seen = now;
+            down = false;
+            if (!device) SDL_Delay(500);
+            continue;
+        }
+        uint8_t report[LONGEST_REPORT + 1] = { 0 };
+        size_t ahead = longest >> 16, in = longest & 0xFFFF;
+        int n = SDL_hid_read_timeout(device, report + ahead, LONGEST_REPORT - ahead, 100);
+        if (n < 0) {
+            SDL_hid_close(device);
+            device = NULL;
+            looked = false;
+            tell_tablet(NULL, NO_TABLET);
+            continue;
+        }
+        Nib nib = { 0 };
+        uint32_t kind = n ? read_pen(pen.seat, report, MIN((size_t)LONGEST_REPORT, MAX(in, (size_t)n + ahead)), &nib) : PEN_KEEPS;
+        if (kind == PEN_KEEPS) continue;
+        SDL_LockMutex(pen.lock);
+        Patch patch = pen.patch;
+        SDL_UnlockMutex(pen.lock);
+        const Tablet *t = &TABLETS[pen.seat->tablet];
+        float at[2] = { 0 };
+        if (kind == PEN_MOVES) map_pen(t, patch, &nib, &at[0], &at[1]);
+        down = kind == PEN_MOVES && pen_down(t, patch.press, &nib, down);
+        SDL_Event e = { .user = { .type = pen.type, .timestamp = SDL_GetTicksNS(), .code = (Sint32)(kind | (down ? 4u : 0u)) } };
+        // The place travels in the two pointers of the event, in parts of 2^24.
+        e.user.data1 = (void *)(uintptr_t)(at[0] * 16777216.0f);
+        e.user.data2 = (void *)(uintptr_t)(at[1] * 16777216.0f);
+        SDL_PushEvent(&e);
+    }
+    if (device) SDL_hid_close(device);
+    SDL_hid_exit();
+    return 0;
+}
+
+static void move_pen(const SDL_Event *e, double at) {
+    g.flags |= TOUCHED;
+    uint32_t kind = (uint32_t)e->user.code & 3;
+    if (!(SDL_GetWindowFlags(g.window) & SDL_WINDOW_INPUT_FOCUS)) return;
+    if (kind == PEN_KEEPS) {
+        if (pen.down && !pen.seat) push((Touch){ at, g.spot_x, g.spot_y, RELEASED, MOUSE_LEFT });
+        if (!pen.seat) pen.down = false;
+        return;
+    }
+    if (kind == PEN_MOVES) {
+        Room room;
+        bc_size(&room);
+        pen.at = bc_now();
+        g.spot_x = (float)(uintptr_t)e->user.data1 / 16777216.0f * (room.w - 1.0f);
+        g.spot_y = (float)(uintptr_t)e->user.data2 / 16777216.0f * (room.h - 1.0f);
+        if (!g.grabbed) put_pointer();
+        push((Touch){ at, g.spot_x, g.spot_y, MOVED, 0 });
+    }
+    bool down = e->user.code & 4;
+    if (down != pen.down) push((Touch){ at, g.spot_x, g.spot_y, down ? PRESSED : RELEASED, MOUSE_LEFT });
+    pen.down = down;
+}
+
+void bc_tablet(uint32_t on, const float *patch, size_t len) {
+    if (!g.window || g.target.id) return;
+    if (!pen.lock) pen.lock = SDL_CreateMutex();
+    if (!pen.type) pen.type = SDL_RegisterEvents(1);
+    SDL_LockMutex(pen.lock);
+    if (len == 6) pen.patch = (Patch){ patch[0], patch[1], patch[2], patch[3], patch[4], patch[5] };
+    SDL_UnlockMutex(pen.lock);
+    if (pen.on == (on != 0)) return;
+    pen.on = on != 0;
+    atomic_store(&pen.stop, !pen.on);
+    if (pen.on) {
+        pen.thread = SDL_CreateThread(hear_pen, "tablet", NULL);
+        return;
+    }
+    SDL_WaitThread(pen.thread, NULL);
+    pen.seat = NULL;
+    pen.state = NO_TABLET;
+}
+
+uint64_t bc_tablet_name(uint8_t *out, size_t len) {
+    SDL_LockMutex(pen.lock);
+    uint64_t n = tablet_told(pen.state, pen.seat, out, len);
+    SDL_UnlockMutex(pen.lock);
+    return n;
+}
+
 void bc_aim(uint32_t on, float sense) {
     let_go();
     if (!on || !(SDL_GetWindowFlags(g.window) & SDL_WINDOW_INPUT_FOCUS)) return;
@@ -714,6 +875,7 @@ static void take(const SDL_Event *e) {
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             atomic_store(&a.behind, true);
+            pen.down = false;
             let_go();
             t.kind = LOST;
             push(t);
@@ -745,6 +907,7 @@ static void take(const SDL_Event *e) {
         case SDL_EVENT_MOUSE_BUTTON_UP: {
             bool moved = e->type == SDL_EVENT_MOUSE_MOTION;
             if (!moved && e->button.button != SDL_BUTTON_LEFT && e->button.button != SDL_BUTTON_RIGHT) break;
+            if (now - pen.at < PEN_HOLDS) break;
 #ifdef _WIN32
             if (!g.grabbed) t.at = now;
 #endif
@@ -773,6 +936,7 @@ static void take(const SDL_Event *e) {
             break;
         default:
             if (e->type == g.picked) bring(e->user.data1);
+            else if (pen.type && e->type == pen.type) move_pen(e, t.at);
             break;
     }
 }

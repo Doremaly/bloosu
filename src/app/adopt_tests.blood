@@ -45,3 +45,12 @@ test "an identifier is read from its block" {
     block[24] = 0xf3
     assert realm.spelled(block, 8, 0) == "290000000000000000000000000000f3"
 }
+
+test "the first start takes the tablet area of osu!lazer" {
+    let s = Settings {}
+    s.adopt_pen("{\"InputHandlers\":[{\"Enabled\":false},{\"AreaOffset\":{\"x\":80.5,\"y\":50.0},\"AreaSize\":{\"x\":80.0,\"y\":45.0},\"Rotation\":-90.0,\"PressureThreshold\":0.25,\"Tablet\":null,\"Enabled\":true}]}") catch { std.json.Bad { .. } => { assert false } }
+    assert s.pen && s.patch() == [80.0f32, 45.0, 80.5, 50.0, 270.0, 0.25]
+    let other = Settings {}
+    other.adopt_pen("{\"InputHandlers\":[{\"Enabled\":false}]}") catch { std.json.Bad { .. } => { assert false } }
+    assert other.pen && other.is_plain(.PenWide)
+}

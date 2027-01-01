@@ -3,6 +3,10 @@
 #import <CoreAudio/CoreAudio.h>
 #import <CoreText/CoreText.h>
 #import <GameController/GameController.h>
+#import <IOKit/IOCFPlugIn.h>
+#import <IOKit/hid/IOHIDLib.h>
+#import <IOKit/hidsystem/IOHIDLib.h>
+#import <IOKit/usb/IOUSBLib.h>
 #import <ImageIO/ImageIO.h>
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
@@ -22,6 +26,7 @@
 #undef C
 #undef R
 #include "film.c"
+#include "tablet.c"
 #include "sounds/clips.h"
 
 enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
@@ -337,6 +342,183 @@ static void put_pointer(NSPoint spot) {
     CGWarpMouseCursorPosition(CGPointMake(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y));
 }
 
+static struct { IOHIDManagerRef manager; dispatch_queue_t work; const Seat *seat; CFTypeRef device; uint8_t report[LONGEST_REPORT]; size_t longest; Patch patch; double at; uint32_t state; bool on, down, numbered; } pen;
+
+static uint32_t number_in(IOHIDDeviceRef device, CFStringRef key) {
+    NSNumber *n = (__bridge NSNumber *)IOHIDDeviceGetProperty(device, key);
+    return [n isKindOfClass:NSNumber.class] ? n.unsignedIntValue : 0;
+}
+
+static IOUSBDeviceInterface182 **usb_of(IOHIDDeviceRef device) {
+    io_service_t at = IOHIDDeviceGetService(device);
+    IOObjectRetain(at);
+    while (at && !IOObjectConformsTo(at, "IOUSBHostDevice") && !IOObjectConformsTo(at, "IOUSBDevice")) {
+        io_service_t up = 0;
+        IORegistryEntryGetParentEntry(at, kIOServicePlane, &up);
+        IOObjectRelease(at);
+        at = up;
+    }
+    if (!at) return NULL;
+    IOCFPlugInInterface **plug = NULL;
+    SInt32 score;
+    IOCreatePlugInInterfaceForService(at, kIOUSBDeviceUserClientTypeID, kIOCFPlugInInterfaceID, &plug, &score);
+    IOObjectRelease(at);
+    IOUSBDeviceInterface182 **usb = NULL;
+    if (!plug) return NULL;
+    (*plug)->QueryInterface(plug, CFUUIDGetUUIDBytes(kIOUSBDeviceInterfaceID182), (void *)&usb);
+    (*plug)->Release(plug);
+    return usb;
+}
+
+static bool ask_usb(IOUSBDeviceInterface182 **usb, uint8_t index, uint16_t language, uint8_t *out, uint32_t *len) {
+    IOUSBDevRequestTO ask = { .bmRequestType = USBmakebmRequestType(kUSBIn, kUSBStandard, kUSBDevice), .bRequest = kUSBRqGetDescriptor, .wValue = (UInt16)(kUSBStringDesc << 8 | index), .wIndex = language, .wLength = 255, .pData = out, .noDataTimeout = 500, .completionTimeout = 500 };
+    if ((*usb)->DeviceRequestTO(usb, &ask) != kIOReturnSuccess || ask.wLenDone < 4) return false;
+    *len = ask.wLenDone;
+    return true;
+}
+
+static bool usb_text(void *ctx, uint8_t index, char *out, size_t len) {
+    IOUSBDeviceInterface182 **usb = usb_of(ctx);
+    if (!usb) return false;
+    uint8_t raw[256] = { 0 };
+    uint32_t n = 0;
+    bool got = ask_usb(usb, 0, 0, raw, &n) && ask_usb(usb, index, (uint16_t)two(raw + 2), raw, &n);
+    (*usb)->Release(usb);
+    if (!got) return false;
+    NSString *text = [[NSString alloc] initWithBytes:raw + 2 length:(n - 2) & ~1u encoding:NSUTF16LittleEndianStringEncoding];
+    return [[text componentsSeparatedByString:@"\0"].firstObject getCString:out maxLength:len encoding:NSUTF8StringEncoding];
+}
+
+static void wake_tablet(IOHIDDeviceRef device, const Seat *seat, bool numbered) {
+    uint8_t bytes[LONGEST_REPORT];
+    size_t len;
+    char kind;
+    for (const char *step = seat->wake; (step = wake_step(step, &kind, bytes, &len));) {
+        char text[256];
+        if (kind == 's') usb_text(device, bytes[0], text, sizeof text);
+        else IOHIDDeviceSetReport(device, kind == 'f' ? kIOHIDReportTypeFeature : kIOHIDReportTypeOutput, bytes[0], bytes + !numbered, (CFIndex)len - !numbered);
+        if (kind == 'f' && TABLETS[seat->tablet].wait) usleep(TABLETS[seat->tablet].wait * 1000);
+    }
+}
+
+static void move_pen(uint32_t kind, const Nib *n, double at) {
+    if (kind == PEN_KEEPS || !g.window.isKeyWindow) return;
+    const Tablet *t = &TABLETS[pen.seat->tablet];
+    bool was = pen.down;
+    pen.down = kind == PEN_MOVES && pen_down(t, pen.patch.press, n, was);
+    if (kind == PEN_MOVES) {
+        float x, y;
+        map_pen(t, pen.patch, n, &x, &y);
+        pen.at = bc_now();
+        g.spot = NSMakePoint(x * (g.view.bounds.size.width - 1.0), y * (g.view.bounds.size.height - 1.0));
+        if (!g.grabbed) put_pointer(g.spot);
+    }
+    Touch touch = { at, (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), MOVED, 0 };
+    if (kind == PEN_MOVES) push(touch);
+    if (was != pen.down) {
+        touch.kind = pen.down ? PRESSED : RELEASED;
+        touch.code = MOUSE_LEFT;
+        push(touch);
+    }
+    poke();
+}
+
+static void hear_pen(void *ctx, IOReturn result, void *sender, IOHIDReportType type, uint32_t id, uint8_t *report, CFIndex len, uint64_t ticks) {
+    static uint8_t whole[LONGEST_REPORT + 1];
+    static mach_timebase_info_data_t base;
+    if (!base.denom) mach_timebase_info(&base);
+    if (result != kIOReturnSuccess || type != kIOHIDReportTypeInput || !pen.seat || len <= 0) return;
+    size_t ahead = pen.numbered ? 0 : 1, n = MIN((size_t)len, LONGEST_REPORT - ahead);
+    memset(whole, 0, sizeof whole);
+    memcpy(whole + ahead, report, n);
+    Nib nib = { 0 };
+    uint32_t kind = read_pen(pen.seat, whole, MIN(LONGEST_REPORT, MAX(pen.longest, n + ahead)), &nib);
+    double now = bc_now(), at = (double)ticks * base.numer / base.denom * 1e-9;
+    move_pen(kind, &nib, at > now - 1.0 && at <= now ? at : now);
+}
+
+static void drop_tablet(void) {
+    if (pen.device) {
+        IOHIDDeviceRef device = (IOHIDDeviceRef)pen.device;
+        IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, pen.report, sizeof pen.report, NULL, NULL);
+        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+        IOHIDDeviceClose(device, kIOHIDOptionsTypeNone);
+        CFRelease(pen.device);
+    }
+    if (pen.down) push((Touch){ bc_now(), (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), RELEASED, MOUSE_LEFT });
+    pen.device = NULL;
+    pen.seat = NULL;
+    pen.down = false;
+    pen.state = NO_TABLET;
+    g.flags |= TOUCHED;
+    poke();
+}
+
+static void tablet_left(void *ctx, IOReturn result, void *sender, IOHIDDeviceRef device) {
+    if (pen.device == device) drop_tablet();
+}
+
+// A device that may be a tablet was plugged in. Asking and waking it takes a while, so that is done beside the game.
+static void tablet_came(void *ctx, IOReturn result, void *sender, IOHIDDeviceRef device) {
+    CFRetain(device);
+    dispatch_async(pen.work, ^{
+        uint32_t in = 0, out = 0;
+        bool numbered = false;
+        NSData *shape = (__bridge NSData *)IOHIDDeviceGetProperty(device, CFSTR(kIOHIDReportDescriptorKey));
+        if ([shape isKindOfClass:NSData.class]) report_sizes(shape.bytes, shape.length, &in, &out, &numbered);
+        const Seat *seat = seat_of(number_in(device, CFSTR(kIOHIDVendorIDKey)), number_in(device, CFSTR(kIOHIDProductIDKey)), in, out, usb_text, device);
+        __block bool free = seat != NULL;
+        if (free) dispatch_sync(dispatch_get_main_queue(), ^{ free = pen.on && !pen.device; });
+        if (!free) {
+            CFRelease(device);
+            return;
+        }
+        IOReturn opened = IOHIDDeviceOpen(device, kIOHIDOptionsTypeNone);
+        if (opened == kIOReturnSuccess) wake_tablet(device, seat, numbered);
+        else if (opened == kIOReturnNotPermitted) IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            g.flags |= TOUCHED;
+            if (opened != kIOReturnSuccess || !pen.on || pen.device) {
+                if (opened == kIOReturnSuccess) IOHIDDeviceClose(device, kIOHIDOptionsTypeNone);
+                else if (!pen.device) pen.state = opened == kIOReturnNotPermitted ? TABLET_REFUSED : TABLET_TAKEN;
+                CFRelease(device);
+            } else {
+                pen.device = device;
+                pen.seat = seat;
+                pen.longest = in;
+                pen.numbered = numbered;
+                pen.state = TABLET_READY;
+                IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, pen.report, sizeof pen.report, hear_pen, NULL);
+                IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+            }
+            poke();
+        });
+    });
+}
+
+void bc_tablet(uint32_t on, const float *patch, size_t len) {
+    if (len == 6) pen.patch = (Patch){ patch[0], patch[1], patch[2], patch[3], patch[4], patch[5] };
+    if (!g.window || pen.on == (on != 0)) return;
+    pen.on = on != 0;
+    if (!pen.on) {
+        IOHIDManagerUnscheduleFromRunLoop(pen.manager, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+        CFRelease(pen.manager);
+        pen.manager = NULL;
+        drop_tablet();
+        return;
+    }
+    if (!pen.work) pen.work = dispatch_queue_create("bloosu.tablet", DISPATCH_QUEUE_SERIAL);
+    NSMutableSet *vendors = [NSMutableSet new];
+    for (size_t i = 0; i < sizeof SEATS / sizeof *SEATS; i++) [vendors addObject:@{ @kIOHIDVendorIDKey : @(SEATS[i].vendor) }];
+    pen.manager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
+    IOHIDManagerSetDeviceMatchingMultiple(pen.manager, (__bridge CFArrayRef)vendors.allObjects);
+    IOHIDManagerRegisterDeviceMatchingCallback(pen.manager, tablet_came, NULL);
+    IOHIDManagerRegisterDeviceRemovalCallback(pen.manager, tablet_left, NULL);
+    IOHIDManagerScheduleWithRunLoop(pen.manager, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+}
+
+uint64_t bc_tablet_name(uint8_t *out, size_t len) { return tablet_told(pen.state, pen.seat, out, len); }
+
 static void let_go(void) {
     if (g.aiming) [NSCursor unhide];
     g.aiming = false;
@@ -535,6 +717,7 @@ static void keep_up(void) {
     atomic_store(&a.behind, true);
     set_beat();
     g.buttons = 0;
+    pen.down = false;
     let_go();
     push((Touch){ .at = bc_now(), .kind = LOST });
     poke();
@@ -734,6 +917,7 @@ static void take(NSEvent *e) {
         return;
     }
     if (ours && (type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged || type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown || type == NSEventTypeRightMouseUp || type == NSEventTypeScrollWheel)) {
+        if (type != NSEventTypeScrollWheel && bc_now() - pen.at < PEN_HOLDS) return;
         NSPoint p = [g.view convertPoint:e.locationInWindow fromView:nil];
         if (g.grabbed) {
             bool moved = type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged || type == NSEventTypeRightMouseDragged;

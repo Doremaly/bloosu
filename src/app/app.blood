@@ -214,6 +214,14 @@ fn App.say(mut a: App, text: str) needs { Mac } {
     a.said_at = Mac.now()
 }
 
+fn App.set_tablet(a: App) needs { Mac } { Mac.tablet(if a.settings.pen { 1 } else { 0 }, a.settings.patch()) }
+
+fn tablet_told() -> str needs { Mac } {
+    let name: Vec<u8> = Vec.filled(80, 0)
+    let n = Mac.tablet_name(mut name)
+    (name[..n].to_str() ?? "").clone()
+}
+
 fn App.catch_mouse(a: App) needs { Mac } { Mac.aim(1, if a.settings.raw { a.settings.sense.to_f32() } else { 0.0 }) }
 
 fn App.go(mut a: App, screen: Screen) needs { Mac } {
@@ -1046,6 +1054,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     a.tune_kit()
     Mac.zoom(a.settings.small.to_f32())
     Mac.frames(a.settings.rush())
+    a.set_tablet()
     if a.settings.full { let _ = Mac.full(1) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())

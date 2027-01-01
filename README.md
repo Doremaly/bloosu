@@ -115,6 +115,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
 - raw mouse input with sensitivity
+- graphics tablets without a driver: 346 models of Wacom, Huion, XP-Pen, Gaomon, Veikk and others, with an area, a turn and
+  the pressure of a press: Settings → Input
 - your osu!lazer settings on the first start: keys, skin, volumes, dim, blur, mouse and what is on the screen
 - statistics on the results: where you hit the notes, seen from the way that led to them, and the pp of aim, speed,
   accuracy and reading next to what a perfect play gives
@@ -217,6 +219,11 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Slider ends** count from 36 ms before the end, as in osu!, but their sound waits for the end.
 - **Collections** of osu! are only read. The first change to one in Bloosu makes a copy next to your settings, and from
   then on Bloosu shows the copy.
+- **Tablets** are found by the list of [OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver), as in
+  osu!lazer. Bloosu takes the tablet over, so close the driver of its maker. macOS asks for Input Monitoring for some
+  models. The pen moves the pointer only while Bloosu is in front. The pen tip is the left mouse button, and its other
+  buttons do nothing. `python3 tools/tablets.py FOLDER > host/tablets.h` reads a newer list, and
+  `host/tablet_tests.c` checks it.
 - **Presses** are judged by the time of the key event, not by the frame they were seen in.
 - **Score** may differ from osu! on some replays. They store the cursor about 60 times a second, which is not enough
   to repeat every spinner turn and slider end. Hits always match.
@@ -249,6 +256,9 @@ Playing online, taiko and catch, standard maps turned into mania, the editor, an
 keeps. Its replays open from `.osr` files.
 
 ## Credits
+
+The list of graphics tablets in `host/tablets.h` comes from
+[OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver) under the LGPL 3.0, see `host/tablets.txt`.
 
 Videos are decoded by [FFmpeg](https://ffmpeg.org) under the LGPL 2.1. Its source is attached to every release, and
 `tools/ffmpeg.sh` builds it.

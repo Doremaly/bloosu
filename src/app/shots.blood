@@ -156,6 +156,13 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
         a.panel = panel
         a.shoot_lobby(mut c, "$out/$title.png")?
     }
+    for (style, title) in [(0u64, "tablet"), (1, "tablet-stable")] {
+        a.settings.style = style
+        a.hunt_for("tablet")
+        a.shoot_lobby(mut c, "$out/$title.png")?
+    }
+    a.hunt_for("")
+    a.settings.style = 0
     a.shoot_presets(mut c, "$out/presets.png")?
     a.screen = .Load
     a.shoot_lobby(mut c, "$out/load.png")?

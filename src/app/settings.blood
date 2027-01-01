@@ -19,6 +19,13 @@ namespace bloosu
     danger: bool = true
     raw: bool = true
     sense: f64 = 1.0
+    pen: bool = true
+    pen_wide: f64 = 0.0
+    pen_tall: f64 = 0.0
+    pen_x: f64 = 0.0
+    pen_y: f64 = 0.0
+    pen_turn: f64 = 0.0
+    pen_press: f64 = 0.0
     cursor: f64 = 1.0
     fit_cursor: bool = false
     trail: bool = true
@@ -94,9 +101,9 @@ namespace bloosu
     lane_keys: Vec<Vec<u32>> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
 
-@derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
+@derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Size, Middle, Degrees }
 
 pub enum Dial { Flag, Slide(f64, f64, f64, Unit), Words(str), Key, Lanes(u64), Skin, Folder, Seed, Own(f64) }
 
@@ -105,7 +112,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 88] = [
+const KNOBS: [Knob; 95] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -165,6 +172,13 @@ const KNOBS: [Knob; 88] = [
     Knob { part: 4, id: .SeeLong, name: "How long a replay shows them", dial: .Slide(200.0, 2000.0, 200.0, .Ms) },
     Knob { part: 5, id: .Raw, name: "Raw mouse", dial: .Flag },
     Knob { part: 5, id: .Sense, name: "Mouse sensitivity", dial: .Slide(0.1, 6.0, 0.01, .Times) },
+    Knob { part: 5, id: .Pen, name: "Tablet", dial: .Flag },
+    Knob { part: 5, id: .PenWide, name: "Tablet area, width", dial: .Slide(0.0, 350.0, 0.5, .Size) },
+    Knob { part: 5, id: .PenTall, name: "Tablet area, height", dial: .Slide(0.0, 250.0, 0.5, .Size) },
+    Knob { part: 5, id: .PenX, name: "Tablet area, middle from the left", dial: .Slide(0.0, 350.0, 0.5, .Middle) },
+    Knob { part: 5, id: .PenY, name: "Tablet area, middle from the top", dial: .Slide(0.0, 250.0, 0.5, .Middle) },
+    Knob { part: 5, id: .PenTurn, name: "Tablet area, turned", dial: .Slide(0.0, 359.0, 1.0, .Degrees) },
+    Knob { part: 5, id: .PenPress, name: "Pen pressure for a press", dial: .Slide(0.0, 1.0, 0.01, .Percent) },
     Knob { part: 5, id: .Clicks, name: "Hit with mouse buttons", dial: .Flag },
     Knob { part: 5, id: .Wheel, name: "The wheel changes the volume while playing", dial: .Flag },
     Knob { part: 5, id: .Left, name: "Left key", dial: .Key },
@@ -289,6 +303,13 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .SeeLong => s.see_long,
         .Raw => bit(s.raw),
         .Sense => s.sense,
+        .Pen => bit(s.pen),
+        .PenWide => s.pen_wide,
+        .PenTall => s.pen_tall,
+        .PenX => s.pen_x,
+        .PenY => s.pen_y,
+        .PenTurn => s.pen_turn,
+        .PenPress => s.pen_press,
         .Clicks => bit(s.clicks),
         .SelfFit => bit(s.self_fit),
         .Native => bit(s.native),
@@ -375,6 +396,13 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .SeeLong => { s.see_long = v }
         .Raw => { s.raw = on }
         .Sense => { s.sense = v }
+        .Pen => { s.pen = on }
+        .PenWide => { s.pen_wide = v }
+        .PenTall => { s.pen_tall = v }
+        .PenX => { s.pen_x = v }
+        .PenY => { s.pen_y = v }
+        .PenTurn => { s.pen_turn = v }
+        .PenPress => { s.pen_press = v }
         .Clicks => { s.clicks = on }
         .SelfFit => { s.self_fit = on }
         .Native => { s.native = on }
@@ -420,12 +448,31 @@ pub fn Settings.loud(s: Settings) -> f32 { (s.music * s.master).to_f32() }
 // What the host is asked for: a multiple of the screen, or 0 for as many frames as osu!lazer allows.
 pub fn Settings.rush(s: Settings) -> u32 { if s.frames >= 4 { 0 } else { 1u32 << s.frames.to_u32() } }
 
+fn Settings.patch(s: Settings) -> Vec<f32> { [s.pen_wide.to_f32(), s.pen_tall.to_f32(), s.pen_x.to_f32(), s.pen_y.to_f32(), s.pen_turn.to_f32(), s.pen_press.to_f32()] }
+
 fn Settings.path(home: str) -> str { "${folder(home)}/settings.json" }
 
 fn mouse_of(text: str) -> Option<(bool, f64)> fails { std.json.Bad } {
     let handlers = std.json.Cursor.new(std.bytes.of_str(text)).field("InputHandlers")?
     while handlers.next_elem()? is .Some(h) { if h.get_field("Sensitivity")? is .Some(v) { return .Some((h.field("UseRelativeMode")?.as_bool()?, v.as_f64()?)) } }
     .None
+}
+
+// The tablet of osu!lazer. Its own way to say "the whole tablet" is an area without a size, as here.
+fn Settings.adopt_pen(mut s: Settings, text: str) fails { std.json.Bad } {
+    let handlers = std.json.Cursor.new(std.bytes.of_str(text)).field("InputHandlers")?
+    while handlers.next_elem()? is .Some(h) {
+        if h.get_field("PressureThreshold")? is .None { continue }
+        let (size, middle) = (h.field("AreaSize")?, h.field("AreaOffset")?)
+        s.pen_wide = size.field("x")?.as_f64()?.clamp(0.0, 350.0)
+        s.pen_tall = size.field("y")?.as_f64()?.clamp(0.0, 250.0)
+        s.pen_x = middle.field("x")?.as_f64()?.clamp(0.0, 350.0)
+        s.pen_y = middle.field("y")?.as_f64()?.clamp(0.0, 250.0)
+        let turn = h.field("Rotation")?.as_f64()?
+        s.pen_turn = (turn - (turn / 360.0).floor() * 360.0).min(359.0)
+        s.pen_press = h.field("PressureThreshold")?.as_f64()?.clamp(0.0, 1.0)
+        s.pen = h.field("Enabled")?.as_bool()?
+    }
 }
 
 fn Settings.read(home: str, root: str) -> Settings needs { std.sys.Fs } {

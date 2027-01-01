@@ -46,6 +46,8 @@ extern service Mac {
     fn alert(text: [u8]) = "bc_alert";
     fn size(mut out: Room) = "bc_size";
     fn aim(on: u32, sense: f32) = "bc_aim";
+    fn tablet(on: u32, patch: [f32]) = "bc_tablet";
+    fn tablet_name(mut out: [u8]) -> u64 = "bc_tablet_name";
     fn wait() -> u32 = "bc_wait";
     fn event(mut out: Touch) -> u32 = "bc_event";
     fn due() -> f64 = "bc_due";

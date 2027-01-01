@@ -5,7 +5,9 @@ const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (1
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 21] = [
+const NICKNAMES: [(Tweak, str); 23] = [
+    (.Pen, "opentabletdriver otd pen wacom huion xp-pen"),
+    (.PenPress, "tip threshold"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
     (.Style, "lazer stable"),
@@ -49,6 +51,9 @@ fn told(v: f64, unit: Unit) -> str {
         .Part => "${fixed(v * 100.0, 1)}%",
         .Tenth => fixed(v, 1),
         .Hundredth => fixed(v, 2),
+        .Size => if v <= 0.0 { "the whole tablet" } else { "${fixed(v, 1)} mm" },
+        .Middle => if v <= 0.0 { "the middle" } else { "${fixed(v, 1)} mm" },
+        .Degrees => "${fixed(v, 0)}°",
     }
 }
 
@@ -92,7 +97,6 @@ fn App.lines(a: App) -> Vec<Line> {
     let words = a.hunted()
     for i in 0..KNOBS.len() {
         let k = KNOBS[i]
-        if k.id is .Frames && std.os.target() is .MacOs { continue }
         if !words.is_empty() && !told_by("${k.name} ${PARTS[k.part].0} ${old_name(k.id)} ${nickname(k.id)}", words) { continue }
         let opens = k.part != part
         part = k.part
@@ -138,6 +142,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Stereo | .FirstBreak => a.tune_kit(),
         .Small => Mac.zoom(a.settings.small.to_f32()),
         .Frames => Mac.frames(a.settings.rush()),
+        .Pen | .PenWide | .PenTall | .PenX | .PenY | .PenTurn | .PenPress => a.set_tablet(),
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
         .Style => a.restyle(),
@@ -385,6 +390,7 @@ fn Paint.draw_dial(mut c: Paint, area: Area, f: Face) needs { Mac } {
         return
     }
     if f.yes is .Some(yes) {
+        if !f.text.is_empty() { c.write(fitted(f.text, 13.0, .Plain, 220.0), P { x: end - 56.0, y }, 13.0, .Plain, faded(WHITE, 0.6), 1.0) }
         let pill = Area { x: end - 44.0, y: y - 10.0, w: 44.0, h: 20.0 }
         c.frame(pill, 10.0, mixed(DEEP, ROSE, yes), ROSE, 2.0)
         c.disc(P { x: pill.x + 10.0 + 24.0 * yes, y }, 5.5, mixed(faded(ROSE, 0.7), WHITE, yes))
@@ -407,7 +413,7 @@ fn App.draw_line(a: App, mut c: Paint, l: Line) needs { Mac } {
     let waits = if a.waiting is .Some(id) { id == k.id } else { false }
     let held = if a.dragged is .Some(n) { n == l.at } else { false }
     let open = a.unfurled && a.unrolled == l.at
-    c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None } })
+    c.draw_dial(area, Face { name: k.name.clone(), text: if open && k.dial is .Skin { if a.sought.is_empty() { "type to search" } else { a.sought.clone() } } else if k.id is .Pen { tablet_told() } else { a.value_text(k) }, sliding, share, yes: if k.dial is .Flag { share } else { .None }, warm: a.heat(1000 + l.at).warm.max(on(l.at == a.row)), lit: waits, held, drops: if k.lists() { .Some(open) } else { .None } })
     a.draw_unrolled(mut c, l)
 }
 

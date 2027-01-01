@@ -147,6 +147,7 @@ fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {
         s.raw = m.0
         s.sense = m.1.clamp(0.1, 6.0)
     }
+    s.adopt_pen(theirs) catch { std.json.Bad { .. } => {} }
     let game = loose_text("$root/game.ini")
     s.adopt(game, loose_text("$root/framework.ini"))
     let bytes = std.sys.Fs.read("$root/client.realm") catch { std.sys.IoError { .. } => return s }
