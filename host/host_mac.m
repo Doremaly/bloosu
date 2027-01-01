@@ -782,7 +782,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             [cmd presentDrawable:drawable];
         }
         [cmd commit];
-        pace.work[pace.drawn++ % PACED] = spent() - pace.woke;
+        if (pace.woke > 0.0) pace.work[pace.drawn++ % PACED] = spent() - pace.woke;
         if (g.target) {
             [cmd waitUntilCompleted];
             pace.woke = spent();
