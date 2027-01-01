@@ -1,0 +1,65 @@
+namespace bloosu
+
+const LENT_PIECES: str = "{\"Version\":1,\"DrawableInfo\":{\"global\":[{\"Type\":\"osu.Game.Skinning.Components.TextElement, osu.Game\",\"Position\":{\"x\":-3.0,\"y\":4.5},\"Rotation\":30.0,\"Scale\":{\"x\":-1.5,\"y\":1.5},\"Anchor\":33,\"Origin\":33,\"Settings\":{\"font\":1,\"text_weight\":700,\"text_colour\":\"#FF66ABFF\",\"text\":\"hello\"}},{\"Type\":\"osu.Game.Skinning.Components.BoxElement, osu.Game\",\"Position\":{\"x\":0,\"y\":0},\"Rotation\":0,\"Scale\":{\"x\":2.0,\"y\":1.0},\"Width\":100.0,\"Height\":50.0,\"Anchor\":18,\"Origin\":9,\"Settings\":{\"corner_radius\":0.1,\"accent_colour\":\"#000000\"}},{\"Type\":\"osu.Game.Something.Unknown, osu.Game\"}],\"osu\":[{\"Type\":\"osu.Game.Skinning.Components.BeatmapAttributeText, osu.Game\",\"Position\":{\"x\":0,\"y\":0},\"Rotation\":0,\"Scale\":{\"x\":1,\"y\":1},\"Anchor\":9,\"Origin\":9,\"Settings\":{\"attribute\":5,\"template\":\"{Label} = {Value} by {Artist}\"}},{\"Type\":\"osu.Game.Skinning.SkinnableSprite, osu.Game\",\"Position\":{\"x\":0,\"y\":0},\"Rotation\":0,\"Scale\":{\"x\":1,\"y\":1},\"Anchor\":9,\"Origin\":9,\"Settings\":{\"sprite_name\":\"Star2.png\",\"opacity\":0.5}}]}}"
+
+test "the text, boxes and pictures of a layout from osu!lazer become pieces" {
+    let all = lazer_pieces(LENT_PIECES, "osu", "play")?
+    assert all.len() == 4
+    assert all[0].kind == "text" && all[0].text == "hello" && all[0].tone == "FF66AB" && all[0].weight == 1 && all[0].flip && !all[0].flop
+    assert all[0].size == 1.5 && all[0].turn == 30.0 && all[0].ax == 1.0 && all[0].ox == 1.0 && all[0].x == -3.0
+    assert all[1].kind == "box" && all[1].wide == 200.0 && all[1].tall == 50.0 && all[1].size == 1.0 && all[1].tone == "000000" && all[1].ax == 0.5 && all[1].ay == 0.5
+    assert all[2].text == "Title = {Title} by {Artist}"
+    assert all[3].kind == "picture" && all[3].file == "star2.png" && all[3].clear == 0.5
+    assert lazer_pieces(LENT_PIECES, "mania", "play")?.len() == 2
+}
+
+test "facts take the place of their names, and unknown names stay" {
+    let told = braced("{A} and {B} {", { name => if name == "A" { .Some("one") } else { .None } })
+    assert told == "one and {B} {"
+}
+
+test "a piece is kept by the nearest point of the screen" {
+    let g = Ground { x: 0.0, y: 0.0, w: 1000.0, h: 768.0, k: 1.0 }
+    let p = Extra {}
+    p.put_at(g, P { x: 950.0, y: 20.0 })
+    assert p.ax == 1.0 && p.ay == 0.0 && p.x == -50.0 && p.y == 20.0
+    assert g.hub(p) == P { x: 950.0, y: 20.0 }
+    p.pinned = true
+    p.put_at(g, P { x: 10.0, y: 700.0 })
+    assert p.ax == 1.0 && p.ay == 0.0 && g.hub(p).far(P { x: 10.0, y: 700.0 }) < 0.01
+    p.turn = 90.0
+    let d = p.within(g, P { x: 10.0, y: 710.0 })
+    assert (d.x - 10.0).abs() < 0.01 && d.y.abs() < 0.01
+}
+
+test "typed values are kept in their range, and nonsense is refused" {
+    let p = Extra {}
+    assert p.takes(.Size, "250") && p.size == 2.5 && p.says(.Size) == "250"
+    assert p.takes(.Turn, "270") && p.turn == -90.0
+    assert p.takes(.Round, "900") && p.round == 0.5
+    assert p.takes(.Tone, "#ff66ab") && p.tone == "FF66AB"
+    assert !p.takes(.Tone, "red") && !p.takes(.Wide, "wide") && p.tone == "FF66AB"
+    assert p.takes(.Words, "so {Title}") && p.text == "so {Title}"
+}
+
+test "a skin.ini gets its new name once" {
+    assert renamed_ini("[General]\nName: old\nAuthor: x\n[Mania]\nName: y", "new") == "[General]\nName: new\nAuthor: x\n[Mania]\nName: y\n"
+    assert renamed_ini("", "new") == "[General]\nName: new\n"
+}
+
+test "changes to the pieces can be taken back and made again" {
+    let a = App { home: "", play: Play.new(Beatmap {}) }
+    a.open_easel()
+    a.add_piece(Extra { text: "one" })
+    a.mark_easel(false)
+    a.add_piece(Extra { text: "two" })
+    a.mark_easel(false)
+    a.step_easel(true)
+    assert a.settings.pieces.len() == 1 && a.settings.pieces[0].text == "one"
+    a.step_easel(true)
+    assert a.settings.pieces.is_empty()
+    a.step_easel(false)
+    a.step_easel(false)
+    a.step_easel(false)
+    assert a.settings.pieces.len() == 2 && a.settings.pieces[1].text == "two"
+}

@@ -116,6 +116,10 @@ pub struct App {
     tuning: bool = false
     stock: Stock = Stock {}
     desk: Desk = Desk {}
+    easel: Easel = Easel {}
+    props: Vec<Prop> = []
+    edits_skin: bool = false
+    looked_away: bool = false
     studio: Studio = Studio {}
     slip: Option<Chit> = .None
     tuned: Drift = Drift {}
@@ -199,11 +203,12 @@ fn App.keep(mut a: App) needs { Mac, std.sys.Fs } { a.settings.save(a.home) catc
 
 pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
     a.wears_at = std.f64.INFINITY
-    if a.settings.change_outfit() { a.keep() }
+    let fresh = a.settings.change_outfit()
     a.look = Look {}
     a.suit = Suit {}
     a.kit.strip()
     a.play.album = Album {}
+    a.props = []
     Mac.pictures_clear()
     for i in 0..a.library.skins.len() {
         if a.library.skins[i].name != a.settings.skin { continue }
@@ -211,6 +216,11 @@ pub fn App.wear(mut a: App) needs { Mac, std.sys.Fs } {
         a.kit.wear(a.library.skins[i].files)
         if a.retro() { a.suit = Suit.of(a.library.skins[i].files, a.look.fonts[1]) }
     }
+    if !fresh { return }
+    if a.settings.borrows {
+        if a.take_packed() { a.settings.borrows = false } else { let _ = a.borrow_pieces(a.room, ["songs", "results"]) }
+    }
+    a.keep()
 }
 
 fn App.say(mut a: App, text: str) needs { Mac } {
@@ -248,6 +258,7 @@ fn App.go(mut a: App, screen: Screen) needs { Mac } {
     if screen is .Menu { a.lining = false }
     if screen is .Menu && !a.settings.menu_music && !a.held { a.hold_music() }
     if screen is .Select | .Menu {
+        a.spare_props()
         a.play.album.close()
         a.suit.close()
         a.drill = .None
@@ -356,6 +367,7 @@ fn App.prepare(mut a: App) -> bool needs { Mac, std.sys.Fs } {
     if a.wears_at.is_finite() { a.wear() }
     a.advise()
     a.shift = a.shift_kept()
+    a.spare_props()
     a.suit.close()
     a.suit.rest()
     let watching = a.watching is .Some(_)
@@ -663,15 +675,19 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn Touch.points(t: Touch) -> bool { t.kind == MOVED || ((t.kind == PRESSED || t.kind == RELEASED) && t.code >= MOUSE) }
 
 pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
-    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play | .Studio) && a.waiting is .None { return }
-    if t.kind == PRESSED && t.code < MOUSE && t.y >= COMMAND_BIT.to_f32() && !(a.screen is .Studio) { return }
+    if a.edits_skin && t.kind == LOST { a.looked_away = true } else if a.looked_away && a.screen is .Menu | .Select {
+        a.looked_away = false
+        a.read_skin_again()
+    }
+    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) && !(a.screen is .Play | .Studio) && !a.easel.open && a.waiting is .None { return }
+    if t.kind == PRESSED && t.code < MOUSE && t.y >= COMMAND_BIT.to_f32() && !(a.screen is .Studio) && !a.easel.open && t.code != KEY_S { return }
     if t.kind == PRESSED && t.code == F12 {
         a.snaps = true
         return
     }
     if a.touch_dials(t, r) { return }
     let was = a.sense(t)
-    let under = if t.kind == PRESSED && t.code == MOUSE && !(a.screen is .Load || (a.screen is .Play && a.halt is .None | .Aim)) { a.touching(r) } else { NOWHERE }
+    let under = if t.kind == PRESSED && t.code == MOUSE && !a.easel.open && !(a.screen is .Load || (a.screen is .Play && a.halt is .None | .Aim)) { a.touching(r) } else { NOWHERE }
     a.take_touch(t, r)
     if a.grip is .None { a.strike(under) }
     a.answer(was, t, r)
@@ -680,6 +696,16 @@ pub fn App.touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.take_touch(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     let was = a.pointer.x
     if t.points() { a.pointer = P { x: t.x, y: t.y } }
+    if a.easel.open {
+        a.touch_easel(t, r)
+        return
+    }
+    if t.kind == PRESSED && t.code == KEY_S && t.y.max(0.0).to_u32() & 3 == 3 && a.may_paint() {
+        if a.screen is .Play { a.open_desk() }
+        a.open_easel()
+        return
+    }
+    if t.kind == PRESSED && t.code < MOUSE && t.y >= COMMAND_BIT.to_f32() && !(a.screen is .Studio) { return }
     if a.screen is .Select && was > r.w / 2.0 && a.pointer.x <= r.w / 2.0 { a.come_back() }
     if a.screen is .Menu && !(a.panel is .None) && a.touch_panel(t, r) { return }
     match a.screen {
@@ -732,7 +758,7 @@ fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs 
     if a.watches() { a.hurry(now) }
     let at = if a.halt is .Still { a.stood } else if !still { seen.max(a.play.game.now) } else { a.play.game.now + sunk(a.play.fall.to_f64()) * a.rate() }
     a.play.draw(mut c, a.play.album.look, a.settings, at)
-    if a.retro() { a.draw_dash(mut c, at) }
+    if a.retro() { a.draw_dash(mut c, at) } else { a.draw_play_pieces(mut c, at) }
     if a.play.fall > 0.0 && a.settings.danger { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(FAIL_RED, 0.4 * (1.0 - part_of(now, a.fell, 0.9)))) }
     if a.halt is .None | .Still { a.draw_skip(mut c, live, now) }
     if !(a.halt is .Aim | .Layout) { a.play.draw_cursor(mut c, a.play.album.look, a.settings, at) }
@@ -821,6 +847,7 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
     if a.screen is .Load | .Play { a.play.album.read(now + (gone / 2.0).clamp(if a.screen is .Load { READING } else { LEAST_READING }, 0.2)) }
     if a.screen is .Load && a.lingers(c.room, now) { a.since = a.since.max(now - LOADING + PARTING) }
     if a.screen is .Load && now - a.since > LOADING && a.play.album.waits.is_empty() { a.launch() }
+    a.mind_props()
     a.listen()
     a.carry_mark(c.room)
     a.warm_up(c.room)
@@ -840,9 +867,10 @@ pub fn App.tick(mut a: App, mut c: Paint, now: f64, due: f64) needs { Mac, std.s
         .Intro => a.draw_intro(mut c),
         .Menu | .Select | .Load => a.draw_lobby(mut c),
         .Play => a.tick_play(mut c, now, due, gone),
-        .Results => if now > a.awake { return } else { a.draw_results(mut c, now) },
+        .Results => if now > a.awake && !a.easel.open { return } else { a.draw_results(mut c, now) },
         .Studio => a.tick_studio(mut c, now, due, gone),
     }
+    a.draw_easel(mut c)
     let shade = 1.0 - ((now - a.dark) / 0.25).clamp(0.0, 1.0)
     if shade > 0.0 { c.plate(Area { x: 0.0, y: 0.0, w: c.room.w, h: c.room.h }, 0.0, faded(0xFF000000, shade.to_f32())) }
     a.draw_flare(mut c)
@@ -966,6 +994,10 @@ fn App.take_dropped(mut a: App) needs { Mac, std.sys.Fs } {
 fn App.bring(mut a: App, path: str) needs { Mac, std.sys.Fs } {
     if a.screen is .Studio {
         a.bring_studio(path)
+        return
+    }
+    if a.easel.open {
+        a.bring_piece(path)
         return
     }
     if is_sound(path) {

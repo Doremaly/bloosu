@@ -74,6 +74,7 @@ namespace bloosu
     laid: Option<str> = .None
     outfits: Vec<Outfit> = []
     places: Vec<Placed> = []
+    pieces: Vec<Extra> = []
     snake_in: bool = true
     snake_out: bool = true
     bursts: bool = true

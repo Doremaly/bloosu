@@ -16,7 +16,7 @@ fn App.shoot_play(mut a: App, mut c: Paint, prefix: str, times: [str]) needs { M
         for _ in 0..12u32 { a.play.settle(100.0) }
         c.start()
         a.play.draw(mut c, a.play.album.look, a.settings, at)
-        if a.retro() { a.draw_dash(mut c, at) }
+        if a.retro() { a.draw_dash(mut c, at) } else { a.draw_play_pieces(mut c, at) }
         a.draw_skip(mut c, at, a.awake)
         a.play.draw_cursor(mut c, a.play.album.look, a.settings, at)
         shoot(c, "$prefix-$time.png")?
@@ -125,6 +125,42 @@ fn App.shoot_layout(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs 
     a.shoot_desk(mut c, "$out/layout-more.png")?
     a.point(r, PRESSED, ESCAPE, P {})
     a.settings = Settings {}
+    a.shoot_easel(mut c, out)?
+}
+
+// Adds pieces of every kind, changes them, and shows the editor and what is left in the play.
+fn App.shoot_easel(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs } fails { Broken } {
+    let r = c.room
+    let skin = a.settings.skin.clone()
+    if skin.is_empty() && !a.library.skins.is_empty() {
+        a.settings.skin = a.library.skins[0].name.clone()
+    }
+    a.point(r, PRESSED, KEY_S, P { y: 3.0 })
+    for i in [1u64, 3, 4, 6] { a.point(r, PRESSED, MOUSE, add_row(i).corner(30.0, 8.0)) }
+    for (i, to) in [(0u64, P { x: 560.0, y: 150.0 }), (1, P { x: 700.0, y: 330.0 }), (2, P { x: 420.0, y: 420.0 }), (3, P { x: 600.0, y: 560.0 })] {
+        a.easel.picks = [i]
+        let g = a.ground(r, "play")
+        a.settings.pieces[i].put_at(g, to)
+    }
+    a.settings.pieces[1].tone = "FF66AB"
+    a.settings.pieces[1].clear = 0.6
+    a.settings.pieces[1].turn = -12.0
+    a.easel.picks = [0]
+    for _ in 0..2u32 { a.mind_props() }
+    a.pointer = P { x: r.w - 200.0, y: 60.0 }
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
+    a.draw_play_pieces(mut c, a.play.game.now)
+    a.draw_easel(mut c)
+    shoot(c, "$out/skin-editor.png")?
+    a.point(r, PRESSED, ESCAPE, P {})
+    a.point(r, PRESSED, ESCAPE, P {})
+    c.start()
+    a.play.draw(mut c, a.play.album.look, a.settings, a.play.game.now)
+    a.draw_play_pieces(mut c, a.play.game.now)
+    shoot(c, "$out/skin-pieces.png")?
+    a.settings = Settings {}
+    a.settings.skin = skin
 }
 
 fn Area.corner(a: Area, x: f32, y: f32) -> P { P { x: a.x + x, y: a.y + y } }

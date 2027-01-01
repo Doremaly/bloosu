@@ -62,7 +62,11 @@ pub fn Place.area(p: Place, r: Room, w: f32, h: f32) -> Area {
 }
 
 fn Play.has_part(p: Play, o: Settings, w: Widget) -> bool {
-    if o.value(w.shows) == 0.0 { return false }
+    o.value(w.shows) != 0.0 && p.suits(w)
+}
+
+// Whether a widget says something in the mode that is played.
+fn Play.suits(p: Play, w: Widget) -> bool {
     let falls = p.game.map.lanes > 0
     match w.id {
         .Errors => !falls && p.game.map.mode != CATCH,
@@ -196,13 +200,17 @@ fn Play.keys_area(p: Play, r: Room, size: f32) -> Area {
 
 // The box of a widget in its own place.
 fn Play.part_area(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f32) -> Area needs { Mac } {
+    let box = p.own_area(r, l, o, id, size)
+    if !(id is .Errors && o.stands("errors")) { return box }
+    Area { x: box.x + (box.w - box.h) / 2.0, y: box.y + (box.h - box.w) / 2.0, w: box.h, h: box.w }
+}
+
+fn Play.own_area(p: Play, r: Room, l: Look, o: Settings, id: Gadget, size: f32) -> Area needs { Mac } {
     match id {
         .Errors => {
             let k = o.error_size.to_f32() * size
             let middle = errors_at(r, k)
-            let box = Area { x: middle.x - 130.0 * k, y: middle.y - 21.0 * k, w: 260.0 * k, h: 33.0 * k }
-            if !o.stands("errors") { return box }
-            Area { x: box.x + (box.w - box.h) / 2.0, y: box.y + (box.h - box.w) / 2.0, w: box.h, h: box.w }
+            Area { x: middle.x - 130.0 * k, y: middle.y - 21.0 * k, w: 260.0 * k, h: 33.0 * k }
         }
         .Life => if l.has_life() { Area { x: 0.0, y: 0.0, w: l.life_back[0].w * r.h / 768.0 * size, h: l.life_back[0].h * r.h / 768.0 * size } } else { life_area(r, size) },
         .Counts => p.counts_area(r, size),
@@ -233,16 +241,21 @@ fn Play.draw_part(p: Play, mut c: Paint, l: Look, o: Settings, w: Widget, at: f6
         let to = place.area(c.room, own.w, own.h)
         c.slide = P { x: entry.x + c.room.snap(to.x - own.x), y: entry.y + c.room.snap(to.y - own.y) }
     }
-    match w.id {
+    p.draw_gadget(mut c, l, o, w.id, size, if o.place_of(w.key) is .Some(place) { place.turn % 4 } else { 0 }, at)
+    c.slide = P {}
+}
+
+fn Play.draw_gadget(p: Play, mut c: Paint, l: Look, o: Settings, id: Gadget, size: f32, turn: u64, at: f64) needs { Mac } {
+    let was = c.warp
+    match id {
         .Errors => {
             let k = o.error_size.to_f32() * size
-            let turn = if o.place_of(w.key) is .Some(place) { place.turn % 4 } else { 0 }
             if turn > 0 {
                 let middle = errors_at(c.room, k)
                 c.warp = .Some(Stance { at: P { x: middle.x + c.slide.x, y: middle.y - 4.5 * k + c.slide.y }, turn: turn.to_f32() * std.f32.PI / 2.0 })
             }
             p.draw_errors(mut c, at, k)
-            c.warp = .None
+            c.warp = was
         }
         .Life => if l.has_life() { p.draw_skinned_life(mut c, l, p.part_area(c.room, l, o, .Life, size), c.room.h / 768.0 * size, at) } else { p.draw_life(mut c, life_area(c.room, size)) },
         .Counts => p.draw_counts(mut c, p.counts_area(c.room, size), size),
@@ -255,12 +268,11 @@ fn Play.draw_part(p: Play, mut c: Paint, l: Look, o: Settings, w: Widget, at: f6
         }
         .Keys => p.draw_keys(mut c, p.keys_area(c.room, size), size),
         _ => {
-            let s = p.part_script(c.room, l, o, w.id, size, at)
-            let (font, lap) = (l.font_of(w.id), if w.id is .Combo { l.combo_lap } else { l.score_lap })
-            if !font.is_empty() { c.figures(font, p.part_text(w.id, true), lap, s.at, s.size, s.align, WHITE) } else { c.write(p.part_text(w.id, false), s.at, s.size, s.weight, faded(WHITE, s.much), s.align) }
+            let s = p.part_script(c.room, l, o, id, size, at)
+            let (font, lap) = (l.font_of(id), if id is .Combo { l.combo_lap } else { l.score_lap })
+            if !font.is_empty() { c.figures(font, p.part_text(id, true), lap, s.at, s.size, s.align, WHITE) } else { c.write(p.part_text(id, false), s.at, s.size, s.weight, faded(WHITE, s.much), s.align) }
         }
     }
-    c.slide = P {}
 }
 
 fn Play.draw_life(p: Play, mut c: Paint, bar: Area) {

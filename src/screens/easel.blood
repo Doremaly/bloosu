@@ -1,0 +1,1058 @@
+namespace bloosu
+
+// The editor of the pieces one adds to a layout, after the skin editor of osu!lazer.
+
+@derive(Copy, Eq) pub enum Trait { Words, Weight, File, Wide, Tall, Round, Size, Turn, Clear, Tone, X, Y, Holds, Layer, Flip, Flop, Skin }
+
+@derive(Copy, Eq) pub enum Tug { None, Move, Size, Turn, Net, Scrub(Trait) }
+
+@derive(Copy, Eq) pub enum Craftwork { Undo, Redo, Front, Behind, Drop, Parts, Pack, Look, Name, Scrap, Done }
+
+pub struct Easel {
+    open: bool = false
+    bare: bool = false
+    layer: str = "play"
+    picks: Vec<u64> = []
+    tug: Tug = .None
+    from: P = P {}
+    moved: bool = false
+    starts: Vec<Extra> = []
+    had: Vec<u64> = []
+    typing: Option<Trait> = .None
+    text: str = ""
+    bits: u32 = 0
+    base: str = ""
+    past: Vec<str> = []
+    next: Vec<str> = []
+    rolled: f64 = 0.0
+    clip: Vec<Extra> = []
+    sure: bool = false
+}
+
+const EASEL_LEFT: f32 = 186.0
+const EASEL_RIGHT: f32 = 262.0
+const EASEL_ROW: f32 = 22.0
+const TRAIT_ROW: f32 = 25.0
+const MOST_UNDO: u64 = 200
+const PINS: [str; 10] = ["by itself", "top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"]
+const NEW_PIECES: [(str, str, str); 5] = [("Text", "text", "Circles!"), ("Text about the map", "text", "{Artist} - {Title}"), ("Text about the score", "text", "{ScoreAccuracy}"), ("Box", "box", ""), ("Picture", "picture", "")]
+
+pub fn Extra.traits(p: Extra, layers: bool) -> Vec<Trait> {
+    let out: Vec<Trait> = match p.kind {
+        "text" => [.Words, .Weight],
+        "box" => [.Wide, .Tall, .Round],
+        "picture" => [.File],
+        _ => [],
+    }
+    if p.kind != "box" { out.push(.Size) }
+    for t in [Trait.Turn, .Clear, .Tone, .X, .Y, .Holds] { out.push(t) }
+    if layers { out.push(.Layer) }
+    out.push(.Flip)
+    out.push(.Flop)
+    out
+}
+
+fn Trait.named(t: Trait) -> str {
+    match t {
+        .Words => "Text",
+        .Weight => "Weight",
+        .File => "Picture",
+        .Wide => "Width",
+        .Tall => "Height",
+        .Round => "Corners (%)",
+        .Size => "Size (%)",
+        .Turn => "Turn (°)",
+        .Clear => "Opacity (%)",
+        .Tone => "Colour",
+        .X => "X",
+        .Y => "Y",
+        .Holds => "Kept at",
+        .Layer => "Layer",
+        .Flip => "Mirrored",
+        .Flop => "Upside down",
+        .Skin => "Skin",
+    }
+}
+
+// One step of the wheel or of a drag, and how far the number goes.
+fn Trait.range(t: Trait) -> Option<(f64, f64, f64)> {
+    match t {
+        .Wide | .Tall => .Some((1.0, 8000.0, 2.0)),
+        .Round => .Some((0.0, 50.0, 1.0)),
+        .Size => .Some((LEAST_PIECE * 100.0, MOST_PIECE * 100.0, 1.0)),
+        .Turn => .Some((-180.0, 180.0, 1.0)),
+        .Clear => .Some((1.0, 100.0, 1.0)),
+        .X | .Y => .Some((-8000.0, 8000.0, 1.0)),
+        _ => .None,
+    }
+}
+
+pub fn Extra.says(p: Extra, t: Trait) -> str {
+    match t {
+        .Words => p.text.clone(),
+        .Weight => ["plain", "bold", "round"][std.num.min(p.weight, 2)].clone(),
+        .File => if p.file.starts_with("@") { p.file[1..].clone() } else { p.file.clone() },
+        .Wide => told_number(p.wide),
+        .Tall => told_number(p.tall),
+        .Round => told_number(p.round * 100.0),
+        .Size => told_number((p.size * 1000.0).round() / 10.0),
+        .Turn => told_number(p.turn),
+        .Clear => told_number((p.clear * 100.0).round()),
+        .Tone => p.tone.clone(),
+        .X => told_number((p.x * 10.0).round() / 10.0),
+        .Y => told_number((p.y * 10.0).round() / 10.0),
+        .Holds => if p.pinned { PINS[((p.ay * 2.0).round() * 3.0 + (p.ax * 2.0).round()).to_u64() + 1].clone() } else { PINS[0].clone() },
+        .Layer => if p.layer == "field" { "playfield" } else { "screen" },
+        .Flip => if p.flip { "yes" } else { "no" },
+        .Flop => if p.flop { "yes" } else { "no" },
+        .Skin => "",
+    }
+}
+
+fn turned_round(v: f64) -> f64 {
+    let out = v
+    while out > 180.0 { out -= 360.0 }
+    while out < -180.0 { out += 360.0 }
+    out
+}
+
+// Takes what was typed. Says whether it makes sense.
+pub fn Extra.takes(mut p: Extra, t: Trait, text: str) -> bool {
+    if t is .Words {
+        p.text = text.clone()
+        return true
+    }
+    if t is .Tone {
+        let .Some(c) = hex_colour(text) else { return false }
+        p.tone = hex_told(c)
+        return true
+    }
+    let .Some((low, high, _)) = t.range() else { return false }
+    let n = real(text) catch { std.Malformed { .. } => return false }
+    if n.is_nan() { return false }
+    let v = (if t is .Turn { turned_round(n.clamp(-3600.0, 3600.0)) } else { n }).clamp(low, high)
+    match t {
+        .Wide => { p.wide = v }
+        .Tall => { p.tall = v }
+        .Round => { p.round = v / 100.0 }
+        .Size => { p.size = v / 100.0 }
+        .Turn => { p.turn = v }
+        .Clear => { p.clear = v / 100.0 }
+        .X => { p.x = v }
+        .Y => { p.y = v }
+        _ => {}
+    }
+    true
+}
+
+fn Easel.primary(e: Easel) -> u64 { if e.picks.is_empty() { NOWHERE } else { e.picks[e.picks.len() - 1] } }
+
+fn Easel.adds(e: Easel) -> u64 { NEW_PIECES.len() + (if e.layer == "play" || e.layer == "field" { WIDGETS.len() - 1 } else { 0 }) }
+
+// The widgets one can add again: all but the line of progress, which is as wide as the screen.
+fn second_widgets() -> Vec<Widget> { [w.clone() for w in WIDGETS if !(w.id is .Progress)] }
+
+fn easel_left(r: Room) -> Area { Area { x: 0.0, y: 0.0, w: EASEL_LEFT, h: r.h } }
+
+fn easel_right(r: Room) -> Area { Area { x: r.w - EASEL_RIGHT, y: 0.0, w: EASEL_RIGHT, h: r.h } }
+
+fn add_row(i: u64) -> Area { Area { x: 8.0, y: 58.0 + i.to_f32() * EASEL_ROW + (if i >= NEW_PIECES.len() { 22.0 } else { 0.0 }), w: EASEL_LEFT - 16.0, h: EASEL_ROW - 2.0 } }
+
+fn trait_row(r: Room, i: u64) -> Area { Area { x: r.w - EASEL_RIGHT + 8.0, y: 42.0 + i.to_f32() * TRAIT_ROW, w: EASEL_RIGHT - 16.0, h: TRAIT_ROW - 3.0 } }
+
+fn chip_area(r: Room, rows: u64, i: u64) -> Area {
+    let w = (EASEL_RIGHT - 16.0) / 3.0
+    Area { x: r.w - EASEL_RIGHT + 8.0 + (i % 3).to_f32() * w, y: 42.0 + rows.to_f32() * TRAIT_ROW + 20.0 + (i / 3).to_f32() * 20.0, w: w - 3.0, h: 18.0 }
+}
+
+const LEFT_WORKS: [(Craftwork, str); 8] = [(.Undo, "Undo"), (.Redo, "Redo"), (.Pack, "Export skin"), (.Look, "Show files"), (.Name, "Rename skin"), (.Scrap, "Delete skin"), (.Parts, "Widgets"), (.Done, "Done")]
+const RIGHT_WORKS: [(Craftwork, str); 3] = [(.Front, "To front"), (.Behind, "To back"), (.Drop, "Delete")]
+
+fn left_work(r: Room, i: u64) -> Area {
+    let w = (EASEL_LEFT - 22.0) / 2.0
+    Area { x: 8.0 + (i % 2).to_f32() * (w + 6.0), y: r.h - 120.0 + (i / 2).to_f32() * 28.0, w, h: 24.0 }
+}
+
+fn right_work(r: Room, i: u64) -> Area {
+    let w = (EASEL_RIGHT - 28.0) / 3.0
+    Area { x: r.w - EASEL_RIGHT + 8.0 + i.to_f32() * (w + 6.0), y: r.h - 34.0, w, h: 26.0 }
+}
+
+fn App.offers_work(a: App, w: Craftwork) -> bool {
+    match w {
+        .Undo => !a.easel.past.is_empty(),
+        .Redo => !a.easel.next.is_empty(),
+        .Parts => a.screen is .Play,
+        .Pack | .Look => !a.settings.skin.is_empty() && a.settings.skin != BLOODY,
+        .Name | .Scrap => if a.skin_named(a.settings.skin) is .Some(i) { a.is_own_skin(a.library.skins[i]) } else { false },
+        _ => true,
+    }
+}
+
+fn App.open_easel(mut a: App) {
+    let clip = a.easel.clip.clone()
+    a.easel = Easel { open: true, clip, layer: if a.screen is .Select { "songs" } else if a.screen is .Results { "results" } else { "play" } }
+    a.easel.base = std.json.encode(a.settings.worn(""))
+}
+
+fn App.close_easel(mut a: App) needs { Mac, std.sys.Fs } {
+    a.easel.open = false
+    a.easel.picks = []
+    a.keep()
+}
+
+// Keeps the layout as it was before the last change, so that it can come back.
+fn App.mark_easel(mut a: App, rolls: bool) {
+    let now = std.json.encode(a.settings.worn(""))
+    if now == a.easel.base { return }
+    let joins = rolls && a.now - a.easel.rolled < 0.6
+    if !joins {
+        a.easel.past.push(a.easel.base.clone())
+        if a.easel.past.len() > MOST_UNDO { a.easel.past = a.easel.past.slice(1, a.easel.past.len() - 1) }
+    }
+    a.easel.rolled = if rolls { a.now } else { 0.0 }
+    a.easel.next = []
+    a.easel.base = now
+}
+
+fn App.step_easel(mut a: App, back: bool) {
+    let left: Vec<str> = if back { a.easel.past.clone() } else { a.easel.next.clone() }
+    let to = left.pop() catch { std.NotFound => return }
+    let was = std.json.decode<Outfit>(to) catch { std.json.Bad { .. } => return }
+    let now = a.easel.base.clone()
+    if back {
+        a.easel.past = move left
+        a.easel.next.push(now)
+    } else {
+        a.easel.next = move left
+        a.easel.past.push(now)
+    }
+    a.settings.put_on(was)
+    a.easel.base = to
+    a.easel.rolled = 0.0
+    let n = a.settings.pieces.len()
+    a.easel.picks = [i for i in a.easel.picks if i < n]
+}
+
+fn App.shows_layer(a: App, p: Extra) -> bool { if a.screen is .Play { p.layer == "play" || p.layer == "field" } else { p.layer == a.easel.layer } }
+
+// The piece under the pointer, the one in front first.
+fn App.piece_under(a: App, r: Room) -> u64 needs { Mac } {
+    let all = a.settings.pieces
+    for k in 0..all.len() {
+        let i = all.len() - 1 - k
+        if !a.shows_layer(all[i]) { continue }
+        let half = a.piece_size(r, all[i]).times(0.5)
+        let d = all[i].within(a.ground(r, all[i].layer), a.pointer)
+        if d.x.abs() <= half.x.max(8.0) && d.y.abs() <= half.y.max(8.0) { return i }
+    }
+    NOWHERE
+}
+
+fn App.piece_corner(a: App, r: Room, p: Extra, x: f32, y: f32, more: f32) -> P needs { Mac } {
+    let size = a.piece_size(r, p)
+    let d = P { x: x * size.x / 2.0, y: y * size.y / 2.0 - more }
+    let (sin, cos) = (p.angle().sin(), p.angle().cos())
+    a.ground(r, p.layer).hub(p).plus(P { x: d.x * cos - d.y * sin, y: d.x * sin + d.y * cos })
+}
+
+fn App.add_piece(mut a: App, move p: Extra) {
+    a.settings.pieces.push(move p)
+    a.easel.picks = [a.settings.pieces.len() - 1]
+}
+
+fn App.add_row_piece(mut a: App, r: Room, i: u64) needs { Mac } {
+    let p = Extra { layer: a.easel.layer.clone() }
+    if i < NEW_PIECES.len() {
+        p.kind = NEW_PIECES[i].1.clone()
+        p.text = NEW_PIECES[i].2.clone()
+        if p.kind == "picture" {
+            let all = a.piece_pictures()
+            if all.is_empty() {
+                a.say("this skin has no pictures. Drop one on the window")
+                return
+            }
+            p.file = all[0].clone()
+        }
+    } else {
+        p.kind = "part"
+        p.file = second_widgets()[i - NEW_PIECES.len()].key.clone()
+    }
+    // A new piece stands a little aside from one that is in the same place.
+    let n = 0.0
+    for q in a.settings.pieces { if q.layer == p.layer && q.x == q.y && q.x == n * 18.0 && q.ax == 0.5 && q.ay == 0.5 { n += 1.0 } }
+    p.x = n * 18.0
+    p.y = n * 18.0
+    a.add_piece(move p)
+    let _ = r
+}
+
+// The pictures of the skin and those that were dropped on the editor.
+fn App.piece_pictures(a: App) -> Vec<str> {
+    let files = a.skin_files()
+    let out: Vec<str> = []
+    for p in a.settings.pieces { if p.file.starts_with("@") && !out.contains(p.file) { out.push(p.file.clone()) } }
+    let own = [n.clone() for n in files.keys_view() if (n.ends_with(".png") || n.ends_with(".jpg") || n.ends_with(".jpeg")) && !n.ends_with("@2x.png")]
+    for n in files.keys_view() {
+        if !n.ends_with("@2x.png") { continue }
+        let small = n.replace("@2x.png", ".png")
+        if !files.contains(small) { own.push(small) }
+    }
+    own.sort()
+    for n in own { out.push(n.clone()) }
+    out
+}
+
+// Turns a choice to the next one.
+fn App.turn_trait(mut a: App, t: Trait, by: i64) needs { Mac } {
+    let i = a.easel.primary()
+    if i >= a.settings.pieces.len() { return }
+    match t {
+        .Weight => { a.settings.pieces[i].weight = (a.settings.pieces[i].weight.to_i64() + 3 + by).to_u64() % 3 }
+        .Flip => { a.settings.pieces[i].flip = !a.settings.pieces[i].flip }
+        .Flop => { a.settings.pieces[i].flop = !a.settings.pieces[i].flop }
+        .File => {
+            let all = a.piece_pictures()
+            if all.is_empty() { return }
+            let at: u64 = 0
+            for k in 0..all.len() { if all[k] == a.settings.pieces[i].file { at = k } }
+            a.settings.pieces[i].file = all[((at + all.len()).to_i64() + by).to_u64() % all.len()].clone()
+        }
+        .Layer => {
+            let to = if a.settings.pieces[i].layer == "field" { "play" } else { "field" }
+            let hub = a.ground(a.room, a.settings.pieces[i].layer).hub(a.settings.pieces[i])
+            let g = a.ground(a.room, to)
+            a.settings.pieces[i].layer = to.clone()
+            a.settings.pieces[i].put_at(g, hub)
+            a.easel.layer = to
+        }
+        .Holds => {
+            let p = a.settings.pieces[i].clone()
+            let g = a.ground(a.room, p.layer)
+            let hub = g.hub(p)
+            let now: i64 = if p.pinned { ((p.ay * 2.0).round() * 3.0 + (p.ax * 2.0).round()).to_i64() + 1 } else { 0 }
+            let to = ((now + 10 + by) % 10).to_u64()
+            p.pinned = to > 0
+            if to > 0 {
+                p.ax = ((to - 1) % 3).to_f64() / 2.0
+                p.ay = ((to - 1) / 3).to_f64() / 2.0
+            }
+            p.put_at(g, hub)
+            a.settings.pieces[i] = move p
+        }
+        _ => {}
+    }
+}
+
+fn App.do_work(mut a: App, w: Craftwork) needs { Mac, std.sys.Fs } {
+    if !a.offers_work(w) { return }
+    let sure = a.easel.sure
+    a.easel.sure = false
+    let picks = a.easel.picks.clone()
+    match w {
+        .Undo => a.step_easel(true),
+        .Redo => a.step_easel(false),
+        .Front | .Behind => {
+            let mine = [a.settings.pieces[i].clone() for i in 0..a.settings.pieces.len() if picks.contains(i)]
+            let rest = [a.settings.pieces[i].clone() for i in 0..a.settings.pieces.len() if !picks.contains(i)]
+            let from = if w is .Front { rest.len() } else { 0 }
+            let n = mine.len()
+            let all: Vec<Extra> = if w is .Front { rest.clone() } else { mine.clone() }
+            for p in (if w is .Front { mine } else { rest }) { all.push(p.clone()) }
+            a.settings.pieces = move all
+            a.easel.picks = [from + i for i in 0..n]
+        }
+        .Drop => {
+            a.settings.pieces = [a.settings.pieces[i].clone() for i in 0..a.settings.pieces.len() if !picks.contains(i)]
+            a.easel.picks = []
+        }
+        .Parts => a.close_easel(),
+        .Pack => a.export_skin(),
+        .Look => a.show_skin(),
+        .Name => {
+            a.easel.typing = .Some(.Skin)
+            a.easel.text = a.settings.skin.clone()
+        }
+        .Scrap => if sure { a.scrap_skin() } else { a.easel.sure = true },
+        .Done => {
+            a.close_easel()
+            if a.screen is .Play { a.close_desk() }
+        }
+    }
+}
+
+fn App.copy_pieces(mut a: App) {
+    let all = [a.settings.pieces[i].clone() for i in 0..a.settings.pieces.len() if a.easel.picks.contains(i)]
+    if !all.is_empty() { a.easel.clip = move all }
+}
+
+fn App.paste_pieces(mut a: App) {
+    let from = a.settings.pieces.len()
+    for p in a.easel.clip.clone() {
+        let one = p.clone()
+        if !a.shows_layer(one) { one.layer = a.easel.layer.clone() }
+        one.x += 16.0
+        one.y += 16.0
+        a.settings.pieces.push(move one)
+    }
+    if a.settings.pieces.len() > from { a.easel.picks = [i for i in from..a.settings.pieces.len()] }
+}
+
+fn App.nudge_pieces(mut a: App, by: P) {
+    for i in a.easel.picks.clone() {
+        let g = a.ground(a.room, a.settings.pieces[i].layer)
+        let hub = g.hub(a.settings.pieces[i]).plus(by.times(g.k))
+        a.settings.pieces[i].put_at(g, hub)
+    }
+}
+
+// Typing into a field
+
+fn App.end_trait(mut a: App, keeps: bool) needs { Mac, std.sys.Fs } {
+    let .Some(t) = a.easel.typing else { return }
+    a.easel.typing = .None
+    if t is .Skin {
+        if keeps { a.rename_skin(a.easel.text.trim().clone()) }
+        return
+    }
+    let i = a.easel.primary()
+    if !keeps || i >= a.settings.pieces.len() { return }
+    let text = a.easel.text.clone()
+    if !a.settings.pieces[i].takes(t, text) { a.say("this is not a value for ${std.text.ascii_lower_str(t.named())}") }
+}
+
+fn App.start_trait(mut a: App, t: Trait) {
+    let i = a.easel.primary()
+    if i >= a.settings.pieces.len() { return }
+    a.easel.typing = .Some(t)
+    a.easel.text = a.settings.pieces[i].says(t)
+}
+
+fn App.type_trait(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
+    if t.kind == TYPED {
+        if t.code >= 32 && t.code != 127 { std.text.push_scalar(mut a.easel.text, t.code) }
+        return true
+    }
+    if t.kind != PRESSED { return false }
+    if t.code >= MOUSE {
+        // A chip puts its fact into the text that is being typed.
+        if a.easel.typing is .Some(.Words) && a.chip_under(a.room) is .Some(_) { return false }
+        a.end_trait(true)
+        a.mark_easel(false)
+        return false
+    }
+    match t.code {
+        BACKSPACE => {
+            let end: u64 = 0
+            for (at, _) in a.easel.text.char_indices() { end = at }
+            a.easel.text = if t.y.max(0.0).to_u32() & CONTROL_BIT != 0 { "" } else { a.easel.text[..end].clone() }
+        }
+        ENTER | KEYPAD_ENTER | TAB => {
+            a.end_trait(true)
+            a.mark_easel(false)
+        }
+        ESCAPE => a.end_trait(false),
+        _ => {}
+    }
+    true
+}
+
+fn App.chip_under(a: App, r: Room) -> Option<str> {
+    let i = a.easel.primary()
+    if i >= a.settings.pieces.len() || a.settings.pieces[i].kind != "text" { return .None }
+    let rows = a.settings.pieces[i].traits(a.screen is .Play).len()
+    for k in 0..MAP_FACTS.len() + SCORE_FACTS.len() { if chip_area(r, rows, k).holds(a.pointer) { return .Some(if k < MAP_FACTS.len() { MAP_FACTS[k].0.clone() } else { SCORE_FACTS[k - MAP_FACTS.len()].0.clone() }) } }
+    .None
+}
+
+// The mouse and the keys
+
+pub fn App.touch_easel(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
+    if t.kind == LOST {
+        a.easel.bits = 0
+        a.easel.tug = .None
+        return
+    }
+    if (t.kind == PRESSED || t.kind == RELEASED) && SIDE_KEYS.to_vec().contains(t.code) {
+        let bit = if t.code == 56 || t.code == 60 { SHIFT_BIT } else if t.code == 59 || t.code == 62 || t.code == 54 || t.code == 55 { CONTROL_BIT } else { 0 }
+        a.easel.bits = if t.kind == PRESSED { a.easel.bits | bit } else { a.easel.bits & (7 - bit) }
+        return
+    }
+    if a.easel.typing is .Some(_) && a.type_trait(t) { return }
+    if !(a.easel.tug is .None) {
+        if t.kind == MOVED || (t.kind == RELEASED && t.code == MOUSE) { a.tug_piece(r) }
+        if t.kind == RELEASED && t.code == MOUSE {
+            if a.easel.tug is .Scrub(one) && !a.easel.moved { a.start_trait(one) }
+            a.easel.tug = .None
+            a.mark_easel(false)
+        }
+        return
+    }
+    if t.kind == SCROLLED {
+        a.roll_easel(r, t)
+        return
+    }
+    if t.kind != PRESSED { return }
+    if t.code == MOUSE || t.code == CLICK_RIGHT {
+        a.press_easel(r, t.code == CLICK_RIGHT)
+        if a.easel.tug is .None && a.easel.open { a.mark_easel(false) }
+        return
+    }
+    let bits = t.y.max(0.0).to_u32()
+    let (shift, control) = (bits & SHIFT_BIT != 0, bits & CONTROL_BIT != 0)
+    let far: f32 = if shift { 10.0 } else { 1.0 }
+    if control {
+        match t.code {
+            KEY_Z => a.do_work(if shift { .Redo } else { .Undo }),
+            KEY_Y => a.do_work(.Redo),
+            KEY_C => a.copy_pieces(),
+            KEY_X => {
+                a.copy_pieces()
+                a.do_work(.Drop)
+            }
+            KEY_V => a.paste_pieces(),
+            KEY_D => if !a.easel.picks.is_empty() {
+                let kept = a.easel.clip.clone()
+                a.copy_pieces()
+                a.paste_pieces()
+                a.easel.clip = kept
+            },
+            KEY_A => { a.easel.picks = [i for i in 0..a.settings.pieces.len() if a.shows_layer(a.settings.pieces[i])] }
+            KEY_S => if shift { a.do_work(.Done) } else {
+                a.keep()
+                a.say("the layout is saved")
+            },
+            _ => {}
+        }
+        if a.easel.open && t.code != KEY_Z && t.code != KEY_Y { a.mark_easel(false) }
+        return
+    }
+    match t.code {
+        ESCAPE => if a.easel.picks.is_empty() { a.do_work(.Done) } else { a.easel.picks = [] },
+        TAB => { a.easel.bare = !a.easel.bare }
+        BACKSPACE | DELETE => a.do_work(.Drop),
+        LEFT_ARROW => a.nudge_pieces(P { x: -far }),
+        RIGHT_ARROW => a.nudge_pieces(P { x: far }),
+        UP => a.nudge_pieces(P { y: -far }),
+        DOWN => a.nudge_pieces(P { y: far }),
+        _ => {}
+    }
+    if a.easel.open { a.mark_easel(true) }
+}
+
+fn App.press_easel(mut a: App, r: Room, right: bool) needs { Mac, std.sys.Fs } {
+    let p = a.pointer
+    let i = a.easel.primary()
+    if !a.easel.bare && easel_left(r).holds(p) {
+        if right { return }
+        for k in 0..a.easel.adds() { if add_row(k).holds(p) { a.add_row_piece(r, k) } }
+        for k in 0..LEFT_WORKS.len() { if left_work(r, k).holds(p) { a.do_work(LEFT_WORKS[k].0) } }
+        return
+    }
+    if !a.easel.bare && i < a.settings.pieces.len() && easel_right(r).holds(p) {
+        if a.chip_under(r) is .Some(name) {
+            if a.easel.typing is .Some(.Words) { a.easel.text.push("{$name}") } else { a.settings.pieces[i].text.push("{$name}") }
+            return
+        }
+        for k in 0..RIGHT_WORKS.len() { if right_work(r, k).holds(p) {
+            a.do_work(RIGHT_WORKS[k].0)
+            return
+        } }
+        let all = a.settings.pieces[i].traits(a.screen is .Play)
+        for k in 0..all.len() {
+            if !trait_row(r, k).holds(p) { continue }
+            let t = all[k]
+            if t is .Words | .Tone { a.start_trait(t) } else if t.range() is .Some(_) {
+                a.easel.tug = .Scrub(t)
+                a.easel.from = p
+                a.easel.moved = false
+                a.easel.starts = a.settings.pieces.clone()
+            } else { a.turn_trait(t, if right { -1 } else { 1 }) }
+        }
+        return
+    }
+    a.easel.from = p
+    a.easel.moved = false
+    a.easel.starts = a.settings.pieces.clone()
+    if i < a.settings.pieces.len() && !right {
+        let one = a.settings.pieces[i].clone()
+        if p.far(a.piece_corner(r, one, 1.0, 1.0, 0.0)) <= HANDLE + 5.0 {
+            a.easel.tug = .Size
+            return
+        }
+        if p.far(a.piece_corner(r, one, 0.0, -1.0, 24.0)) <= HANDLE + 5.0 {
+            a.easel.tug = .Turn
+            return
+        }
+    }
+    let under = a.piece_under(r)
+    let more = a.easel.bits & (SHIFT_BIT | CONTROL_BIT) != 0
+    if under == NOWHERE {
+        if !more { a.easel.picks = [] }
+        if right { return }
+        a.easel.had = a.easel.picks.clone()
+        a.easel.tug = .Net
+        return
+    }
+    if more && a.easel.picks.contains(under) {
+        a.easel.picks = [k for k in a.easel.picks if k != under]
+        return
+    }
+    if more { a.easel.picks.push(under) } else if !a.easel.picks.contains(under) { a.easel.picks = [under] } else {
+        let rest = [k for k in a.easel.picks if k != under]
+        rest.push(under)
+        a.easel.picks = move rest
+    }
+    if a.settings.pieces[under].layer == "field" || a.settings.pieces[under].layer == "play" { a.easel.layer = a.settings.pieces[under].layer.clone() }
+    if !right { a.easel.tug = .Move }
+}
+
+fn App.tug_piece(mut a: App, r: Room) needs { Mac } {
+    let to = a.pointer
+    let by = to.minus(a.easel.from)
+    if !a.easel.moved && by.length() < 2.0 { return }
+    a.easel.moved = true
+    let shift = a.easel.bits & SHIFT_BIT != 0
+    if a.easel.tug is .Net {
+        let (lo, hi) = (P { x: to.x.min(a.easel.from.x), y: to.y.min(a.easel.from.y) }, P { x: to.x.max(a.easel.from.x), y: to.y.max(a.easel.from.y) })
+        let picks = a.easel.had.clone()
+        for i in 0..a.settings.pieces.len() {
+            let p = a.settings.pieces[i]
+            let hub = a.ground(r, p.layer).hub(p)
+            if a.shows_layer(p) && hub.x >= lo.x && hub.x <= hi.x && hub.y >= lo.y && hub.y <= hi.y && !picks.contains(i) { picks.push(i) }
+        }
+        a.easel.picks = move picks
+        return
+    }
+    let i = a.easel.primary()
+    if i >= a.settings.pieces.len() || i >= a.easel.starts.len() { return }
+    let was = a.easel.starts[i].clone()
+    let g = a.ground(r, was.layer)
+    let hub = g.hub(was)
+    match a.easel.tug {
+        .Move => {
+            let step = by
+            if !shift {
+                let size = a.piece_size(r, was)
+                let box = Area { x: hub.x + by.x - size.x / 2.0, y: hub.y + by.y - size.y / 2.0, w: size.x, h: size.y }
+                let held = steadied(r, box)
+                step = P { x: by.x + held.x - box.x, y: by.y + held.y - box.y }
+            }
+            for k in a.easel.picks.clone() {
+                if k >= a.easel.starts.len() { continue }
+                let one = a.easel.starts[k].clone()
+                let under = a.ground(r, one.layer)
+                one.put_at(under, under.hub(one).plus(step))
+                a.settings.pieces[k] = move one
+            }
+        }
+        .Size => {
+            if was.kind == "box" {
+                let d = was.within(g, to)
+                let (w, h) = ((d.x.abs() * 2.0 / g.k).to_f64().clamp(1.0, 8000.0).round(), (d.y.abs() * 2.0 / g.k).to_f64().clamp(1.0, 8000.0).round())
+                let k = (w / was.wide).max(h / was.tall)
+                a.settings.pieces[i].wide = if shift { (was.wide * k).round() } else { w }
+                a.settings.pieces[i].tall = if shift { (was.tall * k).round() } else { h }
+            } else {
+                let k = (to.far(hub) / a.easel.from.far(hub).max(4.0)).to_f64()
+                a.settings.pieces[i].size = ((was.size * k * 100.0).round() / 100.0).clamp(LEAST_PIECE, MOST_PIECE)
+            }
+        }
+        .Turn => {
+            let d = to.minus(hub)
+            let turn = turned_round(d.y.atan2(d.x).to_f64() / std.f64.PI * 180.0 + 90.0)
+            let near = (turn / 45.0).round() * 45.0
+            a.settings.pieces[i].turn = turned_round(if shift { (turn / 15.0).round() * 15.0 } else if (turn - near).abs() < 3.0 { near } else { turn.round() })
+        }
+        .Scrub(t) => if t.range() is .Some((_, _, step)) {
+            let v = (real(was.says(t)) ?? 0.0) + (by.x / 2.0).round().to_f64() * step
+            let _ = a.settings.pieces[i].takes(t, told_number(v))
+        },
+        _ => {}
+    }
+}
+
+fn App.roll_easel(mut a: App, r: Room, t: Touch) needs { Mac } {
+    let i = a.easel.primary()
+    if i >= a.settings.pieces.len() || t.y == 0.0 { return }
+    if !a.easel.bare && easel_right(r).holds(a.pointer) {
+        let all = a.settings.pieces[i].traits(a.screen is .Play)
+        for k in 0..all.len() {
+            if !trait_row(r, k).holds(a.pointer) { continue }
+            if all[k].range() is .Some((_, _, step)) {
+                let v = (real(a.settings.pieces[i].says(all[k])) ?? 0.0) + (if t.y > 0.0 { step } else { -step })
+                let _ = a.settings.pieces[i].takes(all[k], told_number(v))
+            } else if !(all[k] is .Words | .Tone) { a.turn_trait(all[k], if t.y > 0.0 { -1 } else { 1 }) }
+        }
+    } else {
+        let k = (t.y * 0.004).exp().to_f64()
+        let p = a.settings.pieces[i].clone()
+        if p.kind == "box" {
+            p.wide = (p.wide * k).clamp(1.0, 8000.0)
+            p.tall = (p.tall * k).clamp(1.0, 8000.0)
+        } else { p.size = (p.size * k).clamp(LEAST_PIECE, MOST_PIECE) }
+        a.settings.pieces[i] = move p
+    }
+    a.mark_easel(true)
+}
+
+// A picture dropped on the editor is kept with the settings and becomes a piece where it was dropped.
+fn App.bring_piece(mut a: App, path: str) needs { Mac, std.sys.Fs } {
+    if !is_picture(path) {
+        a.say("this is not a picture")
+        return
+    }
+    let name = last_name(path)
+    if !is_safe(name) {
+        a.say("the name of this file cannot be used")
+        return
+    }
+    let dir = own_pictures(a.home)
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => {
+        a.say("cannot read $path")
+        return
+    } }
+    // Another picture with the same name keeps its file.
+    let n: u64 = 1
+    let to = name.clone()
+    while std.sys.Fs.exists("$dir/$to") ?? false {
+        let same = std.sys.Fs.read("$dir/$to") ?? []
+        if same == bytes { break }
+        n += 1
+        to = "$n-$name"
+    }
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { .. } => {
+        a.say("cannot write $dir")
+        return
+    } }
+    std.sys.Fs.write_atomic("$dir/$to", bytes) catch { std.sys.IoError { .. } => {
+        a.say("cannot write $dir/$to")
+        return
+    } }
+    let p = Extra { kind: "picture", layer: a.easel.layer.clone(), file: "@$to" }
+    p.put_at(a.ground(a.room, p.layer), a.pointer)
+    a.add_piece(move p)
+    a.mark_easel(false)
+}
+
+// Drawing
+
+fn App.draw_easel(a: App, mut c: Paint) needs { Mac } {
+    if !a.easel.open { return }
+    let r = c.room
+    let held = !(a.easel.tug is .None | .Scrub(_))
+    let inside = !a.easel.bare && (easel_left(r).holds(a.pointer) || (!a.easel.picks.is_empty() && easel_right(r).holds(a.pointer)))
+    let under = if held || inside { NOWHERE } else { a.piece_under(r) }
+    let i = a.easel.primary()
+    for k in 0..a.settings.pieces.len() {
+        let p = a.settings.pieces[k]
+        if !a.shows_layer(p) { continue }
+        let (size, hub, picked) = (a.piece_size(r, p), a.ground(r, p.layer).hub(p), a.easel.picks.contains(k))
+        let box = Area { x: hub.x - size.x / 2.0, y: hub.y - size.y / 2.0, w: size.x, h: size.y }.inset(-3.0)
+        c.warp = .Some(Stance { at: hub, turn: p.angle() })
+        c.frame(box, 4.0, faded(ROSE, if picked { 0.14 } else { 0.0 }), if picked { ROSE } else { faded(WHITE, if k == under { 0.9 } else { 0.35 }) }, if picked { 2.0 } else { 1.0 })
+        c.warp = .None
+    }
+    if i < a.settings.pieces.len() && !a.easel.bare && a.shows_layer(a.settings.pieces[i]) {
+        let p = a.settings.pieces[i]
+        let (corner, top, knob) = (a.piece_corner(r, p, 1.0, 1.0, 0.0), a.piece_corner(r, p, 0.0, -1.0, 3.0), a.piece_corner(r, p, 0.0, -1.0, 24.0))
+        let d = knob.minus(top)
+        c.bar(top, d.y.atan2(d.x), 0.0, d.length(), 1.5, ROSE)
+        for q in [corner, knob] {
+            c.disc(q, HANDLE, WHITE)
+            c.disc(q, HANDLE - 2.5, PINK)
+        }
+    }
+    if a.easel.tug is .Move && i < a.settings.pieces.len() {
+        let hub = a.ground(r, a.settings.pieces[i].layer).hub(a.settings.pieces[i])
+        if (hub.x - r.w / 2.0).abs() < 0.6 { c.plate(Area { x: r.w / 2.0 - 0.5, y: 0.0, w: 1.0, h: r.h }, 0.0, faded(ROSE, 0.8)) }
+        if (hub.y - r.h / 2.0).abs() < 0.6 { c.plate(Area { x: 0.0, y: r.h / 2.0 - 0.5, w: r.w, h: 1.0 }, 0.0, faded(ROSE, 0.8)) }
+    }
+    if a.easel.tug is .Net && a.easel.moved {
+        let f = a.easel.from
+        c.frame(Area { x: f.x.min(a.pointer.x), y: f.y.min(a.pointer.y), w: (f.x - a.pointer.x).abs(), h: (f.y - a.pointer.y).abs() }, 2.0, faded(WHITE, 0.1), faded(WHITE, 0.7), 1.0)
+    }
+    if a.easel.bare || held { return }
+    a.draw_easel_left(mut c)
+    if i < a.settings.pieces.len() { a.draw_easel_right(mut c, a.settings.pieces[i]) }
+}
+
+fn App.draw_work(a: App, mut c: Paint, area: Area, w: Craftwork, name: str) needs { Mac } {
+    let some = a.offers_work(w)
+    c.plate(area, 6.0, lit(if w is .Done { PINK } else { BRIGHT }, if some && area.holds(a.pointer) { 1.0 } else { 0.0 }))
+    c.write(name, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, 12.0, .Bold, if w is .Drop && some { BAD } else { faded(WHITE, if some { 1.0 } else { 0.35 }) }, 0.5)
+}
+
+fn App.draw_easel_left(a: App, mut c: Paint) needs { Mac } {
+    let box = easel_left(c.room)
+    c.shadow(box, 0.0, 16.0, 0x90000000, 0.0)
+    c.plate(box, 0.0, faded(BASE, 0.97))
+    c.write("Skin editor", P { x: 14.0, y: 20.0 }, 16.0, .Bold, WHITE, 0.0)
+    let skin = if a.settings.skin.is_empty() { "no skin" } else { a.settings.skin.clone() }
+    if a.easel.typing is .Some(.Skin) {
+        c.plate(Area { x: 8.0, y: 30.0, w: box.w - 16.0, h: 20.0 }, 5.0, BRIGHT)
+        c.write(fitted("${a.easel.text}|", 12.0, .Bold, box.w - 28.0), P { x: 14.0, y: 40.0 }, 12.0, .Bold, WHITE, 0.0)
+    } else { c.write(fitted(skin, 11.0, .Plain, box.w - 28.0), P { x: 14.0, y: 40.0 }, 11.0, .Plain, faded(WHITE, 0.65), 0.0) }
+    let seconds = second_widgets()
+    for i in 0..a.easel.adds() {
+        let row = add_row(i)
+        if i == NEW_PIECES.len() { c.write("A widget once more", P { x: 14.0, y: row.y - 10.0 }, 11.0, .Bold, faded(WHITE, 0.6), 0.0) }
+        if row.holds(a.pointer) { c.plate(row, 5.0, BRIGHT) }
+        c.write("+", P { x: row.x + 8.0, y: row.y + row.h / 2.0 }, 13.0, .Bold, ROSE, 0.5)
+        c.write(if i < NEW_PIECES.len() { NEW_PIECES[i].0.clone() } else { seconds[i - NEW_PIECES.len()].name.clone() }, P { x: row.x + 18.0, y: row.y + row.h / 2.0 }, 12.5, .Plain, WHITE, 0.0)
+    }
+    for i in 0..LEFT_WORKS.len() { a.draw_work(mut c, left_work(c.room, i), LEFT_WORKS[i].0, if LEFT_WORKS[i].0 is .Scrap && a.easel.sure { "Sure?" } else { LEFT_WORKS[i].1 }) }
+}
+
+fn App.draw_easel_right(a: App, mut c: Paint, p: Extra) needs { Mac } {
+    let r = c.room
+    let box = easel_right(r)
+    c.shadow(box, 0.0, 16.0, 0x90000000, 0.0)
+    c.plate(box, 0.0, faded(BASE, 0.97))
+    let name = match p.kind {
+        "text" => "Text",
+        "box" => "Box",
+        "picture" => "Picture",
+        _ => if widget_named(p.file) is .Some(w) { w.name.clone() } else { "Widget" },
+    }
+    c.write(if a.easel.picks.len() > 1 { "$name and ${a.easel.picks.len() - 1} more" } else { name }, P { x: box.x + 14.0, y: 22.0 }, 15.0, .Bold, WHITE, 0.0)
+    let all = p.traits(a.screen is .Play)
+    for i in 0..all.len() {
+        let (row, t) = (trait_row(r, i), all[i])
+        let (y, typed) = (row.y + row.h / 2.0, a.easel.typing == .Some(t))
+        c.plate(row, 5.0, if typed || row.holds(a.pointer) { BRIGHT } else { RAISED })
+        c.write(t.named(), P { x: row.x + 9.0, y }, 12.0, .Plain, faded(WHITE, 0.75), 0.0)
+        let end = row.x + row.w - 9.0
+        if t is .Tone && !typed {
+            c.plate(Area { x: end - 26.0, y: y - 7.0, w: 26.0, h: 14.0 }, 7.0, hex_colour(p.tone) ?? WHITE)
+            end -= 32.0
+        }
+        let room = row.w - measure(t.named(), 12.0, .Plain) - 34.0
+        let text = if typed { a.easel.text.clone() } else { p.says(t) }
+        // The end of a long text is what one sees while typing.
+        if typed { while measure(text, 12.5, .Bold) > room {
+            let cut: u64 = 0
+            for (at, _) in text.char_indices() { if cut == 0 { cut = at } }
+            if cut == 0 { break }
+            text = text[cut..].clone()
+        } }
+        c.write(fitted(text, 12.5, .Bold, room), P { x: end, y }, 12.5, .Bold, WHITE, 1.0)
+        if typed && (a.now * 1.6).fract() < 0.6 { c.plate(Area { x: end + 1.0, y: y - 7.0, w: 1.5, h: 14.0 }, 0.0, WHITE) }
+    }
+    if p.kind == "text" {
+        let low = chip_area(r, all.len(), 0)
+        c.write("Put in a fact", P { x: low.x + 6.0, y: low.y - 10.0 }, 11.0, .Bold, faded(WHITE, 0.6), 0.0)
+        for k in 0..MAP_FACTS.len() + SCORE_FACTS.len() {
+            let area = chip_area(r, all.len(), k)
+            let word = if k < MAP_FACTS.len() { MAP_FACTS[k].1.clone() } else { SCORE_FACTS[k - MAP_FACTS.len()].1.clone() }
+            c.plate(area, 9.0, lit(if k < MAP_FACTS.len() { RAISED } else { DEEP }, if area.holds(a.pointer) { 1.0 } else { 0.0 }))
+            c.write(word, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, 11.0, .Plain, WHITE, 0.5)
+        }
+    }
+    for i in 0..RIGHT_WORKS.len() { a.draw_work(mut c, right_work(r, i), RIGHT_WORKS[i].0, RIGHT_WORKS[i].1) }
+}
+
+// The files of a skin
+
+fn App.skin_named(a: App, name: str) -> Option<u64> {
+    for i in 0..a.library.skins.len() { if a.library.skins[i].name == name { return .Some(i) } }
+    .None
+}
+
+// Packs the skin with the layout one made for it. Bloosu takes the layout back from bloosu.json.
+fn App.export_skin(mut a: App) needs { Mac, std.sys.Fs } {
+    let .Some(i) = a.skin_named(a.settings.skin) else { return }
+    let to = a.pack_skin(a.library.skins[i].clone()) catch {
+        std.sys.IoError { path, .. } => {
+            a.say("cannot use $path")
+            return
+        }
+        _ => {
+            a.say("this skin is too large for an .osk file")
+            return
+        }
+    }
+    a.say("exported to $to")
+}
+
+fn App.pack_skin(a: App, s: Skin) -> str needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    let out = zip.Archive.new()
+    for name in s.files.keys_view() { if name != "bloosu.json" && !name.starts_with("bloosu-") { out.put(name, std.sys.Fs.read(s.files.lookup(name) ?? "")?, .Deflated)? } }
+    let worn = a.settings.worn("")
+    let packed: Vec<str> = []
+    for i in 0..worn.pieces.len() {
+        if !worn.pieces[i].file.starts_with("@") { continue }
+        let name = worn.pieces[i].file[1..].clone()
+        let to = plain("bloosu-$name")
+        if !packed.contains(name) {
+            let bytes = std.sys.Fs.read("${own_pictures(a.home)}/$name") catch { std.sys.IoError { .. } => continue }
+            out.put(to, bytes, .Deflated)?
+            packed.push(name.clone())
+        }
+        worn.pieces[i].file = to
+    }
+    out.put("bloosu.json", std.bytes.of_str(std.json.encode(worn)), .Deflated)?
+    let into = "${folder(a.home)}/exports"
+    std.sys.Fs.make_dir_all(into)?
+    let to = "$into/${bare_name(s.name)}.osk"
+    std.sys.Fs.write_atomic(to, out.to_bytes())?
+    to
+}
+
+// Takes the layout that came with an exported skin.
+fn App.take_packed(mut a: App) -> bool needs { std.sys.Fs } {
+    let .Some(path) = a.skin_files().lookup("bloosu.json") else { return false }
+    let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => return false }
+    let worn = std.json.decode<Outfit>(text) catch { std.json.Bad { .. } => return false }
+    a.settings.put_on(worn)
+    true
+}
+
+fn App.is_own_skin(a: App, s: Skin) -> bool { a.own_folder(s) is .Some(_) }
+
+// Opens the folder of the skin. A skin of osu! is copied first, because Bloosu does not let its files be changed.
+fn App.show_skin(mut a: App) needs { Mac, std.sys.Fs } {
+    let .Some(i) = a.skin_named(a.settings.skin) else { return }
+    let s = a.library.skins[i].clone()
+    if !a.is_own_skin(s) {
+        let .Some(name) = a.copy_skin(s) else { return }
+        a.say("made a copy to change: $name")
+    }
+    let .Some(now) = a.skin_named(a.settings.skin) else { return }
+    let .Some(dir) = a.own_folder(a.library.skins[now]) else { return }
+    Mac.reveal(dir)
+    a.edits_skin = true
+}
+
+// The folder in Skins that holds the files of a skin of one's own.
+fn App.own_folder(a: App, s: Skin) -> Option<str> {
+    let own = "${folder(a.home)}/Skins/"
+    for n in s.files.keys_view() {
+        let path = s.files.lookup(n) ?? ""
+        if !path.starts_with(own) { return .None }
+        let rest = path[own.len()..].clone()
+        let parts = rest.split("/")
+        let name = parts[0].clone()
+        return if is_safe(name) { .Some("$own$name") } else { .None }
+    }
+    .None
+}
+
+// Takes the files as they are now, after they were changed in another program.
+fn App.read_skin_again(mut a: App) needs { Mac, std.sys.Fs } {
+    let .Some(i) = a.skin_named(a.settings.skin) else { return }
+    let .Some(dir) = a.own_folder(a.library.skins[i]) else { return }
+    let .Some(now) = read_skin(dir) else { return }
+    let name = now.name.clone()
+    a.library.add_skin(now, dir)
+    if name != a.settings.skin { a.change_skin_to(name) }
+    a.wears_at = Mac.now()
+}
+
+fn App.rename_skin(mut a: App, name: str) needs { Mac, std.sys.Fs } {
+    if name.is_empty() || name == a.settings.skin { return }
+    let .Some(i) = a.skin_named(a.settings.skin) else { return }
+    let .Some(dir) = a.own_folder(a.library.skins[i]) else { return }
+    let to = "${folder(a.home)}/Skins/${bare_name(name)}"
+    if a.skin_named(name) is .Some(_) || (std.sys.Fs.exists(to) ?? true) {
+        a.say("there is a skin with this name")
+        return
+    }
+    let was = a.settings.skin.clone()
+    a.move_skin(a.library.skins[i], name, dir, to) catch { std.sys.IoError { path, .. } => {
+        a.say("cannot write $path")
+        return
+    } }
+    let .Some(made) = read_skin(to) else { return }
+    let called = made.name.clone()
+    a.library.skins = [s.clone() for s in a.library.skins if s.name != was]
+    a.library.add_skin(made, to)
+    a.change_skin_to(called)
+    a.settings.outfits = [o.clone() for o in a.settings.outfits if o.skin != was]
+    a.settings.laid = .Some(called)
+    a.keep()
+}
+
+fn App.move_skin(a: App, s: Skin, name: str, dir: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let _ = a
+    let ini = if s.files.lookup("skin.ini") is .Some(path) { loose_text(path) } else { "" }
+    let at = s.files.lookup("skin.ini") ?? "$dir/skin.ini"
+    std.sys.Fs.write_atomic(at, std.bytes.of_str(renamed_ini(ini, name)))?
+    std.sys.Fs.rename(dir, to)?
+}
+
+fn App.scrap_skin(mut a: App) needs { Mac, std.sys.Fs } {
+    let .Some(i) = a.skin_named(a.settings.skin) else { return }
+    let .Some(dir) = a.own_folder(a.library.skins[i]) else { return }
+    std.sys.Fs.remove_tree(dir) catch { std.sys.IoError { path, .. } => {
+        a.say("cannot delete $path")
+        return
+    } }
+    let was = a.settings.skin.clone()
+    a.close_easel()
+    a.library.skins = [s.clone() for s in a.library.skins if s.name != was]
+    a.settings.outfits = [o.clone() for o in a.settings.outfits if o.skin != was]
+    a.settings.laid = .None
+    a.settings.put_on(Settings {}.worn(""))
+    a.settings.skin = ""
+    a.wears_at = Mac.now()
+    a.keep()
+    a.say("deleted $was")
+}
+
+fn App.copy_skin(mut a: App, s: Skin) -> Option<str> needs { Mac, std.sys.Fs } {
+    let name = bare_name("${s.name} (copy)")
+    let dir = "${folder(a.home)}/Skins/$name"
+    if std.sys.Fs.exists(dir) ?? true {
+        a.settings.skin = name.clone()
+        a.change_skin_to(name)
+        return .Some(name)
+    }
+    a.write_skin(s, name, dir) catch { std.sys.IoError { path, .. } => {
+        a.say("cannot write $path")
+        return .None
+    } }
+    let .Some(made) = read_skin(dir) else { return .None }
+    let called = made.name.clone()
+    a.library.add_skin(made, dir)
+    a.change_skin_to(called)
+    .Some(called)
+}
+
+// The layout goes along with the copy.
+fn App.change_skin_to(mut a: App, name: str) needs { Mac, std.sys.Fs } {
+    let worn = a.settings.worn(name)
+    a.settings.skin = name.clone()
+    let kept = [o.clone() for o in a.settings.outfits if o.skin != name]
+    kept.push(worn)
+    a.settings.outfits = move kept
+    a.wears_at = Mac.now()
+    a.keep()
+}
+
+fn App.write_skin(a: App, s: Skin, name: str, dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let _ = a
+    for n in s.files.keys_view() {
+        if !is_safe(n) { continue }
+        let to = "$dir/$n"
+        std.sys.Fs.make_dir_all(std.path.parent(to) ?? dir)?
+        if n != "skin.ini" { std.sys.Fs.write_atomic(to, std.sys.Fs.read(s.files.lookup(n) ?? "")?)? }
+    }
+    std.sys.Fs.make_dir_all(dir)?
+    let ini = if s.files.lookup("skin.ini") is .Some(path) { loose_text(path) } else { "" }
+    std.sys.Fs.write_atomic("$dir/skin.ini", std.bytes.of_str(renamed_ini(ini, name)))?
+}
+
+// The same skin.ini with another name.
+pub fn renamed_ini(text: str, name: str) -> str {
+    let out = ""
+    let done = false
+    for line in text.lines() {
+        let (key, _) = pair(line)
+        if !done && std.text.ascii_lower_str(key) == "name" {
+            out.push("Name: $name\n")
+            done = true
+        } else { out.push("$line\n") }
+    }
+    if done { out } else { "[General]\nName: $name\n$out" }
+}

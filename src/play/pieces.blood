@@ -1,0 +1,294 @@
+namespace bloosu
+
+// Pieces one adds to a layout: text with facts about the map and the score, boxes, pictures, and second copies of the widgets.
+
+// The middle of a piece is kept (x, y) away from the point (ax, ay) of its ground, in 768ths of the height of the screen.
+@derive(Eq, std.Json) pub struct Extra {
+    kind: str = "text"
+    layer: str = "play"
+    ax: f64 = 0.5
+    ay: f64 = 0.5
+    x: f64 = 0.0
+    y: f64 = 0.0
+    pinned: bool = false
+    ox: f64 = 0.5
+    oy: f64 = 0.5
+    size: f64 = 1.0
+    wide: f64 = 400.0
+    tall: f64 = 80.0
+    turn: f64 = 0.0
+    flip: bool = false
+    flop: bool = false
+    tone: str = "FFFFFF"
+    clear: f64 = 1.0
+    round: f64 = 0.25
+    weight: u64 = 0
+    text: str = ""
+    file: str = ""
+}
+
+// What the pieces of a layer are laid out on, and how many points one unit is there.
+@derive(Copy) pub struct Ground { x: f32, y: f32, w: f32, h: f32, k: f32 }
+
+// A picture of the skin that a piece shows.
+pub struct Prop { name: str, id: u32 = PICTURES, pic: Pic = Pic {}, shrink: f32 = 1.0 }
+
+const PIECE_TEXT: f32 = 40.0
+const LEAST_PIECE: f64 = 0.05
+const MOST_PIECE: f64 = 20.0
+const MAP_FACTS: [(str, str); 14] = [
+    ("Title", "Title"), ("Artist", "Artist"), ("DifficultyName", "Difficulty"), ("Creator", "Creator"), ("Source", "Source"),
+    ("StarRating", "Stars"), ("CircleSize", "CS"), ("ApproachRate", "AR"), ("Accuracy", "OD"), ("HPDrain", "HP"),
+    ("BPM", "BPM"), ("Length", "Length"), ("RankedStatus", "Status"), ("MaxPP", "Most pp"),
+]
+const SCORE_FACTS: [(str, str); 14] = [
+    ("Username", "Player"), ("TotalScore", "Score"), ("MaxCombo", "Combo"), ("ScoreAccuracy", "Accuracy"), ("Date", "Date"), ("PP", "pp"), ("Rank", "Grade"), ("Mods", "Mods"),
+    ("Perfect", "Perfect"), ("Great", "Great"), ("Good", "Good"), ("Ok", "Ok"), ("Meh", "Meh"), ("Miss", "Misses"),
+]
+
+pub fn Ground.hub(g: Ground, p: Extra) -> P { P { x: g.x + g.w * p.ax.to_f32() + p.x.to_f32() * g.k, y: g.y + g.h * p.ay.to_f32() + p.y.to_f32() * g.k } }
+
+// Moves the middle of the piece there. The nearest of nine points keeps it, unless one was chosen.
+pub fn Extra.put_at(mut p: Extra, g: Ground, to: P) {
+    let (x, y) = (to.x.clamp(g.x.min(0.0), g.x * 2.0 + g.w), to.y.clamp(g.y.min(0.0), g.y * 2.0 + g.h))
+    if !p.pinned {
+        p.ax = third(((x - g.x) / g.w.max(1.0)).clamp(0.0, 1.0)).to_f64()
+        p.ay = third(((y - g.y) / g.h.max(1.0)).clamp(0.0, 1.0)).to_f64()
+    }
+    p.x = ((x - g.x - g.w * p.ax.to_f32()) / g.k).to_f64()
+    p.y = ((y - g.y - g.h * p.ay.to_f32()) / g.k).to_f64()
+}
+
+fn Extra.angle(p: Extra) -> f32 { (p.turn / 180.0 * std.f64.PI).to_f32() }
+
+// Where a point of the screen is from the middle of the piece, before it was turned.
+pub fn Extra.within(p: Extra, g: Ground, at: P) -> P {
+    let d = at.minus(g.hub(p))
+    let (sin, cos) = (p.angle().sin(), p.angle().cos())
+    P { x: d.x * cos + d.y * sin, y: d.y * cos - d.x * sin }
+}
+
+// Puts facts in the place of their names in braces. A name nobody knows stays.
+pub fn braced(text: str, tell: str -> Option<str>) -> str {
+    let out = ""
+    let rest = text.clone()
+    loop {
+        let from = rest.find("{") catch { NotFound => break }
+        let size = rest[from..].find("}") catch { NotFound => break }
+        out.push(rest[..from])
+        let name = rest[from + 1..from + size].clone()
+        if tell(name) is .Some(one) { out.push(one) } else { out.push("{$name}") }
+        rest = rest[from + size + 1..].clone()
+    }
+    out.push(rest)
+    out
+}
+
+fn App.ground(a: App, r: Room, layer: str) -> Ground {
+    if layer == "field" {
+        let f = a.play.field(r, 0.0)
+        return Ground { x: f.x, y: f.y, w: 512.0 * f.k, h: 384.0 * f.k, k: f.k }
+    }
+    Ground { x: 0.0, y: 0.0, w: r.w, h: r.h, k: r.h / 768.0 }
+}
+
+fn App.plays_now(a: App) -> bool { a.screen is .Play | .Results }
+
+// One fact about the map or the score, by the name it has in osu!lazer.
+fn App.fact_named(a: App, name: str) -> Option<str> needs { Mac } {
+    if a.library.songs.is_empty() { return .None }
+    let song = a.library.songs[a.song]
+    let chart = song.charts[a.chart]
+    let rate = if a.plays_now() { a.play.game.map.mods.rate() } else { a.mods.rate() }
+    match name {
+        "Title" => return .Some(song.called(a.settings.native)),
+        "Artist" => return .Some(song.sung_by(a.settings.native)),
+        "DifficultyName" => return .Some(chart.name.clone()),
+        "Creator" => return .Some(song.mapper.clone()),
+        "Source" => return .Some(song.source.clone()),
+        "Length" => return .Some(clock(chart.length / rate)),
+        "BPM" => return .Some(fixed(chart.bpm * rate, 0)),
+        "RankedStatus" => return .Some(status_label(chart.status).name.clone()),
+        "StarRating" => return .Some(fixed(if a.plays_now() && a.play.strength.stars > 0.0 { a.play.strength.stars } else { a.stars_of(chart) }, 2)),
+        "MaxPP" => return .Some(if a.plays_now() { fixed(a.play.strength.most(a.play.game.map), 0) } else { a.most_pp(chart).replace(" pp", "") }),
+        _ => {}
+    }
+    if a.plays_now() {
+        if a.play.game.map.hard_fact(name) is .Some(v) { return .Some(v) }
+        return a.score_fact(name)
+    }
+    if a.map is .Some(m) { if m.hard_fact(name) is .Some(v) { return .Some(v) } }
+    for (one, _) in SCORE_FACTS { if one == name { return .Some("–") } }
+    .None
+}
+
+fn Beatmap.hard_fact(m: Beatmap, name: str) -> Option<str> {
+    let v = match name {
+        "CircleSize" => m.size,
+        "ApproachRate" => m.approach,
+        "Accuracy" => m.hard,
+        "HPDrain" => m.drain,
+        _ => return .None,
+    }
+    .Some(told_number((v.to_f64() * 100.0).round() / 100.0))
+}
+
+fn App.score_fact(a: App, name: str) -> Option<str> needs { Mac } {
+    let g = a.play.game
+    let t = g.score.tally
+    let n = match name {
+        "Username" => return .Some(if a.player.is_empty() { "You" } else { a.player.clone() }),
+        "TotalScore" => return .Some(grouped(g.total())),
+        "MaxCombo" => return .Some("${g.score.best}x"),
+        "ScoreAccuracy" => return .Some("${fixed(g.score.accuracy() * 100.0, 2)}%"),
+        "Date" => return .Some(day_of(a.today, a.today, Mac.zone())),
+        "PP" => return .Some(fixed(a.play.pp, 0)),
+        "Rank" => return .Some(g.score.grade()),
+        "Mods" => return .Some(g.map.mods.names()),
+        "Perfect" => t.perfect,
+        "Great" => t.great,
+        "Good" => t.good,
+        "Ok" => t.ok,
+        "Meh" => t.meh,
+        "Miss" => t.miss,
+        _ => return .None,
+    }
+    .Some("$n")
+}
+
+// A piece from osu!lazer may be held by its edge. Once its size is known it is held by its middle.
+fn App.centre_piece(a: App, r: Room, p: Extra) -> Extra needs { Mac } {
+    let out = p.clone()
+    let (size, g) = (a.piece_size(r, p), a.ground(r, p.layer))
+    let d = P { x: (0.5 - p.ox.to_f32()) * size.x, y: (0.5 - p.oy.to_f32()) * size.y }
+    let (sin, cos) = (p.angle().sin(), p.angle().cos())
+    out.x += ((d.x * cos - d.y * sin) / g.k).to_f64()
+    out.y += ((d.x * sin + d.y * cos) / g.k).to_f64()
+    out.ox = 0.5
+    out.oy = 0.5
+    out
+}
+
+fn App.piece_text(a: App, p: Extra) -> str needs { Mac } { if p.text.contains("{") { braced(p.text, { name => a.fact_named(name) }) } else { p.text.clone() } }
+
+fn piece_weight(n: u64) -> Weight { if n == 0 { .Plain } else if n == 1 { .Bold } else { .Round } }
+
+fn App.prop(a: App, name: str) -> Prop {
+    for p in a.props { if p.name == name { return p.clone() } }
+    Prop { name: name.clone() }
+}
+
+fn widget_named(key: str) -> Option<Widget> {
+    for w in WIDGETS { if w.key == key { return .Some(w.clone()) } }
+    .None
+}
+
+// How wide and tall a piece is on the screen before it is turned.
+fn App.piece_size(a: App, r: Room, p: Extra) -> P needs { Mac } {
+    let g = a.ground(r, p.layer)
+    let k = g.k * p.size.to_f32()
+    match p.kind {
+        "box" => P { x: p.wide.to_f32() * g.k, y: p.tall.to_f32() * g.k },
+        "picture" => {
+            let one = a.prop(p.file)
+            if one.pic.w <= 0.0 { P { x: 80.0 * k, y: 80.0 * k } } else { P { x: one.pic.w * one.shrink * k, y: one.pic.h * one.shrink * k } }
+        }
+        "part" => {
+            let .Some(w) = widget_named(p.file) else { return P { x: 40.0, y: 20.0 } }
+            let box = a.play.own_area(r, a.play.album.look, a.settings, w.id, p.size.to_f32())
+            P { x: box.w, y: box.h }
+        }
+        _ => {
+            let text = a.piece_text(p)
+            P { x: measure(text, PIECE_TEXT * k, piece_weight(p.weight)).max(12.0), y: PIECE_TEXT * k * 1.1 }
+        }
+    }
+}
+
+fn App.draw_extras(a: App, mut c: Paint, layer: str, at: f64) needs { Mac } {
+    for p in a.settings.pieces { if p.layer == layer { a.draw_extra(mut c, p, at) } }
+}
+
+fn App.draw_extra(a: App, mut c: Paint, p: Extra, at: f64) needs { Mac } {
+    let g = a.ground(c.room, p.layer)
+    let hub = g.hub(p)
+    let size = a.piece_size(c.room, p)
+    let box = Area { x: hub.x - size.x / 2.0, y: hub.y - size.y / 2.0, w: size.x, h: size.y }
+    let (veil, slide) = (c.veil, c.slide)
+    c.veil = veil * p.clear.clamp(0.0, 1.0).to_f32()
+    let tone = hex_colour(p.tone) ?? WHITE
+    if p.turn != 0.0 || p.flip || p.flop { c.warp = .Some(Stance { at: hub.plus(slide), x: if p.flip { -1.0 } else { 1.0 }, y: if p.flop { -1.0 } else { 1.0 }, turn: p.angle() }) }
+    match p.kind {
+        "box" => c.plate(box, p.round.clamp(0.0, 0.5).to_f32() * size.x.min(size.y), tone),
+        "picture" => {
+            let one = a.prop(p.file)
+            if one.pic.w > 0.0 { c.picture(one.pic, hub, one.shrink * g.k * p.size.to_f32(), 0.0, tone, false) } else if a.easel.open {
+                c.frame(box, 6.0, 0x40000000, WHITE, 1.5)
+                c.write(if p.file.is_empty() { "no picture" } else { "missing" }, hub, 12.0, .Bold, WHITE, 0.5)
+            }
+        }
+        "part" => if widget_named(p.file) is .Some(w) && a.play.suits(w) {
+            let k = p.size.to_f32()
+            let own = a.play.own_area(c.room, a.play.album.look, a.settings, w.id, k)
+            c.slide = slide.plus(P { x: box.x - own.x, y: box.y - own.y })
+            c.tone = tone
+            a.play.draw_gadget(mut c, a.play.album.look, a.settings, w.id, k, 0, at)
+            c.tone = WHITE
+        },
+        _ => c.write(a.piece_text(p), hub, PIECE_TEXT * g.k * p.size.to_f32(), piece_weight(p.weight), tone, 0.5),
+    }
+    c.warp = .None
+    c.slide = slide
+    c.veil = veil
+}
+
+fn own_pictures(home: str) -> str { "${folder(home)}/pictures" }
+
+// Loads the pictures the pieces show. Those of a name with @ were dropped on the editor.
+fn App.mind_props(mut a: App) needs { Mac } {
+    for i in 0..a.settings.pieces.len() {
+        if a.settings.pieces[i].kind != "picture" || a.settings.pieces[i].file.is_empty() { continue }
+        let name = a.settings.pieces[i].file.clone()
+        let known = false
+        for p in a.props { known = known || p.name == name }
+        if known { continue }
+        let one = Prop { name: name.clone() }
+        if name.starts_with("@") { one.id = Mac.picture_later("${own_pictures(a.home)}/${name[1..]}", WIDEST) } else {
+            let files = a.skin_files()
+            let sharp = if name.ends_with(".png") { "${name[..name.len() - 4]}@2x.png" } else { "" }
+            if files.lookup(sharp) is .Some(path) {
+                one.shrink = 0.5
+                one.id = Mac.picture_later(path, WIDEST)
+            } else if files.lookup(name) is .Some(path) { one.id = Mac.picture_later(path, WIDEST) }
+        }
+        a.props.push(move one)
+    }
+    let size = Room {}
+    for i in 0..a.props.len() {
+        if a.props[i].id >= PICTURES || a.props[i].pic.w > 0.0 { continue }
+        if Mac.picture_ready(a.props[i].id, mut size) != 1 { continue }
+        a.props[i].pic = Pic { id: a.props[i].id, w: size.w, h: size.h }
+        for k in 0..a.settings.pieces.len() {
+            let p = a.settings.pieces[k].clone()
+            if p.kind == "picture" && p.file == a.props[i].name && (p.ox != 0.5 || p.oy != 0.5) { a.settings.pieces[k] = a.centre_piece(a.room, p) }
+        }
+    }
+}
+
+// The pictures of a map and of the look of osu!stable are let go from the end, and take the ones loaded after them along.
+fn App.spare_props(mut a: App) {
+    let least = std.num.min(a.play.album.first, a.suit.first)
+    a.props = [p.clone() for p in a.props if p.id < least]
+}
+
+fn App.draw_play_pieces(a: App, mut c: Paint, at: f64) needs { Mac } {
+    if a.settings.pieces.is_empty() { return }
+    c.veil = a.play.arrived()
+    a.draw_extras(mut c, "field", at)
+    c.veil = a.play.dash_seen(a.settings, at)
+    if c.veil > 0.0 { a.draw_extras(mut c, "play", at) }
+    c.veil = 1.0
+}
+
+// Where the editor of the pieces opens.
+fn App.may_paint(a: App) -> bool { !a.retro() && a.panel is .None && a.slip is .None && ((a.screen is .Play && a.halt is .Menu) || a.screen is .Results || (a.screen is .Select && !a.library.songs.is_empty())) }

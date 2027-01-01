@@ -96,6 +96,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - a layout of your own during play: move, resize or hide the score, accuracy, combo, pp, unstable rate, mods, health,
   progress as a line or a circle, hit errors, pressed keys, hit counts, longest combo, beats per minute, clicks per
   second and the leaderboard. Each skin keeps its own layout. Pause and choose edit layout. It is for the lazer look; the hit errors and the combo of mania stay with the lanes
+- a skin editor: text with facts about the map and the score, boxes, pictures (drop one on the window) and second copies of
+  the widgets, on the screen, the playfield, the song list or the results. Cmd+Shift+S opens it, Ctrl on a PC; or press Add… in the layout.
+  It also exports the skin with your layout, makes a copy to change, renames and deletes. Changed files are read when you come back.
 - the layout your skin has in osu!lazer: taken on the first start, and again whenever you press From skin in the layout
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
@@ -197,6 +200,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
 | when paused: E | edit the layout |
 | in the layout: arrows, − and =, H, R, T | move by 1 point, resize, hide, put back, turn the hit errors |
+| in the skin editor: Cmd+Z, C, X, V, D, A, arrows, Tab, Delete | undo, copy, cut, paste, double, pick all, move, hide the panels, delete |
 | on the results: F2 | save the replay as an `.osr` file |
 | on the results: S, or click the grade | the statistics |
 

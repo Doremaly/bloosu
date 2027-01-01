@@ -1472,6 +1472,19 @@ void bc_browse(const uint8_t *url, size_t len) {
     free(to);
 }
 
+// Opens a folder in the file manager of the system.
+void bc_reveal(const uint8_t *path, size_t len) {
+    char *to = calloc(len * 3 + 9, 1), *at = to + sprintf(to, path[0] == '/' ? "file://" : "file:///");
+    for (size_t i = 0; i < len; i++) {
+        uint8_t b = path[i];
+        if ((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || strchr("/-_.:", b)) *at++ = (char)b;
+        else if (b == '\\') *at++ = '/';
+        else at += sprintf(at, "%%%02X", b);
+    }
+    SDL_OpenURL(to);
+    free(to);
+}
+
 uint64_t bc_dropped(uint8_t *out, size_t len) {
     if (!g.brought_len) return 0;
     char *path = g.brought[0];

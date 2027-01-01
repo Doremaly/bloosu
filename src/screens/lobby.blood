@@ -75,6 +75,11 @@ fn App.draw_load(a: App, mut c: Paint) needs { Mac } {
 fn App.draw_lobby(a: App, mut c: Paint) needs { Mac } {
     a.draw_backdrop(mut c)
     if a.flow.select > 0.01 && !a.library.songs.is_empty() { a.draw_select(mut c) }
+    if a.flow.select > 0.01 && !a.retro() && !a.settings.pieces.is_empty() {
+        c.veil = a.flow.select
+        a.draw_extras(mut c, "songs", 0.0)
+        c.veil = 1.0
+    }
     a.draw_load(mut c)
     a.draw_waves(mut c)
     if a.flow.menu > 0.01 { a.draw_menu(mut c) }

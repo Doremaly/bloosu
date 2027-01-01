@@ -1,15 +1,16 @@
 namespace bloosu
 
 // What a layout is made of, kept apart for each skin as in osu!lazer.
-@derive(std.Json) pub struct Outfit { skin: str = "", shown: Vec<str> = [], places: Vec<Placed> = [], error_size: f64 = 1.0 }
+@derive(std.Json) pub struct Outfit { skin: str = "", shown: Vec<str> = [], places: Vec<Placed> = [], pieces: Vec<Extra> = [], error_size: f64 = 1.0 }
 
 // The pressed keys and the leaderboard are switched for all skins at once, as in osu!lazer.
 fn Widget.roams(w: Widget) -> bool { !(w.id is .Keys | .Rivals) }
 
-fn Settings.worn(s: Settings, skin: str) -> Outfit { Outfit { skin: skin.clone(), shown: [w.key.clone() for w in WIDGETS if s.value(w.shows) != 0.0], places: s.places.clone(), error_size: s.error_size } }
+fn Settings.worn(s: Settings, skin: str) -> Outfit { Outfit { skin: skin.clone(), shown: [w.key.clone() for w in WIDGETS if s.value(w.shows) != 0.0], places: s.places.clone(), pieces: s.pieces.clone(), error_size: s.error_size } }
 
 fn Settings.put_on(mut s: Settings, o: Outfit) {
     s.places = o.places.clone()
+    s.pieces = o.pieces.clone()
     s.error_size = o.error_size
     for w in WIDGETS { if w.roams() { s.put(w.shows, if o.shown.contains(w.key) { 1.0 } else { 0.0 }) } }
 }

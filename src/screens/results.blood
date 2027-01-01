@@ -297,6 +297,9 @@ fn App.draw_results(a: App, mut c: Paint, now: f64) needs { Mac } {
     if !a.watches() { c.foot_button(1, ICON_EYE, "watch", 0xFF66CCFF, a.warm[SPOT_WATCH], a.heat(SPOT_WATCH).flash, false) }
     if !mods.watched() { c.foot_button(a.save_place(), ICON_DOWN, "export", 0xFFB2FF66, a.warm[SPOT_SAVE], a.heat(SPOT_SAVE).flash, false) }
     c.slide = P {}
+    c.veil = arrives(gone, 0.4, 0.6)
+    a.draw_extras(mut c, "results", now)
+    c.veil = 1.0
 }
 
 fn App.touch_results(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {

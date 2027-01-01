@@ -60,6 +60,7 @@ extern service Mac {
     fn fetch(url: [u8], path: [u8]) -> u32 = "bc_fetch";
     fn fetched(id: u32) -> f64 = "bc_fetched";
     fn browse(url: [u8]) = "bc_browse";
+    fn reveal(path: [u8]) = "bc_reveal";
     fn pick(folder: u32) = "bc_pick";
     fn full(on: u32) -> u32 = "bc_full";
     fn zoom(k: f32) = "bc_zoom";
@@ -128,7 +129,7 @@ const SLANT: f32 = 0.2
 
 @derive(Copy) pub struct Area { x: f32, y: f32, w: f32, h: f32 }
 
-pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, dim: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None, tilt: f32 = 0.0 }
+pub struct Paint { items: Vec<Inst> = [], room: Room = Room {}, veil: f32 = 1.0, dim: f32 = 1.0, slide: P = P {}, warp: Option<Stance> = .None, tilt: f32 = 0.0, tone: u32 = WHITE }
 
 pub fn Area.holds(a: Area, p: P) -> bool { p.x >= a.x && p.x < a.x + a.w && p.y >= a.y && p.y < a.y + a.h }
 
@@ -142,6 +143,12 @@ pub fn faded(colour: u32, alpha: f32) -> u32 {
 }
 
 fn dimmed(colour: u32, k: f32) -> u32 { (colour & 0xFF000000) | (mixed(0, colour, k) & 0xFFFFFF) }
+
+fn tinted(colour: u32, tone: u32) -> u32 {
+    let out = colour & 0xFF000000
+    for s in [0u32, 8, 16] { out |= (((colour >> s) & 255) * ((tone >> s) & 255) / 255) << s }
+    out
+}
 
 pub fn mixed(a: u32, b: u32, k: f32) -> u32 {
     let out: u32 = 0
@@ -159,6 +166,7 @@ pub fn Paint.start(mut p: Paint) needs { Mac } {
     p.slide = P {}
     p.warp = .None
     p.tilt = 0.0
+    p.tone = WHITE
     Mac.size(mut p.room)
 }
 
@@ -169,6 +177,10 @@ fn Paint.put(mut p: Paint, i: Inst) {
     if p.dim < 1.0 {
         inst.fill = dimmed(inst.fill, p.dim)
         inst.edge = dimmed(inst.edge, p.dim)
+    }
+    if p.tone != WHITE {
+        inst.fill = tinted(inst.fill, p.tone)
+        inst.edge = tinted(inst.edge, p.tone)
     }
     inst.x += p.slide.x
     inst.y += p.slide.y

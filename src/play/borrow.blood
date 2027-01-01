@@ -60,6 +60,82 @@ fn Loan.hear(mut l: Loan, list: std.json.Cursor, own: bool) fails { std.json.Bad
     }
 }
 
+const LAZER_FACTS: [str; 14] = ["CircleSize", "HPDrain", "Accuracy", "ApproachRate", "StarRating", "Title", "Artist", "DifficultyName", "Creator", "Length", "RankedStatus", "BPM", "Source", "MaxPP"]
+const LAZER_MAKES: [str; 5] = ["TextElement", "BeatmapAttributeText", "PlayerName", "BoxElement", "SkinnableSprite"]
+
+fn bare_hex(text: str) -> str {
+    let out = text.replace("#", "")
+    if out.len() >= 6 && out.is_char_boundary(6) && hex_colour(out[..6]) is .Some(c) { hex_told(c) } else { "FFFFFF" }
+}
+
+// The name of the fact that a piece of osu!lazer with one fact shows, and its label.
+fn fact_of_lazer(c: std.json.Cursor) -> (str, str) fails { std.json.Bad } {
+    let name = "StarRating"
+    if c.get_field("attribute")? is .Some(v) {
+        if v.kind()? is .Str { name = v.as_str()? } else {
+            let n = v.as_i64()?
+            if n >= 0 && n < 14 { name = LAZER_FACTS[n.to_u64()].clone() }
+        }
+    }
+    for (one, label) in MAP_FACTS { if one == name { return (name, label.clone()) } }
+    (name.clone(), name)
+}
+
+// Text, boxes and pictures of a layout made in osu!lazer.
+fn lazer_piece(one: std.json.Cursor, name: str, layer: str) -> Extra fails { std.json.Bad } {
+    let (from, origin, at, scale) = (anchored(one.field("Anchor")?.as_i64()?), anchored(one.field("Origin")?.as_i64()?), spot_of(one.field("Position")?)?, spot_of(one.field("Scale")?)?)
+    let turn = one.field("Rotation")?.as_f64()?
+    let p = Extra {
+        layer: layer.clone(), ax: from.x.to_f64(), ay: from.y.to_f64(), x: at.x.to_f64().clamp(-8000.0, 8000.0), y: at.y.to_f64().clamp(-8000.0, 8000.0), ox: origin.x.to_f64(), oy: origin.y.to_f64(),
+        size: scale.y.abs().to_f64().clamp(LEAST_PIECE, MOST_PIECE), turn: turned_round(turn.clamp(-3600.0, 3600.0)), flip: scale.x < 0.0, flop: scale.y < 0.0,
+    }
+    let .Some(own) = one.get_field("Settings")? else { return p }
+    if name == "BoxElement" {
+        p.kind = "box"
+        p.wide = ((one.opt_f64("Width")? ?? 400.0) * scale.x.abs().to_f64()).clamp(1.0, 8000.0)
+        p.tall = ((one.opt_f64("Height")? ?? 80.0) * scale.y.abs().to_f64()).clamp(1.0, 8000.0)
+        p.size = 1.0
+        p.round = (own.opt_f64("corner_radius")? ?? 0.25).clamp(0.0, 0.5)
+        p.tone = bare_hex(own.opt_str("accent_colour")? ?? "")
+        return p
+    }
+    if name == "SkinnableSprite" {
+        p.kind = "picture"
+        p.file = std.text.ascii_lower_str(own.opt_str("sprite_name")? ?? "")
+        p.clear = (own.opt_f64("opacity")? ?? 1.0).clamp(0.01, 1.0)
+        return p
+    }
+    p.tone = bare_hex(own.opt_str("text_colour")? ?? "")
+    if own.get_field("text_weight")? is .Some(w) { if !(w.kind()? is .Str) && w.as_f64()? >= 600.0 { p.weight = 1 } }
+    if own.get_field("font")? is .Some(f) { if !(f.kind()? is .Str) && f.as_f64()? == 0.0 { p.weight = 2 } }
+    p.text = match name {
+        "TextElement" => own.opt_str("text")? ?? "Circles!",
+        "PlayerName" => "{Username}",
+        _ => {
+            let (fact, label) = fact_of_lazer(own)?
+            (own.opt_str("template")? ?? "{Label}: {Value}").replace("{Label}", label).replace("{Value}", "{$fact}")
+        }
+    }
+    p
+}
+
+// The pieces of one layer, those for all modes first.
+pub fn lazer_pieces(text: str, mode: str, layer: str) -> Vec<Extra> fails { std.json.Bad } {
+    let out: Vec<Extra> = []
+    let info = std.json.Cursor.new(std.bytes.of_str(text)).field("DrawableInfo")?
+    for key in ["global", mode.clone()] {
+        let .Some(list) = info.get_field(key)? else { continue }
+        let left = list
+        while left.next_elem()? is .Some(one) {
+            let full = one.field("Type")?.as_str()?.split(",")[0]
+            let parts = full.split(".")
+            let name = parts[parts.len() - 1]
+            if LAZER_MAKES.to_vec().contains(name) { out.push(lazer_piece(one, name, layer)?) }
+        }
+    }
+    out
+}
+
 pub fn Loan.told(text: str, mode: str) -> Loan fails { std.json.Bad } {
     let out = Loan {}
     let info = std.json.Cursor.new(std.bytes.of_str(text)).field("DrawableInfo")?
@@ -135,8 +211,36 @@ pub fn Play.borrow(p: Play, r: Room, look: Look, mut o: Settings, l: Loan) needs
 
 fn App.layout_file(a: App) -> Option<str> { a.skin_files().lookup("mainhudcomponents.json") }
 
+const LAZER_LAYERS: [(str, str); 4] = [("play", "mainhudcomponents.json"), ("field", "playfield.json"), ("songs", "songselect.json"), ("results", "results.json")]
+
+// Takes the text, boxes and pictures that the skin has on these layers in osu!lazer. Says whether there are any.
+fn App.borrow_pieces(mut a: App, r: Room, layers: [str]) -> bool needs { Mac, std.sys.Fs } {
+    let mode = if a.play.game.map.lanes > 0 { "mania" } else { ["osu", "taiko", "fruits", "mania"][std.num.min(a.play.game.map.mode, 3)] }
+    let all: Vec<Extra> = []
+    let sizes: Vec<Extra> = []
+    for (layer, file) in LAZER_LAYERS {
+        if !layers.to_vec().contains(layer) { continue }
+        let .Some(path) = a.skin_files().lookup(file) else { continue }
+        let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
+        let found = lazer_pieces(text, mode, layer) catch { std.json.Bad { .. } => continue }
+        for p in found { sizes.push(p.clone()) }
+    }
+    for p in sizes { if p.kind == "picture" { all.push(p.clone()) } else { all.push(a.centre_piece(r, p)) } }
+    if all.is_empty() { return false }
+    a.settings.pieces = [p.clone() for p in a.settings.pieces if !layers.to_vec().contains(p.layer)]
+    for p in all { a.settings.pieces.push(p.clone()) }
+    a.props = []
+    true
+}
+
 // Takes the layout that the skin has in osu!lazer.
 fn App.borrow_layout(mut a: App, r: Room) -> bool needs { Mac, std.sys.Fs } {
+    let some = a.borrow_pieces(r, ["play", "field"])
+    if some { a.keep() }
+    a.borrow_widgets(r) || some
+}
+
+fn App.borrow_widgets(mut a: App, r: Room) -> bool needs { Mac, std.sys.Fs } {
     let .Some(path) = a.layout_file() else { return false }
     let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => return false }
     let loan = Loan.told(text, if a.play.game.map.lanes > 0 { "mania" } else { "osu" }) catch { std.json.Bad { .. } => return false }

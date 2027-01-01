@@ -4,9 +4,9 @@ namespace bloosu
 
 pub struct Desk { picked: u64 = NOWHERE, haul: Option<Tow> = .None, bare: bool = false, sure: Option<Errand> = .None }
 
-@derive(Copy, Eq) enum Errand { Reset, Skin, Done }
+@derive(Copy, Eq) enum Errand { Reset, Skin, Pieces, Done }
 
-const ERRANDS: [Errand; 3] = [.Reset, .Skin, .Done]
+const ERRANDS: [Errand; 4] = [.Reset, .Skin, .Pieces, .Done]
 
 const KEY_E: u32 = 14
 const KEY_R: u32 = 15
@@ -57,8 +57,8 @@ fn desk_line(r: Room, i: u64) -> Area {
 
 fn desk_button(r: Room, i: u64) -> Area {
     let box = desk_area(r)
-    let w = (box.w - 36.0) / 3.0
-    Area { x: box.x + 10.0 + i.to_f32() * (w + 8.0), y: box.y + box.h - 44.0, w, h: 34.0 }
+    let w = (box.w - 38.0) / 4.0
+    Area { x: box.x + 10.0 + i.to_f32() * (w + 6.0), y: box.y + box.h - 44.0, w, h: 34.0 }
 }
 
 fn App.box_of(a: App, r: Room, i: u64) -> Area needs { Mac } { a.play.part_box(r, a.play.album.look, a.settings, WIDGETS[i]) }
@@ -132,6 +132,7 @@ fn App.runs(mut a: App, e: Errand, r: Room) needs { Mac, std.sys.Fs } {
     match e {
         .Reset => { a.settings.places = [] }
         .Skin => if !a.borrow_layout(r) { a.say("the layout of this skin cannot be read") },
+        .Pieces => a.open_easel(),
         .Done => a.close_desk(),
     }
 }
@@ -140,7 +141,7 @@ fn App.offers_errand(a: App, e: Errand) -> bool {
     match e {
         .Reset => !a.settings.places.is_empty(),
         .Skin => a.layout_file().is_some(),
-        .Done => true,
+        .Pieces | .Done => true,
     }
 }
 
@@ -169,7 +170,7 @@ fn App.click_desk(mut a: App, r: Room) needs { Mac, std.sys.Fs } {
         let e = ERRANDS[i]
         if !desk_button(r, i).holds(a.pointer) { continue }
         if !a.offers_errand(e) { return }
-        if e is .Done || sure == .Some(e) || a.settings.places.is_empty() { a.runs(e, r) } else { a.desk.sure = .Some(e) }
+        if e is .Done | .Pieces || sure == .Some(e) || a.settings.places.is_empty() { a.runs(e, r) } else { a.desk.sure = .Some(e) }
         return
     }
     for i in 0..WIDGETS.len() {
@@ -242,7 +243,7 @@ fn App.touch_desk(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 }
 
 fn App.draw_desk(a: App, mut c: Paint) needs { Mac } {
-    if !(a.halt is .Layout) { return }
+    if !(a.halt is .Layout) || a.easel.open { return }
     let r = c.room
     let held = a.desk.haul.is_some()
     let inside = !a.desk.bare && !held && desk_area(r).holds(a.pointer)
@@ -300,6 +301,6 @@ fn App.draw_desk_list(a: App, mut c: Paint) needs { Mac } {
         let (some, sure) = (a.offers_errand(e), a.desk.sure == .Some(e))
         let tone = if e is .Done { PINK } else if sure { BAD } else { BRIGHT }
         c.plate(area, 8.0, lit(tone, if some && area.holds(a.pointer) { 1.0 } else { 0.0 }))
-        c.write(if e is .Done { "Done" } else if sure { "Sure?" } else if e is .Reset { "Reset all" } else { "From skin" }, P { x: area.x + area.w / 2.0, y: area.y + 17.0 }, 13.5, .Bold, faded(WHITE, if some { 1.0 } else { 0.4 }), 0.5)
+        c.write(if e is .Done { "Done" } else if sure { "Sure?" } else if e is .Reset { "Reset all" } else if e is .Pieces { "Add…" } else { "From skin" }, P { x: area.x + area.w / 2.0, y: area.y + 17.0 }, 13.5, .Bold, faded(WHITE, if some { 1.0 } else { 0.4 }), 0.5)
     }
 }

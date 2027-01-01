@@ -1543,6 +1543,12 @@ void bc_browse(const uint8_t *url, size_t len) {
     if ([to.scheme isEqualToString:@"https"]) [NSWorkspace.sharedWorkspace openURL:to];
 }
 
+// Shows a file or a folder in the Finder.
+void bc_reveal(const uint8_t *path, size_t len) {
+    NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
+    if (name) [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:name] ]];
+}
+
 uint64_t bc_dropped(uint8_t *out, size_t len) {
     if (!g.brought.count) return 0;
     const char *path = g.brought[0].fileSystemRepresentation;
