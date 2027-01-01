@@ -5,7 +5,8 @@ const MORE_KEYS: [(u32, str); 44] = [(51, "Backspace"), (76, "Keypad Enter"), (1
 const PANEL: f32 = 484.0
 const RAIL: f32 = 56.0
 const ROWS: f32 = 144.0
-const NICKNAMES: [(Tweak, str); 21] = [
+const NICKNAMES: [(Tweak, str); 22] = [
+    (.News, "updates release"),
     (.Fps, "fps framerate counter"),
     (.Frames, "fps framerate"),
     (.Style, "lazer stable"),

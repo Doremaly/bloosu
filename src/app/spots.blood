@@ -35,7 +35,8 @@ const SPOT_STOP: u64 = 153
 const SPOT_REEL: u64 = 154
 const SPOT_MORE: u64 = 155
 const SPOT_SAVE: u64 = 156
-const WARMS: u64 = 157
+const SPOT_RELEASE: u64 = 157
+const WARMS: u64 = 158
 
 @derive(Copy) pub struct Button { id: u64, area: Area, lean: bool = true }
 

@@ -147,6 +147,7 @@ pub struct App {
     drawn: f64 = 0.0
     loud: Loud = Loud {}
     fresh: Fresh = Fresh {}
+    herald: Herald = Herald {}
     hidden: Vec<str> = []
     sure: Deed = .Cancel
     doubt: str = ""
@@ -1014,7 +1015,7 @@ fn report() -> str needs { Mac } {
 
 fn App.stir(mut a: App, now: f64) { a.awake = a.awake.max(now + 0.7) }
 
-pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Broken } {
+pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>, brought: Vec<str>, watched: str, measured: bool) needs { Mac, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Broken } {
     if Mac.open(1280.0, 800.0) == 0 { fail .NoScreen }
     if Mac.audio_open() == 0 { std.sys.Stdio.eprintln("no sound device, playing without sound") }
     load_sounds()
@@ -1029,6 +1030,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())
     if !watched.is_empty() { a.watch(watched)? } else if brought.is_empty() { a.go(.Intro) }
+    a.herald.asked = a.settings.news && ask_version(home)
     let c = Paint {}
     let t = Touch {}
     loop {
@@ -1040,6 +1042,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         if flags & TICKED != 0 {
             a.tick(mut c, Mac.now(), Mac.due())
             a.look_for_maps(roots)
+            a.hear_version()
         }
         if a.moved.take() is .Some(path) { a.move_library(roots, path) }
     }

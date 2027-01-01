@@ -1127,6 +1127,14 @@ uint32_t bc_png(const uint8_t *path, size_t len) {
     return ok;
 }
 
+void bc_visit(const uint8_t *url, size_t len) {
+    @autoreleasepool {
+        NSString *text = [[NSString alloc] initWithBytes:url length:len encoding:NSUTF8StringEncoding];
+        NSURL *page = text ? [NSURL URLWithString:text] : nil;
+        if (page) [NSWorkspace.sharedWorkspace openURL:page];
+    }
+}
+
 void bc_shoot(const uint8_t *path, size_t len) {
     free(g.still);
     g.still = text_of(path, len);

@@ -9,7 +9,7 @@ folder and never writes to it.
 ![Bloosu playing a map with Autoplay](docs/play.png)
 
 > [!NOTE]
-> Bloosu is a fan project. It is not affiliated with osu! or ppy Pty Ltd, does not go online and does not submit scores.
+> Bloosu is a fan project. It is not affiliated with osu! or ppy Pty Ltd, has no online play and does not submit scores.
 > Blood itself is pre-alpha.
 
 ## Run
@@ -76,16 +76,18 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 73 settings with a search and a way back to the default for each one
+- 75 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
 - all 46 mods of osu!lazer for standard with their settings, from Easy and Double Time to Relax, Classic, Target Practice and
   Barrel Roll; the settings are kept with each score
+- the mods of osu!lazer for mania, with Invert, Hold Off, No Release, Constant Speed, Cover and Fade In
 - health and failing
 - background videos, also in old `.avi`, `.flv`, `.wmv` and `.mpg` files
 - storyboards with their animations, triggers and sounds
-- maps from osu!lazer, osu!stable and `.osz` files
+- maps from osu!lazer, osu!stable and `.osz` files; maps you get in osu! while Bloosu is open appear by themselves
+- delete maps you added, hide any map or difficulty, and clear the scores made in Bloosu
 - skins from your osu! library: pictures, fonts, colours and sounds; in mania too, with the `[Mania]` part of `skin.ini`
 - a built-in skin, Blood, with a pool of blood under the mania lanes: hits make waves in it, and its level is your health
 - skins from `.osk` files, and a list of skins with a search in the settings
@@ -97,7 +99,8 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - star rating and pp counted as in osu!lazer, with the mods you chose, in song select, in the game and in the results
 - a count of plays for each map, from the moment it starts
 - sounds for buttons, lists and switches, made for Bloosu, wood or water
-- your osu!lazer scores next to each map, and replays you can watch
+- your scores of osu!lazer and osu!stable next to each map, and replays you can watch; scores of osu!stable are counted
+  again by the rules of osu!lazer
 - your own scores with their replays, kept apart from osu!
 - replays from `.osr` files, and any replay saved as one that osu!lazer opens
 - pause, speed and going back in a replay
@@ -105,6 +108,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - an audio offset for each map, with advice after a play
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
+- volume with the mouse wheel, in the look of osu!stable on its three circles
+- screenshots with F12
+- a word in the menu when a new version is out
 - raw mouse input with sensitivity, taken from osu!lazer on the first start
 
 ## Keys
@@ -114,6 +120,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | click the circle, Enter, Space or P | open the menu, then play |
 | O | settings |
 | ← and → | previous and next song |
+| mouse wheel | volume |
 | Esc | close the menu, then ask to quit |
 
 | In song select | |
@@ -121,7 +128,9 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | typing | search; `stars>4`, `ar<9`, `length>2m`, `artist=name` and the other filters of osu!lazer work too |
 | arrows, Enter | choose a map and play |
 | Tab or F1 | mods |
-| F2, F3, F4 | random song, sorting, settings |
+| F2 | random song |
+| F3 | what to do with the map: collections, hide or delete it, clear its scores |
+| F4 | settings |
 | F5 | standard or mania maps |
 | click + or − at a collection | add or remove the chosen difficulty |
 | right click there | add or remove the whole song |
@@ -130,6 +139,11 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | drag a list or its bar | scroll; a list let go in motion rolls on |
 | hold the right button on the songs | go straight to that place of the list |
 | F11, on Mac ⌃⌘F | full screen |
+
+| Everywhere | |
+|---|---|
+| Alt and the mouse wheel | volume, also over a list |
+| F12 | save a screenshot |
 
 | On the mod screen | |
 |---|---|
@@ -150,6 +164,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | ` | restart |
 | Tab | show the interface always, in breaks or never |
 | − and = | the audio offset of this map, by 1 ms; in the look of osu!stable by 5 ms, or by 1 ms with Alt |
+| mouse wheel | volume; Settings → Input turns it off while you play |
 | , and . | music volume |
 | in a replay: ← and →, or drag the bar at the top | go back or forward |
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
@@ -159,7 +174,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, in Settings → Mania. The mod screen can use the keys of osu!stable instead.
 
-Settings, scores, replays, skins and maps you added, and the `exports` folder with saved replays are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
+Settings, scores, replays, skins and maps you added, and the `exports` and `screenshots` folders are in `%APPDATA%\Bloosu` on Windows, `~/.local/share/Bloosu` on Linux and
 `~/Library/Application Support/Bloosu` on Mac.
 
 ## Check
@@ -180,6 +195,9 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Decisions
 
+- **New versions**: when Bloosu starts, it asks GitHub once which release is the latest. Nothing about you or your
+  maps is sent, but GitHub sees your IP address, as with any page. Settings → Menus → Tell about new versions of Bloosu
+  turns it off. Bloosu does not go online for anything else.
 - **Frames** come from `CADisplayLink` with display sync off in a window and on in full screen.
   `CAMetalDisplayLink` held each frame for 41 ms on an M5 Pro at 120 Hz, this way holds it for 16 to 23 ms.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,
@@ -205,7 +223,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Going back in a replay** plays it again from the first note without showing it, so score, combo and health are
   always those of the replay. This takes about 15 ms.
 - **Mods** follow the code of osu!lazer. Most of them were checked by playing the same maps with the same input in both.
-- **Mania** was checked the same way: 81 plays with 13 sets of mods gave the same verdicts, score, combo and health in
+- **Mania** was checked the same way: 352 plays with many sets of mods gave the same verdicts, score and combo in
   osu! 2026.1204 and in Bloosu.
 - **A map's skin** replaces your skin piece by piece, as in osu!lazer. A piece that neither has is drawn by Bloosu.
 - **Star ratings** come from osu! first. Bloosu then counts them again by the rules of osu!lazer, with your mods, and
@@ -215,8 +233,7 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 ## Not here
 
-Playing online, taiko and catch, standard maps turned into mania, the editor, and the list of scores that osu!stable
-keeps. Its replays open from `.osr` files.
+Playing online, taiko and catch, standard maps turned into mania, and the editor.
 
 ## Credits
 

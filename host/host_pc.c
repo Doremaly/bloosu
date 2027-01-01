@@ -1464,6 +1464,12 @@ uint32_t bc_png(const uint8_t *path, size_t len) {
     return ok;
 }
 
+void bc_visit(const uint8_t *url, size_t len) {
+    char *page = text_of(url, len);
+    if (!SDL_OpenURL(page)) fprintf(stderr, "%s\n", SDL_GetError());
+    free(page);
+}
+
 void bc_shoot(const uint8_t *path, size_t len) {
     free(g.still);
     g.still = text_of(path, len);
