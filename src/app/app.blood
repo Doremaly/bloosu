@@ -452,6 +452,8 @@ fn App.play_song(mut a: App, from: f64, mods: Mods, rate: f64) needs { Mac } {
 }
 
 fn App.leave(mut a: App) needs { Mac, std.sys.Fs } {
+    // Ends the sound of the fail, which can be longer than the stay.
+    if a.halt is .Failed { Mac.song_roll(0) }
     if a.studio.tests {
         a.enter_studio()
         return
@@ -484,7 +486,7 @@ fn App.lose(mut a: App) needs { Mac, std.sys.Fs } {
     hush()
     Mac.aim(0, 0.0)
     Mac.song_sink(SINKING)
-    Mac.hit(a.kit.named("failsound", BREAK), a.settings.level(), 0.0, 0.0)
+    Mac.cry(a.kit.named("failsound", BREAK), a.settings.level(), 1.0)
     a.fell = Mac.now()
     a.halt = .Falling
 }
