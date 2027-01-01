@@ -70,6 +70,7 @@ fn App.cup_bits(a: App, r: Room) -> Vec<CupBit> {
             let k = CupColumn { x: left + 40.0, y: top, w: (wide - 80.0).min(620.0) }
             k.more_less("Players in a team: ${l.PlayersPerTeam}", .Size(-1), .Size(1))
             k.field("Width of the green area for the games", CupSlot { what: .Chroma })
+            k.field("Folder of osu!stable, for the points", CupSlot { what: .Wire })
             k.button("Go on to the next screen by itself", .Auto, l.AutoProgressScreens)
             k.button("Sort the map pool by mods", .Split, l.SplitMapPoolByMods)
             k.button("Show the seeds of the teams", .Seeds, l.DisplayTeamSeeds)
@@ -169,8 +170,9 @@ fn App.cup_bits(a: App, r: Room) -> Vec<CupBit> {
     }
     if u.hidden { return out }
     out.push(CupBit { area: Area { x: 0.0, y: 0.0, w: CUP_NAV, h: r.h }, act: .Nothing, look: .Ghost })
-    let nav = CupColumn { x: 10.0, y: 12.0, w: CUP_NAV - 20.0 }
-    let tall = ((r.h - 380.0) / 12.0 - 6.0).clamp(17.0, 29.0)
+    let down: f32 = if r.pad > 0.0 { 26.0 } else { 0.0 }
+    let nav = CupColumn { x: 10.0, y: 12.0 + down, w: CUP_NAV - 20.0 }
+    let tall = ((r.h - 380.0 - down) / 12.0 - 6.0).clamp(17.0, 29.0)
     for (view, name) in CUP_VIEWS { nav.put(CupBit { act: .View(view), text: name.clone(), look: .Row, on: view == u.view }, tall) }
     nav.y += 8.0
     match u.view {
@@ -572,9 +574,13 @@ fn App.draw_stage(a: App, mut c: Paint) needs { Mac } {
     let w = r.w - left
     let tall = r.h - 112.0 - 92.0 - 84.0
     let area = Area { x: left + (w - a.cup.ladder.ChromaKeyWidth.to_f32().min(w)) / 2.0, y: 112.0, w: a.cup.ladder.ChromaKeyWidth.to_f32().min(w), h: tall }
-    c.plate(area, 0.0, CHROMA)
     let n = a.cup.ladder.PlayersPerTeam
-    for i in 1..n * 2 { c.plate(Area { x: area.x + area.w * i.to_f32() / (n * 2).to_f32() - (if i == n { 1.5 } else { 0.5 }), y: area.y, w: if i == n { 3.0 } else { 1.0 }, h: area.h }, 0.0, faded(INK, if i == n { 0.8 } else { 0.25 })) }
+    // Six games stand in three rows: one over two on each side leaves the corners above free.
+    if n == 3 {
+        c.plate(Area { x: area.x + area.w / 4.0, y: area.y, w: area.w / 2.0, h: area.h / 2.0 }, 0.0, CHROMA)
+        c.plate(Area { x: area.x, y: area.y + area.h / 2.0, w: area.w, h: area.h / 2.0 }, 0.0, CHROMA)
+    } else { c.plate(area, 0.0, CHROMA) }
+    if n != 3 { for i in 1..n * 2 { c.plate(Area { x: area.x + area.w * i.to_f32() / (n * 2).to_f32() - (if i == n { 1.5 } else { 0.5 }), y: area.y, w: if i == n { 3.0 } else { 1.0 }, h: area.h }, 0.0, faded(INK, if i == n { 0.8 } else { 0.25 })) } }
     let y = 112.0 + tall
     let (red, blue) = (a.cup.red_points, a.cup.blue_points)
     let mid = left + w / 2.0
@@ -649,6 +655,7 @@ fn App.draw_drawing(a: App, mut c: Paint) needs { Mac } {
 }
 
 fn App.tick_cup(mut a: App, mut c: Paint) needs { Mac, std.sys.Fs } {
+    a.hear_stable()
     if a.cup.then is .Some(t) {
         if a.now >= t.0 { a.show_cup(t.1) }
     }

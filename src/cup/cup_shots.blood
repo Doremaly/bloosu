@@ -114,6 +114,21 @@ fn App.shoot_cup(mut a: App, mut c: Paint, out: str) needs { Mac, std.sys.Fs } f
     for _ in 0..5u32 { a.land_lot() }
     a.cup.spins = a.now + 10.1
     a.shoot_cup_now(mut c, "$out/cup-drawing.png")?
+    // A match that osu!stable tells about: the bans, then the map, the points and the results.
+    a.cup.ladder.start_over(1)
+    a.do_cup(.Now(1))
+    a.cup.warm = false
+    a.show_cup(.Stage)
+    for i in 0..2u64 { a.cup.ladder.choose_map(1, ids[i], i == 0, true) }
+    std.sys.Fs.write_atomic("$out/stable/ipc.txt", std.bytes.of_str("${ids[6]}\r\n16\r\n")) catch { std.sys.IoError { .. } => {} }
+    a.keep_wire("$out/stable/")
+    for (n, state) in [(0u64, "Playing"), (1, "Ranking"), (2, "Idle")] {
+        std.sys.Fs.write_atomic("$out/stable/ipc-state.txt", std.bytes.of_str("$state\r\n")) catch { std.sys.IoError { .. } => {} }
+        std.sys.Fs.write_atomic("$out/stable/ipc-scores.txt", std.bytes.of_str("${700000 + n * 50000}\r\n912345\r\n")) catch { std.sys.IoError { .. } => {} }
+        a.shoot_cup_now(mut c, "$out/cup-wire$n.png")?
+    }
+    a.cup.ladder.PlayersPerTeam = 3
+    a.shoot_cup_view(mut c, .Stage, "$out/cup-three.png")?
     a.shoot_cup_view(mut c, .Showcase, "$out/cup-showcase.png")?
 }
 

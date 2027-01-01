@@ -234,8 +234,10 @@ before you save, the changes are kept as a difficulty with "(unsaved)" in its na
 
 Press T in the menu, or start Bloosu with `--tournament`. Everything is kept in the `tournament` folder next to the settings, as a
 `bracket.json` that osu!lazer reads too. Drop a `bracket.json` on the window to use it, or take one of osu!lazer in Setup; the
-one you had is kept beside it. Flags are pictures named like `Flags/JP.png` in that folder. Tab hides the controls for a stream. The
-points of a match are typed in: osu!lazer takes them from the chat and the files of osu!stable, which Bloosu does not read.
+one you had is kept beside it. Flags are pictures named like `Flags/JP.png` in that folder. Tab hides the controls for a stream. 
+While the tournament client of osu!stable runs a match, Bloosu reads the map, the state and the points from its `ipc.txt` files
+as osu!lazer does: picks and points are then counted by themselves. The folder is found by itself, or drop `ipc.txt` on the window.
+Without it the points are typed in. The chat is not shown.
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, taiko its own four, and catch its own six, in Settings → Other modes. The mod screen can use the keys of osu!stable instead.

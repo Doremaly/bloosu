@@ -5,7 +5,7 @@ namespace bloosu
 const CUP_VIEWS: [(CupView, str); 12] = [(.Setup, "Setup"), (.Teams, "Teams"), (.Rounds, "Rounds"), (.Bracket, "Bracket"), (.Schedule, "Schedule"), (.Pool, "Map pool"), (.Intro, "Team intro"), (.Seeding, "Seeding"), (.Stage, "Match"), (.Winner, "Winner"), (.Drawing, "Drawings"), (.Showcase, "Showcase")]
 
 // What a field holds. Which team, player, round or match it is of stands beside it.
-@derive(Copy, Eq) pub enum CupWhat { Name, Short, Flag, Seed, Place, Player, Rank, Proof, ProofSeed, ProofMap, ProofScore, ProofPlace, Title, Told, Starts, Pool, PoolMods, When, Chroma, Groups, RedPoints, BluePoints }
+@derive(Copy, Eq) pub enum CupWhat { Name, Short, Flag, Seed, Place, Player, Rank, Proof, ProofSeed, ProofMap, ProofScore, ProofPlace, Title, Told, Starts, Pool, PoolMods, When, Chroma, Groups, RedPoints, BluePoints, Wire }
 
 @derive(Copy, Eq) pub struct CupSlot { what: CupWhat, i: u64 = 0, j: u64 = 0, k: u64 = 0 }
 
@@ -47,6 +47,7 @@ pub struct Cup {
     red_points: i64 = 0
     blue_points: i64 = 0
     lead: f32 = 0.0
+    wire: CupWire = CupWire {}
     then: Option<(f64, CupView)> = .None
     came: f64 = 0.0
     groups: u64 = 4
@@ -78,6 +79,7 @@ pub fn App.open_cup(mut a: App) needs { Mac, std.sys.Fs } {
         a.cup.read = true
     }
     a.cup.others = a.cup_places()
+    a.find_wire()
     a.cup.known = Map.new()
     for i in 0..a.library.songs.len() { for k in 0..a.library.songs[i].charts.len() { if a.library.songs[i].charts[k].online > 0 { a.cup.known.insert(a.library.songs[i].charts[k].online, (i, k)) } } }
     a.cup.came = a.now
@@ -125,6 +127,7 @@ pub fn Cup.reads(u: Cup, s: CupSlot, zone: i64) -> str {
     match s.what {
         .Chroma => "${l.ChromaKeyWidth}",
         .Groups => "${u.groups}",
+        .Wire => u.wire.folder.clone(),
         .RedPoints => numbered(u.red_points),
         .BluePoints => numbered(u.blue_points),
         .When => { if s.i < l.Matches.len() && seconds_of(l.Matches[s.i].Date) > 0 { told_date(seconds_of(l.Matches[s.i].Date), zone) } else { "" } }
@@ -173,6 +176,7 @@ pub fn Cup.writes(mut u: Cup, s: CupSlot, given: str, zone: i64) -> bool {
     let n = std.num.parse_i64(text) catch { _ => if text.is_empty() { 0 } else { -1 } }
     let counts = n >= 0
     match s.what {
+        .Wire => false,
         .Chroma => {
             if n < 100 { return false }
             u.ladder.ChromaKeyWidth = n
@@ -263,6 +267,10 @@ fn App.settle_cup(mut a: App) needs { Mac, std.sys.Fs } {
     let .Some(s) = a.cup.typing.take() else { return }
     let text = a.cup.text.clone()
     if text == a.cup.reads(s, Mac.zone()) { return }
+    if s.what is .Wire {
+        a.keep_wire(text)
+        return
+    }
     if !a.cup.writes(s, text, Mac.zone()) {
         a.say(if s.what is .Short { "another team has this short name" } else if s.what is .When | .Starts { "write a date like 2027-01-31 18:30" } else { "type a number" })
         return
@@ -437,6 +445,7 @@ fn App.do_cup(mut a: App, act: CupAct) needs { Mac, std.sys.Fs } {
         .Lower(i) => { a.cup.ladder.Matches[i].Losers = !a.cup.ladder.Matches[i].Losers }
         .Now(i) => {
             a.cup.ladder.make_current(i)
+            a.cup.warm = a.cup.ladder.Matches[i].points(true) + a.cup.ladder.Matches[i].points(false) == 0
             a.cup.red_points = 0
             a.cup.blue_points = 0
             a.cup.next_turn()
@@ -447,6 +456,7 @@ fn App.do_cup(mut a: App, act: CupAct) needs { Mac, std.sys.Fs } {
         },
         .Point(red, more) => if a.cup.match() is .Some(i) {
             a.cup.ladder.score(i, red, more)
+            a.cup.warm = false
             a.cup.red_points = 0
             a.cup.blue_points = 0
             if more > 0 && !(a.cup.view is .Bracket) { a.cup_soon(if a.cup.ladder.Matches[i].Completed { .Winner } else { .Pool }, 4.0) }
@@ -538,6 +548,10 @@ fn App.put_team(mut a: App, short: Option<str>) {
 // The map that is played now: the last one that was picked.
 fn App.cup_map(a: App) -> Option<CupMap> {
     let l = a.cup.ladder
+    if a.cup.wire.live && a.cup.wire.map > 0 {
+        if l.now() is .Some(i) { if l.round_of(l.Matches[i].ID) is .Some(r) { for m in l.Rounds[r].Beatmaps { if m.ID == a.cup.wire.map { return .Some(m.clone()) } } } }
+        return .Some(CupMap { ID: a.cup.wire.map, Mods: if Mods.from_old(a.cup.wire.mods.to_u64()) is .Some(m) { m.names() } else { "" } })
+    }
     let .Some(i) = l.now() else { return .None }
     let .Some(r) = l.round_of(l.Matches[i].ID) else { return .None }
     let found: Option<i64> = .None

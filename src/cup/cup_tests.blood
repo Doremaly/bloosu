@@ -24,3 +24,24 @@ test "drawn teams go round the groups" {
     assert u.undrawn().is_empty() && u.told_groups() == "Group A\nKorea\n\nGroup B\nJapan\n\n"
     assert group_name(0) == "A" && group_name(25) == "Z" && group_name(26) == "AA"
 }
+
+test "the files of osu!stable pick the maps and give the points" {
+    assert two_numbers("75\r\n64\r\n") == .Some((75i64, 64i64)) && two_numbers("75") is .None && two_numbers("75\n") is .None && two_numbers("") is .None
+    assert cup_state("Playing\r\n") == .Some(.Playing) && cup_state("4") == .Some(.Ranking) && cup_state("") is .None
+    let u = typed_cup()?
+    u.ladder.Matches[0].PicksBans = []
+    u.ladder.Matches[0].Team1Score = .Some(0)
+    assert !u.hear_map(75) && u.ladder.Matches[0].PicksBans.is_empty()
+    u.ladder.choose_map(0, 1, true, true)
+    u.ladder.choose_map(0, 2, false, true)
+    assert !u.hear_map(99) && u.hear_map(75) && !u.hear_map(75)
+    assert u.ladder.Matches[0].PicksBans.len() == 3 && u.ladder.Matches[0].PicksBans[2].Type == PICK && u.ladder.Matches[0].PicksBans[2].Team == RED_SIDE
+    u.red_points = 900
+    u.blue_points = 800
+    assert !u.hear_state(.Playing) && u.hear_state(.Ranking) && !u.hear_state(.Ranking) && u.ladder.Matches[0].points(true) == 1
+    u.warm = true
+    assert !u.hear_state(.Playing) && !u.hear_state(.Ranking) && u.ladder.Matches[0].points(true) == 1
+    u.warm = false
+    u.blue_points = 900
+    assert !u.hear_state(.Playing) && u.hear_state(.Ranking) && u.ladder.Matches[0].points(false) == 1
+}

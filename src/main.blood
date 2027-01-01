@@ -16,7 +16,9 @@ pub fn main() -> u8 {
         if find_osu(homes) is .Some(root) { roots.push(root) }
         let name: Vec<u8> = Vec.filled(LONG_PATH, 0)
         let n = Mac.stable(mut name)
-        if find_stable(stable_homes(name[..n].to_str() ?? "")) is .Some(root) { roots.push(root) }
+        let stables = stable_homes(name[..n].to_str() ?? "")
+        if find_stable(stables) is .Some(root) { roots.push(root) }
+        if std.sys.Env.var("OSU_STABLE_PATH") is .Some(dir) { stables.push(dir) }
         let settings = Settings.read(home, if roots.is_empty() { "" } else { roots[0] })
         let brought: Vec<str> = []
         let asked = ""
@@ -64,7 +66,7 @@ pub fn main() -> u8 {
             let library = Library.collect(roots, if asked.is_empty() { settings.folder } else { "" }, home)?
             if library.songs.is_empty() && !library.trouble.is_empty() && !asked.is_empty() { return give_up(library.trouble, game) }
             if library.songs.is_empty() && !(asked.is_empty() && !check && shots.is_empty()) { fail Broken.NoMaps }
-            if check { verify(library)? } else if !raced.is_empty() { bench(move library, settings, raced)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..], settings.tongue)? } else { run(move library, home, settings, roots, brought, watched, measured, cup)? }
+            if check { verify(library)? } else if !raced.is_empty() { bench(move library, settings, raced)? } else if !shots.is_empty() { take_shots(move library, shots[0], shots[1], shots[2..], settings.tongue)? } else { run(move library, home, settings, roots, brought, watched, measured, cup, stables)? }
             0
         } catch {
             std.sys.IoError { path, .. } => give_up("cannot read $path", game),

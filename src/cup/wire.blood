@@ -1,0 +1,116 @@
+namespace bloosu
+
+// What the tournament client of osu!stable writes into its folder while a match is played: the map and its mods in
+// ipc.txt, what goes on in ipc-state.txt and the points of both teams in ipc-scores.txt.
+@derive(Copy, Eq) pub enum CupState { Starting, Idle, Waiting, Playing, Ranking }
+
+pub struct CupWire {
+    folder: str = ""
+    live: bool = false
+    map: i64 = 0
+    mods: i64 = 0
+    state: CupState = .Starting
+    was: CupState = .Starting
+    next: f64 = 0.0
+}
+
+@derive(std.Json) struct StablePlace { StablePath: Option<str> = .None }
+
+const WIRE_EVERY: f64 = 0.25
+
+// Two whole numbers, one in each line. Nothing when the file is half written.
+pub fn two_numbers(text: str) -> Option<(i64, i64)> {
+    let lines = text.split("\n")
+    if lines.len() < 2 { return .None }
+    let one: Option<i64> = try std.num.parse_i64(lines[0].trim())
+    let two: Option<i64> = try std.num.parse_i64(lines[1].trim())
+    let (.Some(x), .Some(y)) = (one, two) else { return .None }
+    .Some((x, y))
+}
+
+// A name or a number, as both are read by osu!lazer.
+pub fn cup_state(text: str) -> Option<CupState> {
+    match text.split("\n")[0].trim() {
+        "Initialising" | "0" => .Some(.Starting),
+        "Idle" | "1" => .Some(.Idle),
+        "WaitingForClients" | "2" => .Some(.Waiting),
+        "Playing" | "3" => .Some(.Playing),
+        "Ranking" | "4" => .Some(.Ranking),
+        _ => .None,
+    }
+}
+
+// Another map: once every ban is made, it is the next pick.
+pub fn Cup.hear_map(mut u: Cup, map: i64) -> bool {
+    if map == u.wire.map { return false }
+    u.wire.map = map
+    let .Some(i) = u.ladder.now() else { return false }
+    let .Some(r) = u.ladder.round_of(u.ladder.Matches[i].ID) else { return false }
+    let (red, ban) = u.ladder.turn(i)
+    if ban || map <= 0 || u.ladder.Matches[i].chosen(map) is .Some(_) || !u.ladder.Rounds[r].Beatmaps.any({ m => m.ID == map }) { return false }
+    u.ladder.choose_map(i, map, red, false)
+    u.next_turn()
+    true
+}
+
+// When the results come up, the team with more points gets the map, unless it was a warmup.
+pub fn Cup.hear_state(mut u: Cup, state: CupState) -> bool {
+    if state == u.wire.state { return false }
+    u.wire.was = u.wire.state
+    u.wire.state = state
+    let .Some(i) = u.ladder.now() else { return false }
+    if !(state is .Ranking) || u.warm { return false }
+    u.ladder.score(i, u.red_points > u.blue_points, 1)
+    true
+}
+
+fn told_in(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => "" } }
+
+fn App.hear_stable(mut a: App) needs { Mac, std.sys.Fs } {
+    if a.cup.wire.folder.is_empty() || a.now < a.cup.wire.next { return }
+    a.cup.wire.next = a.now + WIRE_EVERY
+    let dir = a.cup.wire.folder.clone()
+    let map = two_numbers(told_in("$dir/ipc.txt"))
+    a.cup.wire.live = map is .Some(_)
+    let changed = false
+    if two_numbers(told_in("$dir/ipc-scores.txt")) is .Some(p) {
+        // The points of the last map stay until the next one: they are read before the state, which gives the map away.
+        a.cup.red_points = p.0
+        a.cup.blue_points = p.1
+    }
+    if map is .Some(m) {
+        a.cup.wire.mods = m.1
+        if a.cup.hear_map(m.0) {
+            changed = true
+            a.cup_soon(.Stage, 5.0)
+        }
+    }
+    if cup_state(told_in("$dir/ipc-state.txt")) is .Some(s) {
+        let before = a.cup.wire.state
+        if a.cup.hear_state(s) { changed = true }
+        if s != before {
+            if before is .Ranking && s is .Idle && !a.cup.warm { if a.cup.ladder.now() is .Some(i) { a.cup_soon(if a.cup.ladder.Matches[i].Completed { .Winner } else { .Pool }, 4.0) } } else if s is .Playing { a.cup.then = .None }
+        }
+    }
+    if changed { a.keep_cup() }
+}
+
+fn has_wire(dir: str) -> bool needs { std.sys.Fs } { !dir.is_empty() && (std.sys.Fs.exists("$dir/ipc.txt") catch { std.sys.IoError { .. } => false }) }
+
+// The folder chosen before, kept in stable.json as osu!lazer keeps it, or where osu!stable usually is.
+fn App.find_wire(mut a: App) needs { Mac, std.sys.Fs } {
+    if !a.cup.wire.folder.is_empty() { return }
+    let kept = std.json.decode<StablePlace>(told_in("${cup_folder(a.home)}/stable.json")) catch { std.json.Bad { .. } => StablePlace {} }
+    if kept.StablePath is .Some(dir) { a.cup.wire.folder = dir.clone() } else { for dir in a.stables { if has_wire(dir) { a.cup.wire.folder = dir.clone() } } }
+}
+
+fn App.keep_wire(mut a: App, given: str) needs { Mac, std.sys.Fs } {
+    let dir = given.trim()
+    while dir.ends_with("/") { dir = dir[..dir.len() - 1].clone() }
+    if !dir.is_empty() && !has_wire(dir) {
+        a.say("there is no ipc.txt in this folder")
+        return
+    }
+    a.cup.wire = CupWire { folder: dir.clone() }
+    std.sys.Fs.write_atomic("${cup_folder(a.home)}/stable.json", std.bytes.of_str(std.json.encode_pretty(StablePlace { StablePath: if dir.is_empty() { .None } else { .Some(dir.clone()) } }))) catch { std.sys.IoError { .. } => a.say("cannot save in ${cup_folder(a.home)}") }
+}
