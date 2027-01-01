@@ -266,6 +266,12 @@ static struct {
     _Atomic uint64_t heard_us;
 } a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
+enum { PACED = 1 << 16 };
+
+static struct { double work[PACED], lead[PACED], gap[PACED], woke, last; uint32_t drawn, shown; } pace;
+
+static double spent(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6; }
+
 double bc_now(void) { return CACurrentMediaTime(); }
 
 int64_t bc_wall(void) { return time(NULL); }
@@ -611,6 +617,7 @@ uint32_t bc_wait(void) {
         }
         uint32_t flags = g.flags;
         g.flags = 0;
+        pace.woke = spent();
         return flags;
     }
 }
@@ -705,11 +712,16 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
                 if (tap > 0.0) g.photons[g.report.photons++ % TAPS] = (d.presentedTime - tap) * 1e3;
                 g.lead_sum += (d.presentedTime - drawn) * 1e3;
                 g.leads++;
+                pace.lead[pace.shown % PACED] = (d.presentedTime - drawn) * 1e3;
+                pace.gap[pace.shown % PACED] = pace.last > 0.0 ? (d.presentedTime - pace.last) * 1e3 : 0.0;
+                pace.last = d.presentedTime;
+                pace.shown++;
                 os_unfair_lock_unlock(&g.lock);
             }];
             [cmd presentDrawable:drawable];
         }
         [cmd commit];
+        pace.work[pace.drawn++ % PACED] = spent() - pace.woke;
         if (g.target) [cmd waitUntilCompleted];
     }
 }
@@ -1752,7 +1764,23 @@ double bc_lag(void) {
     return n ? sum / n : 0.0;
 }
 
+static double at_part(double *v, uint32_t n, double part) { return n ? v[MIN(n - 1, (uint32_t)(n * part))] : 0.0; }
+
+static void tell_pace(void) {
+    os_unfair_lock_lock(&g.lock);
+    uint32_t n = MIN(pace.drawn, PACED), m = MIN(pace.shown, PACED);
+    qsort(pace.work, n, sizeof(double), rising);
+    qsort(pace.lead, m, sizeof(double), rising);
+    qsort(pace.gap, m, sizeof(double), rising);
+    uint32_t late = 0;
+    double usual = at_part(pace.gap, m, 0.5);
+    for (uint32_t i = 0; i < m; i++) late += pace.gap[i] > usual * 1.5;
+    fprintf(stderr, "cpu per frame ms: p50 %.3f p99 %.3f max %.3f; frame to screen ms: p50 %.2f p99 %.2f; gap ms: p50 %.2f p99 %.2f max %.2f; late %u of %u\n", at_part(pace.work, n, 0.5), at_part(pace.work, n, 0.99), at_part(pace.work, n, 1.0), at_part(pace.lead, m, 0.5), at_part(pace.lead, m, 0.99), at_part(pace.gap, m, 0.5), at_part(pace.gap, m, 0.99), at_part(pace.gap, m, 1.0), late, m);
+    os_unfair_lock_unlock(&g.lock);
+}
+
 void bc_report(Report *out) {
+    tell_pace();
     os_unfair_lock_lock(&g.lock);
     *out = g.report;
     uint32_t taps = MIN(g.report.photons, (uint32_t)TAPS);
