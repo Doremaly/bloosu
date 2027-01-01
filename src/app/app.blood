@@ -146,6 +146,7 @@ pub struct App {
     awake: f64 = 0.0
     drawn: f64 = 0.0
     loud: Loud = Loud {}
+    fresh: Fresh = Fresh {}
 }
 
 const TICKED: u32 = 1
@@ -792,7 +793,7 @@ fn App.mind_music(mut a: App) needs { Mac } { if a.screen is .Menu && a.held == 
 
 fn App.adopt(mut a: App, path: str) { a.moved = .Some(if plain(path).ends_with("/songs") { path[..path.len() - 6].clone() } else { path.clone() }) }
 
-fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
+fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     a.library = move library
     let own = read_own(a.home) catch {
         std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
@@ -809,6 +810,10 @@ fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
     }
     a.list_bare()
     if !a.library.trouble.is_empty() { a.say(a.library.trouble.clone()) }
+}
+
+fn App.fill(mut a: App, move library: Library) needs { Mac, std.sys.Fs } {
+    a.take_library(move library)
     a.song = 0
     a.chart = 0
     a.heard = .None
@@ -837,6 +842,7 @@ fn App.move_library(mut a: App, roots: Vec<str>, path: str) needs { Mac, std.sys
         return
     }
     a.settings.folder = path.clone()
+    a.fresh = Fresh {}
     a.keep()
     a.say("${library.songs.len()} songs")
     a.fill(move library)
@@ -1019,7 +1025,10 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
         if flags & TOUCHED != 0 { a.stir(Mac.now()) }
         Mac.size(mut c.room)
         while Mac.event(mut t) != 0 { a.touch(t, c.room) }
-        if flags & TICKED != 0 { a.tick(mut c, Mac.now(), Mac.due()) }
+        if flags & TICKED != 0 {
+            a.tick(mut c, Mac.now(), Mac.due())
+            a.look_for_maps(roots)
+        }
         if a.moved.take() is .Some(path) { a.move_library(roots, path) }
     }
     let full = Mac.full(2) == 1
