@@ -266,9 +266,9 @@ static struct {
     _Atomic uint64_t heard_us;
 } a = { .lock = OS_UNFAIR_LOCK_INIT, .shelf = OS_UNFAIR_LOCK_INIT, .music = 1.0f, .pitch = 1.0, .tempo = 1.0, .now = 1.0, .last = 1.0, .mark_speed = 1.0, .samples_len = FILED, .scene = 1 };
 
-enum { PACED = 1 << 16 };
+enum { PACED = 1 << 16, STALE = 8, REST = 60, LONG_REST = 7200, CALM = 1200 };
 
-static struct { double work[PACED], lead[PACED], gap[PACED], woke, last; uint32_t drawn, shown; } pace;
+static struct { double work[PACED], lead[PACED], gap[PACED], woke, woke_at, last, beat; uint32_t drawn, shown, stale, fresh, drains, rest, pause; } pace = { .pause = REST };
 
 static double spent(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e6; }
 
@@ -331,6 +331,25 @@ static void forget_glyphs(void) {
     memset(g.kept, 0, sizeof g.kept);
 }
 
+// After a hitch, finished frames wait in the queue of the layer, and every later frame reaches the screen one refresh
+// late for good: frames are made as fast as they are shown, so the queue never empties. Leaving one frame out empties it.
+// When that does not help for long, the next try waits twice as long.
+static bool drains(double beat) {
+    os_unfair_lock_lock(&g.lock);
+    pace.beat = beat;
+    if (pace.rest) pace.rest--;
+    if (pace.fresh > CALM) pace.pause = REST;
+    bool now = !pace.rest && pace.stale > STALE;
+    if (now) {
+        pace.stale = 0;
+        pace.rest = pace.pause;
+        pace.pause = MIN(pace.pause * 2, LONG_REST);
+        pace.drains++;
+    }
+    os_unfair_lock_unlock(&g.lock);
+    return now;
+}
+
 @implementation Stage
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -361,6 +380,7 @@ static void forget_glyphs(void) {
 }
 - (void)tick:(CADisplayLink *)link {
     g.due = link.targetTimestamp + link.duration;
+    if (drains(link.duration)) return;
     g.flags |= TICKED;
     poke();
 }
@@ -618,6 +638,7 @@ uint32_t bc_wait(void) {
         uint32_t flags = g.flags;
         g.flags = 0;
         pace.woke = spent();
+        pace.woke_at = bc_now();
         return flags;
     }
 }
@@ -704,7 +725,7 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             dispatch_semaphore_signal(flight);
         }];
         if (drawable) {
-            double tap = g.tap, drawn = bc_now();
+            double tap = g.tap, drawn = bc_now(), woke = pace.woke_at;
             g.tap = 0.0;
             [drawable addPresentedHandler:^(id<MTLDrawable> d) {
                 if (d.presentedTime <= 0.0) return;
@@ -712,7 +733,10 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
                 if (tap > 0.0) g.photons[g.report.photons++ % TAPS] = (d.presentedTime - tap) * 1e3;
                 g.lead_sum += (d.presentedTime - drawn) * 1e3;
                 g.leads++;
-                pace.lead[pace.shown % PACED] = (d.presentedTime - drawn) * 1e3;
+                pace.lead[pace.shown % PACED] = (d.presentedTime - woke) * 1e3;
+                bool stale = d.presentedTime - woke > pace.beat * 2.5;
+                pace.stale = stale ? pace.stale + 1 : 0;
+                pace.fresh = stale ? 0 : pace.fresh + 1;
                 pace.gap[pace.shown % PACED] = pace.last > 0.0 ? (d.presentedTime - pace.last) * 1e3 : 0.0;
                 pace.last = d.presentedTime;
                 pace.shown++;
@@ -1775,7 +1799,7 @@ static void tell_pace(void) {
     uint32_t late = 0;
     double usual = at_part(pace.gap, m, 0.5);
     for (uint32_t i = 0; i < m; i++) late += pace.gap[i] > usual * 1.5;
-    fprintf(stderr, "cpu per frame ms: p50 %.3f p99 %.3f max %.3f; frame to screen ms: p50 %.2f p99 %.2f; gap ms: p50 %.2f p99 %.2f max %.2f; late %u of %u\n", at_part(pace.work, n, 0.5), at_part(pace.work, n, 0.99), at_part(pace.work, n, 1.0), at_part(pace.lead, m, 0.5), at_part(pace.lead, m, 0.99), at_part(pace.gap, m, 0.5), at_part(pace.gap, m, 0.99), at_part(pace.gap, m, 1.0), late, m);
+    fprintf(stderr, "cpu per frame ms: p50 %.3f p99 %.3f max %.3f; frame to screen ms: p50 %.2f p99 %.2f; gap ms: p50 %.2f p99 %.2f max %.2f; late %u of %u; drained %u\n", at_part(pace.work, n, 0.5), at_part(pace.work, n, 0.99), at_part(pace.work, n, 1.0), at_part(pace.lead, m, 0.5), at_part(pace.lead, m, 0.99), at_part(pace.gap, m, 0.5), at_part(pace.gap, m, 0.99), at_part(pace.gap, m, 1.0), late, m, pace.drains);
     os_unfair_lock_unlock(&g.lock);
 }
 
