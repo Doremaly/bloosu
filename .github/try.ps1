@@ -38,7 +38,7 @@ function Click([double]$x, [double]$y) {
 }
 function Open-Game($name, $arguments) {
     $script:game = Start-Process "$App\bloosu.exe" -ArgumentList $arguments -PassThru -RedirectStandardError "$Out\$name.txt" -RedirectStandardOutput "$Out\out.txt"
-    Start-Sleep 6
+    foreach ($n in 1..60) { Start-Sleep -Milliseconds 100; $told = Get-Content "$env:APPDATA\Bloosu\latest.txt" -ErrorAction SilentlyContinue | Select-String "^location:"; if ($told) { $script:newest = $told } }
     $game.Refresh(); $script:window = $game.MainWindowHandle
     "window $window, exited $($game.HasExited)"
     [void][Hand]::SetForegroundWindow($window); Start-Sleep -Milliseconds 500
@@ -52,8 +52,8 @@ function Close-Game($name) {
 New-Item -ItemType Directory -Force $Out | Out-Null
 $env:SDL_AUDIO_DRIVER = "disk"; $env:SDL_AUDIO_DISK_OUTPUT_FILE = "$Out\ear.raw"; $env:SDL_AUDIO_DEVICE_SAMPLE_FRAMES = "240"
 Open-Game "log" "--library", $Library, "--measure"
-$told = Get-Content "$env:APPDATA\Bloosu\latest.txt" -ErrorAction SilentlyContinue | Select-String "^location:"
-"the newest release: $told"
+"the newest release: $newest"
+if (-not $newest) { exit 1 }
 Picture "1-menu"; Press 0x18; Start-Sleep 1; Picture "1-settings"; Press 0x01; Press 0x1C; Start-Sleep 1; Picture "1-open"; Press 0x1C; Start-Sleep 1; Picture "1-list"
 Press 0x0F; Press 0x2C; Start-Sleep 1; Picture "2-mods"
 Press 0x0F; Press 0x1C; Start-Sleep 1; Picture "2-load"; Start-Sleep 7; Picture "3-auto"
