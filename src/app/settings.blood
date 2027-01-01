@@ -32,6 +32,7 @@ namespace bloosu
     hide: u32 = TAB
     mod_keys: u64 = 0
     clicks: bool = true
+    wheel: bool = true
     skin: str = ""
     map_sounds: bool = true
     map_colours: bool = true
@@ -75,7 +76,7 @@ namespace bloosu
     lane_keys: Vec<Vec<u32>> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Wheel, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -86,7 +87,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 73] = [
+const KNOBS: [Knob; 74] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -134,6 +135,7 @@ const KNOBS: [Knob; 73] = [
     Knob { part: 5, id: .Raw, name: "Raw mouse", dial: .Flag },
     Knob { part: 5, id: .Sense, name: "Mouse sensitivity", dial: .Slide(0.1, 6.0, 0.01, .Times) },
     Knob { part: 5, id: .Clicks, name: "Hit with mouse buttons", dial: .Flag },
+    Knob { part: 5, id: .Wheel, name: "Mouse wheel changes the volume in play", dial: .Flag },
     Knob { part: 5, id: .Left, name: "Left key", dial: .Key },
     Knob { part: 5, id: .Right, name: "Right key", dial: .Key },
     Knob { part: 5, id: .LeftMore, name: "Second left key", dial: .Key },
@@ -244,6 +246,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Raw => bit(s.raw),
         .Sense => s.sense,
         .Clicks => bit(s.clicks),
+        .Wheel => bit(s.wheel),
         .Left => s.left.to_f64(),
         .Right => s.right.to_f64(),
         .LeftMore => s.left_more.to_f64(),
@@ -315,6 +318,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Raw => { s.raw = on }
         .Sense => { s.sense = v }
         .Clicks => { s.clicks = on }
+        .Wheel => { s.wheel = on }
         .Left => { s.left = v.to_u32() }
         .Right => { s.right = v.to_u32() }
         .LeftMore => { s.left_more = v.to_u32() }

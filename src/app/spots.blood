@@ -94,6 +94,7 @@ fn App.group_spots(a: App, r: Room) -> Vec<Button> {
 }
 
 fn App.spot_at(a: App, r: Room) -> Option<u64> {
+    if a.meter_at(r) is .Some(_) { return .None }
     if a.screen is .Menu | .Select && !(a.panel is .Options | .Piles | .Quit | .Deeds) && !(a.retro() && a.panel is .Mods) && a.over_mark() { return .Some(WARM_MARK) }
     let found: Option<u64> = .None
     for s in a.spots(r) { if (s.lean && s.area.catches(a.pointer)) || (!s.lean && s.area.holds(a.pointer)) { found = .Some(s.id) } }

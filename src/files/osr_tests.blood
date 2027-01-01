@@ -75,9 +75,9 @@ test "a file name keeps no signs that a disk refuses" {
     assert file_name("Guest playing A/B - C: \"D\"? (e) [f]") == "Guest playing AB - C D (e) [f]"
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/out")?
-        assert free_path("/out", "x")? == "/out/x.osr"
+        assert free_path("/out", "x", "osr")? == "/out/x.osr"
         std.sys.Fs.write_atomic("/out/x.osr", [1u8])?
-        assert free_path("/out", "x")? == "/out/x (1).osr"
+        assert free_path("/out", "x", "osr")? == "/out/x (1).osr"
     }
 }
 
