@@ -31,7 +31,7 @@
 #include "fetch.h"
 #include "sounds/clips.h"
 
-enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384 };
+enum { ATLAS = 2048, RING = 1024, FLIGHT = 3, SLOTS = 8192, TAPE = 1 << 17, CHUNK = 4096, SLICE = 256, VOICES = 48, QUEUE = 64, SAMPLES = 1024, LOOPS = 4, TAPS = 1024, LATEST = 16, PICTURES = 2048, THUMBS = 48, THUMB_SIDE = 640, READERS = 6, TALLEST = 16384, CELLS = 24, TRIM_FROM = 128 };
 enum { HANGS, HUNG, TORN };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
@@ -62,10 +62,11 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "struct V { float4 at [[position]]; float2 local; float2 half_size [[flat]]; float4 p [[flat]]; float4 fill [[flat]]; float4 edge [[flat]]; float2 uv; uint kind [[flat]]; float q [[flat]]; };\n"
 "struct Out { float4 colour [[color(0)]]; float mask [[color(1)]]; };\n"
 "constant int ONLY [[function_constant(0)]];\n"
+"constant bool TRIMMED [[function_constant(1)]];\n"
 "static float4 tint(uint c) { return float4((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) / 255.0; }\n"
-"vertex V stage(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *all [[buffer(0)]], constant View &view [[buffer(1)]]) {\n"
+"vertex V stage(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *all [[buffer(0)]], constant View &view [[buffer(1)]], const device packed_float2 *cells [[buffer(2), function_constant(TRIMMED)]]) {\n"
 "  Inst i = all[iid];\n"
-"  float2 corner = float2(vid & 1, vid >> 1);\n"
+"  float2 corner = TRIMMED ? float2(cells[vid]) : float2(vid & 1, vid >> 1);\n"
 "  float4 r = i.rect;\n"
 "  float2 lo = r.xy, hi = r.xy + r.zw;\n"
 "  float grow = 1.0 / view.scale;\n"
@@ -198,7 +199,7 @@ typedef struct { uint64_t key; Slot slot; } Kept;
 static struct {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
-    id<MTLRenderPipelineState> paint[KINDS], flood, carve, settle;
+    id<MTLRenderPipelineState> paint[KINDS], trimmed, flood, carve, settle;
     dispatch_semaphore_t flight;
     dispatch_source_t term;
     id<MTLBuffer> buffers[FLIGHT];
@@ -213,6 +214,7 @@ static struct {
     NSWindow *window;
     Stage *view;
     CAMetalLayer *layer;
+    CALayer *speck;
     CADisplayLink *link;
     double due, tap;
     bool aiming, grabbed;
@@ -220,6 +222,7 @@ static struct {
     NSPoint spot;
     double raw_at;
     id<MTLTexture> pictures[PICTURES];
+    id<MTLBuffer> trims[PICTURES];
     Room sizes[PICTURES];
     uint8_t hung[PICTURES];
     uint32_t raw[PICTURES];
@@ -658,6 +661,18 @@ static bool filled(void) { return (g.window.styleMask & NSWindowStyleMaskFullScr
 
 static double most_hertz(void) { return g.window ? MAX(60, g.window.screen.maximumFramesPerSecond) : 60.0; }
 
+// A screen on a cable takes a frame only between two refreshes, and while it reads the frames of a window straight from
+// memory, every frame has to wait for that: on a 480 Hz screen that left 340 frames a second. With anything at all over
+// the window macOS picks the newest frame itself and the others need not wait: 860 to 900 a second, and more of them shown.
+// So a speck of one point, too faint to see, lies over the corner. The screen of a MacBook is faster without it.
+static void lay_speck(bool on) {
+    NSNumber *screen = g.window.screen.deviceDescription[@"NSScreenNumber"];
+    [CATransaction begin];
+    CATransaction.disableActions = YES;
+    g.speck.hidden = !on || !screen || CGDisplayIsBuiltin(screen.unsignedIntValue);
+    [CATransaction commit];
+}
+
 static double wanted_hertz(void) { return beat.times == 0 ? MOST_FRAMES : beat.times == 1 ? most_hertz() : MAX(most_hertz(), MIN(MOST_FRAMES, most_hertz() * beat.times)); }
 
 static void ask_beat(void) {
@@ -709,6 +724,7 @@ static void set_beat(void) {
     beat.on = on;
     g.link.paused = on;
     g.layer.displaySyncEnabled = !on && filled();
+    lay_speck(on);
 }
 
 static void take_beat(void) {
@@ -781,6 +797,8 @@ static void keep_up(void) {
 }
 
 @implementation Boss
+// The menu bar must not come down over the game when the cursor is at the top.
+- (NSApplicationPresentationOptions)window:(NSWindow *)w willUseFullScreenPresentationOptions:(NSApplicationPresentationOptions)o { return NSApplicationPresentationFullScreen | NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar; }
 - (void)windowDidChangeOcclusionState:(NSNotification *)n { set_beat(); }
 - (void)windowDidChangeScreen:(NSNotification *)n { keep_up(); }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
@@ -827,11 +845,12 @@ static id<MTLTexture> flat_texture(MTLPixelFormat format, NSUInteger w, NSUInteg
     return [g.device newTextureWithDescriptor:d];
 }
 
-static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, int only, bool colour, bool mask) {
+static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, int only, bool colour, bool mask, bool trimmed) {
     MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
-    d.vertexFunction = [lib newFunctionWithName:@"stage"];
     MTLFunctionConstantValues *kind = [MTLFunctionConstantValues new];
     [kind setConstantValue:&only type:MTLDataTypeInt atIndex:0];
+    [kind setConstantValue:&trimmed type:MTLDataTypeBool atIndex:1];
+    d.vertexFunction = [lib newFunctionWithName:@"stage" constantValues:kind error:nil];
     d.fragmentFunction = [lib newFunctionWithName:name constantValues:kind error:nil];
     MTLRenderPipelineColorAttachmentDescriptor *c = d.colorAttachments[0], *m = d.colorAttachments[1];
     c.pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -869,16 +888,17 @@ static bool prepare(void) {
         NSLog(@"%@", error);
         return false;
     }
-    for (int i = 0; i < KINDS; i++) if (!(g.paint[i] = pipeline(lib, @"paint", i, true, false))) return false;
-    g.flood = pipeline(lib, @"flood", 0, true, false);
-    g.carve = pipeline(lib, @"carve", 0, false, true);
-    g.settle = pipeline(lib, @"settle", 0, true, true);
+    for (int i = 0; i < KINDS; i++) if (!(g.paint[i] = pipeline(lib, @"paint", i, true, false, false))) return false;
+    g.trimmed = pipeline(lib, @"paint", PICTURE, true, false, true);
+    g.flood = pipeline(lib, @"flood", 0, true, false, false);
+    g.carve = pipeline(lib, @"carve", 0, false, true, false);
+    g.settle = pipeline(lib, @"settle", 0, true, true, false);
     g.flight = dispatch_semaphore_create(FLIGHT);
     g.now = g.now_soft = g.was = g.was_soft = flat_texture(MTLPixelFormatBGRA8Unorm, 1, 1, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
     uint32_t dark = 0xFF14141A;
     [g.now replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&dark bytesPerRow:4];
     clear_atlas();
-    return g.flood && g.carve && g.settle;
+    return g.trimmed && g.flood && g.carve && g.settle;
 }
 
 static void make_menu(void) {
@@ -922,6 +942,11 @@ uint32_t bc_open(float w, float h) {
         g.layer.opaque = YES;
         g.layer.maximumDrawableCount = 3;
         g.view.layer = g.layer;
+        g.speck = [CALayer layer];
+        g.speck.frame = CGRectMake(0, 0, 1, 1);
+        g.speck.backgroundColor = [NSColor colorWithWhite:0.0 alpha:0.02].CGColor;
+        g.speck.hidden = YES;
+        [g.layer addSublayer:g.speck];
         g.view.wantsLayer = YES;
         [g.view registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];
         g.window.contentView = g.view;
@@ -1090,6 +1115,10 @@ static id<MTLRenderPipelineState> pipe_of(const Inst *i, const float *room) {
     return fills(i, room) ? g.flood : g.paint[MIN(i->kind, KINDS - 1)];
 }
 
+// Only a large picture is worth a trim, and in a small one the blur of the mip levels would reach over the edge of it.
+// Rows of a trim meet between corners, which leaves no gap only while they are level.
+static bool is_large(const Inst *i) { return i->kind == PICTURE && i->p[0] == 0.0f && i->turn == 0.0f && MIN(i->w * (1.0f + i->wider), i->h * (1.0f + i->taller)) * g.scale >= TRIM_FROM; }
+
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
     @autoreleasepool {
         t.frame++;
@@ -1143,7 +1172,8 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             id<MTLRenderPipelineState> pipe = pipe_of(&items[i], view.size);
             uint32_t shown = shown_in(&items[i]);
             size_t j = i + 1;
-            for (; j < n && pipe_of(&items[j], view.size) == pipe; j++) {
+            bool large = is_large(&items[i]);
+            for (; j < n && pipe_of(&items[j], view.size) == pipe && is_large(&items[j]) == large; j++) {
                 uint32_t other = shown_in(&items[j]);
                 if (other == UINT32_MAX) continue;
                 if (shown == UINT32_MAX) shown = other;
@@ -1151,8 +1181,10 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
             }
             id<MTLTexture> picture = picture_of(shown);
             if (picture) [enc setFragmentTexture:picture atIndex:5];
-            [enc setRenderPipelineState:pipe];
-            [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:j - i baseInstance:i];
+            id<MTLBuffer> trim = large && shown < g.pictures_len ? g.trims[shown] : nil;
+            [enc setRenderPipelineState:trim ? g.trimmed : pipe];
+            if (trim) [enc setVertexBuffer:trim offset:0 atIndex:2];
+            [enc drawPrimitives:trim ? MTLPrimitiveTypeTriangle : MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:trim ? trim.length / sizeof(float[2]) : 4 instanceCount:j - i baseInstance:i];
             i = j;
         }
         [enc endEncoding];
@@ -1209,7 +1241,32 @@ static CGImageRef open_image(const uint8_t *path, size_t len, int most) {
     return image;
 }
 
-static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage) {
+// Most of a ring or of the picture of a cursor is empty, and the GPU still works on each empty pixel. A trim is the
+// picture cut into rows of cells without the empty ones, as triangles. It is nil when there is little to cut away.
+static id<MTLBuffer> trim_of(const uint32_t *bits, size_t w, size_t h) {
+    bool full[CELLS][CELLS] = { 0 };
+    size_t n = 0;
+    for (size_t r = 0; r < CELLS; r++) for (size_t c = 0; c < CELLS; c++) {
+        size_t x0 = MAX(2 * c, 1) - 1, x1 = MIN(2 * c + 3, 2 * CELLS), y0 = MAX(2 * r, 1) - 1, y1 = MIN(2 * r + 3, 2 * CELLS);
+        x0 = x0 * w / (2 * CELLS), x1 = (x1 * w + 2 * CELLS - 1) / (2 * CELLS), y0 = y0 * h / (2 * CELLS), y1 = (y1 * h + 2 * CELLS - 1) / (2 * CELLS);
+        for (size_t y = y0; y < y1 && !full[r][c]; y++) for (size_t x = x0; x < x1; x++) if (bits[y * w + x]) { full[r][c] = true; break; }
+        n += full[r][c];
+    }
+    if (n * 10 > CELLS * CELLS * 9) return nil;
+    float at[CELLS * CELLS * 6][2] = { 0 };
+    size_t used = 0;
+    for (size_t r = 0; r < CELLS; r++) for (size_t c = 0, end; c < CELLS; c = end + 1) {
+        for (end = c; end < CELLS && full[r][end]; end++) {}
+        for (int k = 0; end > c && k < 6; k++, used++) {
+            int spot = (const int[]){ 0, 1, 2, 2, 1, 3 }[k];
+            at[used][0] = (float)(spot & 1 ? end : c) / CELLS;
+            at[used][1] = (float)(r + (spot >> 1)) / CELLS;
+        }
+    }
+    return [g.device newBufferWithBytes:at length:MAX(used, 3) * sizeof *at options:MTLResourceStorageModeShared];
+}
+
+static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage, id<MTLBuffer> __strong *trim) {
     size_t w = MIN(CGImageGetWidth(image), TALLEST), h = MIN(CGImageGetHeight(image), TALLEST);
     uint8_t *bits = calloc(w * h, 4);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -1219,6 +1276,7 @@ static id<MTLTexture> upload(CGImageRef image, bool mips, MTLTextureUsage usage)
     CGColorSpaceRelease(space);
     id<MTLTexture> t = flat_texture(MTLPixelFormatBGRA8Unorm, w, h, mips, usage, MTLStorageModeShared);
     [t replaceRegion:MTLRegionMake2D(0, 0, w, h) mipmapLevel:0 withBytes:bits bytesPerRow:w * 4];
+    if (trim && w >= TRIM_FROM / 2 && h >= TRIM_FROM / 2) *trim = trim_of((const uint32_t *)bits, w, h);
     free(bits);
     return t;
 }
@@ -1227,8 +1285,8 @@ static bool load_cover(const uint8_t *path, size_t len, id<MTLTexture> __strong 
     CGImageRef image = open_image(path, len, 1920), small = open_image(path, len, 1280);
     bool ok = image && small;
     if (ok) {
-        *sharp = upload(image, true, MTLTextureUsageShaderRead);
-        id<MTLTexture> raw = upload(small, true, MTLTextureUsageShaderRead);
+        *sharp = upload(image, true, MTLTextureUsageShaderRead, NULL);
+        id<MTLTexture> raw = upload(small, true, MTLTextureUsageShaderRead, NULL);
         *soft = flat_texture(MTLPixelFormatBGRA8Unorm, raw.width, raw.height, true, MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite, MTLStorageModePrivate);
         MPSImageGaussianBlur *blur = [[MPSImageGaussianBlur alloc] initWithDevice:g.device sigma:HAZE];
         blur.edgeMode = MPSImageEdgeModeClamp;
@@ -1285,7 +1343,7 @@ static void read_thumb(Thumb *one, const char *path) {
         CGImageRef image = open_image((const uint8_t *)path, strlen(path), THUMB_SIDE);
         id<MTLTexture> skin = nil;
         if (image) {
-            skin = upload(image, true, MTLTextureUsageShaderRead);
+            skin = upload(image, true, MTLTextureUsageShaderRead, NULL);
             CGImageRelease(image);
             id<MTLCommandBuffer> cmd = [g.queue commandBuffer];
             id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
@@ -1494,7 +1552,7 @@ uint64_t bc_dropped(uint8_t *out, size_t len) {
     return n <= len ? n : 0;
 }
 
-static id<MTLTexture> read_picture(const uint8_t *path, size_t len, uint32_t most, Room *out) {
+static id<MTLTexture> read_picture(const uint8_t *path, size_t len, uint32_t most, Room *out, id<MTLBuffer> __strong *trim) {
     @autoreleasepool {
         NSString *name = [[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding];
         CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:name], NULL);
@@ -1507,16 +1565,17 @@ static id<MTLTexture> read_picture(const uint8_t *path, size_t len, uint32_t mos
             image = open_image(path, len, (int)most);
             if (!image) return nil;
         }
-        id<MTLTexture> skin = upload(image, CGImageGetWidth(image) > 1 && CGImageGetHeight(image) > 1, MTLTextureUsageShaderRead);
+        id<MTLTexture> skin = upload(image, CGImageGetWidth(image) > 1 && CGImageGetHeight(image) > 1, MTLTextureUsageShaderRead, trim);
         CGImageRelease(image);
         return skin;
     }
 }
 
-static void hang_picture(uint32_t i, uint32_t turn, id<MTLTexture> skin, Room size) {
+static void hang_picture(uint32_t i, uint32_t turn, id<MTLTexture> skin, id<MTLBuffer> trim, Room size) {
     os_unfair_lock_lock(&g.lock);
     if (turn == g.pictures_turn) {
         g.pictures[i] = skin;
+        g.trims[i] = trim;
         g.sizes[i] = size;
         g.hung[i] = skin ? HUNG : TORN;
         g.raw[g.raw_len++] = i;
@@ -1530,8 +1589,9 @@ uint32_t bc_picture_later(const uint8_t *path, size_t len, uint32_t most) {
     g.hung[i] = HANGS;
     if (g.target) {
         Room size = { 0 };
-        id<MTLTexture> skin = read_picture(path, len, most, &size);
-        hang_picture(i, turn, skin, size);
+        id<MTLBuffer> trim = nil;
+        id<MTLTexture> skin = read_picture(path, len, most, &size, &trim);
+        hang_picture(i, turn, skin, trim, size);
         return i;
     }
     if (!g.readers) {
@@ -1542,8 +1602,9 @@ uint32_t bc_picture_later(const uint8_t *path, size_t len, uint32_t most) {
     NSData *name = [NSData dataWithBytes:path length:len];
     [g.readers addOperationWithBlock:^{
         Room size = { 0 };
-        id<MTLTexture> skin = read_picture(name.bytes, name.length, most, &size);
-        hang_picture(i, turn, skin, size);
+        id<MTLBuffer> trim = nil;
+        id<MTLTexture> skin = read_picture(name.bytes, name.length, most, &size, &trim);
+        hang_picture(i, turn, skin, trim, size);
     }];
     return i;
 }
@@ -1565,7 +1626,7 @@ uint32_t bc_picture_wait(uint32_t i, Room *out) {
 void bc_pictures_cut(uint32_t from) {
     [g.readers cancelAllOperations];
     os_unfair_lock_lock(&g.lock);
-    for (uint32_t i = from; i < g.pictures_len; i++) g.pictures[i] = nil;
+    for (uint32_t i = from; i < g.pictures_len; i++) g.pictures[i] = nil, g.trims[i] = nil;
     g.pictures_len = MIN(from, g.pictures_len);
     g.pictures_turn++;
     uint32_t kept = 0;

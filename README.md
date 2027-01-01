@@ -250,6 +250,10 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Frame limit** over the rate of the screen works on a Mac in full screen only. The newest of up to 1000 frames a
   second is shown, which brought a frame to the screen in 2.6 ms and not in 8 or more at 120 Hz, and can show a tear. In
   a window macOS queues such frames, which made them 16 ms later, so a window keeps to the screen.
+  On a screen on a cable, macOS made every frame wait for a refresh: 340 frames a second on a 480 Hz OLED. An invisible
+  speck over the corner makes it pick the newest frame itself: about 870 a second, a new one on nearly every refresh,
+  and 2.5 ms to the screen in place of 3.8. Two frames for each refresh is the most it takes, so 1000 is not reached there.
+- **Large pictures** of a skin are drawn without their empty parts, which takes a fifth off the work of the GPU.
 - **Shaders** are built once for each kind of shape, and a background dimmed to black is not read at all.
 - **Refresh rate** on a Mac is that of the screen the window is on. Notes are drawn for the moment the frame will be seen,
   which is measured from the frames before it.
