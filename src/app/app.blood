@@ -91,6 +91,7 @@ pub struct App {
     room: Room = Room {}
     now: f64 = 0.0
     passed: f64 = 0.0
+    deep: bool = false
     born: f64 = 0.0
     dark: f64 = 0.0
     quit: bool = false

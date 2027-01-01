@@ -1,0 +1,144 @@
+namespace bloosu
+
+const INPUT_KEYS: [u32; 131] = [
+    9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999,
+    122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 9999, 9999, 9999, 9999, 9999,
+    9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999, 9999,
+    126, 125, 123, 124, 36, 9999, 49, 48, 51, 114, 117, 116, 121, 115, 119, 9999, 9999, 9999, 9999, 71, 9999, 9999,
+    82, 83, 84, 85, 86, 87, 88, 89, 91, 92, 75, 67, 78, 69, 65, 76,
+    0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6,
+    29, 18, 19, 20, 21, 23, 22, 26, 28, 25,
+    50, 27, 24, 33, 30, 41, 39, 43, 47, 44, 42, 10,
+]
+const LEFT_CLICK: u64 = 132
+const RIGHT_CLICK: u64 = 134
+const OSU_SKIP: i64 = 9
+const OSU_RETRY: i64 = 10
+
+// What one key of osu!lazer is in Bloosu. Keys pressed together are left out, as Bloosu has none.
+fn key_from(keys: str) -> Option<u32> {
+    let n = std.num.parse_u64(keys.trim()) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if n >= INPUT_KEYS.len() || INPUT_KEYS[n] == NO_KEY { .None } else { .Some(INPUT_KEYS[n]) }
+}
+
+fn take_flag(text: str, key: str, mut to: bool) { if set_in(text, key) is .Some(v) { to = v == "True" } }
+
+fn take_share(text: str, key: str, low: f64, high: f64, mut to: f64) {
+    if set_in(text, key) is .Some(v) { to = (std.num.parse_f64(v) catch { std.Malformed { .. } => to }).clamp(low, high) }
+}
+
+// The settings of osu!lazer that Bloosu has too, from its game.ini and framework.ini.
+pub fn Settings.adopt(mut s: Settings, game: str, frame: str) {
+    take_share(frame, "VolumeUniversal", 0.0, 1.0, mut s.master)
+    take_share(frame, "VolumeMusic", 0.0, 1.0, mut s.music)
+    take_share(frame, "VolumeEffect", 0.0, 1.0, mut s.interface)
+    if set_in(frame, "VolumeEffect").is_some() {
+        let part: f64 = 1.0
+        take_share(game, "HitsoundVolume", 0.0, 1.0, mut part)
+        s.effects = (s.interface * part * 100.0).round() / 100.0
+    }
+    if set_in(frame, "WindowMode") is .Some(v) { s.full = v == "Borderless" || v == "Fullscreen" }
+    let dim = 1.0 - s.light
+    take_share(game, "DimLevel", 0.0, 1.0, mut dim)
+    s.put(.Dim, dim)
+    take_share(game, "BlurLevel", 0.0, 1.0, mut s.blur)
+    take_share(game, "GameplayCursorSize", 0.1, 2.0, mut s.cursor)
+    take_share(game, "PositionalHitsoundsLevel", 0.0, 1.0, mut s.stereo)
+    take_share(game, "MenuParallaxScale", 0.0, 2.0, mut s.lean)
+    if set_in(game, "MenuParallax") == .Some("False") { s.lean = 0.0 }
+    take_flag(game, "ShowStoryboard", mut s.story)
+    take_flag(game, "ShowStoryboard", mut s.video)
+    take_flag(game, "BeatmapSkins", mut s.map_skin)
+    take_flag(game, "BeatmapColours", mut s.map_colours)
+    take_flag(game, "BeatmapHitsounds", mut s.map_sounds)
+    take_flag(game, "LightenDuringBreaks", mut s.breaks)
+    take_flag(game, "FadePlayfieldWhenHealthLow", mut s.danger)
+    take_flag(game, "AutoCursorSize", mut s.fit_cursor)
+    take_flag(game, "KeyOverlay", mut s.keys)
+    take_flag(game, "GameplayLeaderboard", mut s.rivals)
+    take_flag(game, "AlwaysPlayFirstComboBreak", mut s.first_break)
+    take_flag(game, "MenuMusic", mut s.menu_music)
+    take_flag(game, "MenuVoice", mut s.voices)
+    take_flag(game, "IncreaseFirstObjectVisibility", mut s.first_ring)
+    take_flag(game, "SongSelectBackgroundBlur", mut s.soft)
+    take_flag(game, "ShowFpsDisplay", mut s.fps)
+    if set_in(game, "MouseDisableButtons") == .Some("True") { s.clicks = false }
+    if set_in(game, "ModSelectHotkeyStyle") is .Some(v) { s.mod_keys = if v == "Classic" { 1 } else { 0 } }
+    if set_in(game, "HUDVisibilityMode") is .Some(v) { s.hud = if v == "Never" { 2 } else if v == "HideDuringGameplay" { 1 } else { 0 } }
+}
+
+// The keys, the settings of the standard mode and the skin, which osu!lazer keeps in its library.
+pub fn Settings.adopt_keys(mut s: Settings, db: realm.Db) fails { realm.Error } {
+    let modes = db.texts("class_KeyBinding", "RulesetName")?
+    let acts = db.ints("class_KeyBinding", "Action")?
+    let keys = db.texts("class_KeyBinding", "KeyCombination")?
+    let hands: Vec<Vec<u32>> = [[], []]
+    let (found, clicks) = (false, false)
+    for row in acts.keys_view() {
+        let act = acts.lookup(row) ?? -1
+        let mode = text_of(modes, row)
+        let pressed = text_of(keys, row)
+        let key = key_from(pressed)
+        if mode == "osu" && (act == 0 || act == 1) {
+            found = true
+            clicks = clicks || pressed == "$LEFT_CLICK" || pressed == "$RIGHT_CLICK"
+            if key is .Some(k) { hands[act.to_u64()].push(k) }
+        }
+        if mode.is_empty() && act == OSU_RETRY { if key is .Some(k) { s.retry = k } }
+        if mode.is_empty() && act == OSU_SKIP { if key is .Some(k) { s.skip = k } }
+    }
+    if !found { return }
+    s.clicks = s.clicks && clicks
+    let (left, right) = (hands[0].clone(), hands[1].clone())
+    if !left.is_empty() { s.left = left[0] }
+    if !right.is_empty() { s.right = right[0] }
+    s.left_more = if left.len() > 1 { left[1] } else { NO_KEY }
+    s.right_more = if right.len() > 1 { right[1] } else { NO_KEY }
+}
+
+pub fn Settings.adopt_mode(mut s: Settings, db: realm.Db) fails { realm.Error } {
+    let modes = db.texts("class_RulesetSetting", "RulesetName")?
+    let names = db.texts("class_RulesetSetting", "Key")?
+    let values = db.texts("class_RulesetSetting", "Value")?
+    let all = ""
+    for row in names.keys_view() { if text_of(modes, row) == "osu" { all.push("${text_of(names, row)}=${text_of(values, row)}\n") } }
+    take_flag(all, "SnakingInSliders", mut s.snake_in)
+    take_flag(all, "SnakingOutSliders", mut s.snake_out)
+    take_flag(all, "ShowCursorTrail", mut s.trail)
+    take_flag(all, "ShowCursorRipples", mut s.ripples)
+    take_flag(all, "ReplayClickMarkersEnabled", mut s.see_clicks)
+    take_flag(all, "ReplayFrameMarkersEnabled", mut s.see_frames)
+    take_flag(all, "ReplayCursorPathEnabled", mut s.see_path)
+    take_flag(all, "ReplayCursorHideEnabled", mut s.no_cursor)
+    take_share(all, "ReplayAnalysisDisplayLength", 200.0, 2000.0, mut s.see_long)
+    if set_in(all, "PlayfieldBorderStyle") is .Some(v) { s.border = if v == "Full" { 2 } else if v == "Corners" { 1 } else { 0 } }
+}
+
+pub fn Settings.adopt_skin(mut s: Settings, db: realm.Db, game: str) fails { realm.Error } {
+    let asked = (set_in(game, "Skin") ?? "").replace("-", "")
+    let names = db.texts(SKINS, "Name")?
+    let ids = db.ids(SKINS, "ID")?
+    let lists = db.lists(SKINS, "Files")?
+    for row in ids.keys_view() { if text_of(ids, row) == asked && !(lists.lookup(row) ?? []).is_empty() { s.skin = text_of(names, row).trim() } }
+}
+
+fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {
+    let s = Settings {}
+    if root.is_empty() { return s }
+    let theirs = loose_text("$root/input.json")
+    let found = mouse_of(theirs) catch { std.json.Bad { .. } => .None }
+    if found is .Some(m) {
+        s.raw = m.0
+        s.sense = m.1.clamp(0.1, 6.0)
+    }
+    let game = loose_text("$root/game.ini")
+    s.adopt(game, loose_text("$root/framework.ini"))
+    let bytes = std.sys.Fs.read("$root/client.realm") catch { std.sys.IoError { .. } => return s }
+    try {
+        let db = realm.open(move bytes)?
+        s.adopt_keys(db)?
+        s.adopt_mode(db)?
+        s.adopt_skin(db, game)?
+    } catch { realm.Error.NotRealm | realm.Error.Damaged { .. } | realm.Error.NoTable | realm.Error.NoColumn => {} }
+    s
+}

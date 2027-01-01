@@ -95,6 +95,10 @@ pub fn take_shots(move library: Library, out: str, name: str, times: [str]) need
     a.tint(c.room)
     a.draw_results(mut c, a.since + 10.0)
     shoot(c, "$out/results.png")?
+    a.deep = true
+    c.start()
+    a.draw_results(mut c, a.since + 10.0)
+    shoot(c, "$out/statistics.png")?
     for i in 0..a.library.skins.len() {
         a.settings.skin = a.library.skins[i].name.clone()
         a.wear()

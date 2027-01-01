@@ -236,3 +236,25 @@ pub fn Db.lists(d: Db, table: str, column: str) -> Map<u64, Vec<u64>> fails { Er
     }
     out
 }
+
+pub fn spelled(b: [u8], at: u64, i: u64) -> str {
+    let from = at + i / 8 * 129 + 1 + i % 8 * 16
+    let out = ""
+    for k in from..from + 16 { out.push("${HEX[(b[k] >> 4).to_u64()]}${HEX[(b[k] & 15).to_u64()]}") }
+    out
+}
+
+// Identifiers of 16 bytes, in lower case without dashes. They lie in blocks of eight after a byte that marks the empty ones.
+pub fn Db.ids(d: Db, table: str, column: str) -> Map<u64, str> fails { Error } {
+    let out: Map<u64, str> = Map.new()
+    for leaf in d.leaves(table, column)? {
+        let n = node(d.bytes, leaf.slot)?
+        for i in 0..leaf.keys.len() {
+            if i / 8 * 129 + 17 + i % 8 * 16 > n.count * std.num.max(n.width, 1) { break }
+            out.insert(leaf.keys[i], spelled(d.bytes, n.at, i))
+        }
+    }
+    out
+}
+
+const HEX: [str; 16] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]

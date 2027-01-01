@@ -57,6 +57,11 @@ namespace bloosu
     path: bool = true
     first_ring: bool = true
     border: u64 = 0
+    see_clicks: bool = false
+    see_frames: bool = false
+    see_path: bool = false
+    no_cursor: bool = false
+    see_long: f64 = 800.0
     full: bool = false
     small: f64 = 1.0
     frames: u64 = 0
@@ -75,7 +80,7 @@ namespace bloosu
     lane_keys: Vec<Vec<u32>> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Clicks, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth }
 
@@ -86,7 +91,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 73] = [
+const KNOBS: [Knob; 78] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -131,6 +136,11 @@ const KNOBS: [Knob; 73] = [
     Knob { part: 4, id: .Trail, name: "Cursor trail", dial: .Flag },
     Knob { part: 4, id: .Ripples, name: "Cursor ripples", dial: .Flag },
     Knob { part: 4, id: .Border, name: "Border of the field", dial: .Words("none|corners|full") },
+    Knob { part: 4, id: .SeeClicks, name: "Replays show the presses", dial: .Flag },
+    Knob { part: 4, id: .SeeFrames, name: "Replays show the recorded frames", dial: .Flag },
+    Knob { part: 4, id: .SeePath, name: "Replays show the way of the cursor", dial: .Flag },
+    Knob { part: 4, id: .NoCursor, name: "Replays hide the cursor", dial: .Flag },
+    Knob { part: 4, id: .SeeLong, name: "How long a replay shows them", dial: .Slide(200.0, 2000.0, 200.0, .Ms) },
     Knob { part: 5, id: .Raw, name: "Raw mouse", dial: .Flag },
     Knob { part: 5, id: .Sense, name: "Mouse sensitivity", dial: .Slide(0.1, 6.0, 0.01, .Times) },
     Knob { part: 5, id: .Clicks, name: "Hit with mouse buttons", dial: .Flag },
@@ -241,6 +251,11 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .Trail => bit(s.trail),
         .Ripples => bit(s.ripples),
         .Border => s.border.to_f64(),
+        .SeeClicks => bit(s.see_clicks),
+        .SeeFrames => bit(s.see_frames),
+        .SeePath => bit(s.see_path),
+        .NoCursor => bit(s.no_cursor),
+        .SeeLong => s.see_long,
         .Raw => bit(s.raw),
         .Sense => s.sense,
         .Clicks => bit(s.clicks),
@@ -312,6 +327,11 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .Trail => { s.trail = on }
         .Ripples => { s.ripples = on }
         .Border => { s.border = v.to_u64() }
+        .SeeClicks => { s.see_clicks = on }
+        .SeeFrames => { s.see_frames = on }
+        .SeePath => { s.see_path = on }
+        .NoCursor => { s.no_cursor = on }
+        .SeeLong => { s.see_long = v }
         .Raw => { s.raw = on }
         .Sense => { s.sense = v }
         .Clicks => { s.clicks = on }
@@ -371,17 +391,6 @@ fn Settings.told(text: str) -> Settings {
     if !s.parallax {
         s.parallax = true
         s.lean = 0.0
-    }
-    s
-}
-
-fn Settings.first(root: str) -> Settings needs { std.sys.Fs } {
-    let s = Settings {}
-    let theirs = std.sys.Fs.read_text("$root/input.json") catch { std.sys.IoError { .. } | std.Malformed { .. } => return s }
-    let found = mouse_of(theirs) catch { std.json.Bad { .. } => .None }
-    if found is .Some(m) {
-        s.raw = m.0
-        s.sense = m.1.clamp(0.1, 6.0)
     }
     s
 }

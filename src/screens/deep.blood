@@ -1,0 +1,118 @@
+namespace bloosu
+
+const KEY_S: u32 = 1
+const AIMED: u64 = 33
+const INSIDE: f32 = 0.8
+
+fn deep_area(r: Room) -> Area { Area { x: r.w / 2.0 - 535.0, y: r.h / 2.0 - 292.0, w: 390.0, h: 500.0 } }
+
+// Where a note was hit, seen from the way that led to it: one is the edge of the note, up and to the right is too far.
+pub fn Beatmap.aimed(m: Beatmap, i: u64, hit: P) -> P {
+    let before = m.objects[i - 1]
+    let (from, to) = (before.tip.plus(m.spot(i - 1).minus(before.at)), m.spot(i))
+    aimed_from(from, to, hit, NOTE * m.scale)
+}
+
+const NOTE: f32 = 64.0
+
+fn aimed_from(from: P, to: P, hit: P, radius: f32) -> P {
+    let off = hit.minus(to)
+    let way = from.minus(to)
+    let turn = (to.y - from.y).atan2(way.x) - (to.y - hit.y).atan2(off.x) - std.f32.PI / 4.0
+    let far = (off.x * off.x + off.y * off.y).sqrt() / radius
+    P { x: -far * turn.cos(), y: -far * turn.sin() }
+}
+
+fn aim_cells(aims: Vec<P>) -> Vec<u64> {
+    let out: Vec<u64> = Vec.filled(AIMED * AIMED, 0)
+    let middle = (AIMED - 1).to_f32() / 2.0
+    for a in aims {
+        let (x, y) = ((middle + middle * INSIDE * a.x).round(), (middle + middle * INSIDE * a.y).round())
+        if x < 0.0 || y < 0.0 || x >= AIMED.to_f32() || y >= AIMED.to_f32() { continue }
+        out[y.to_u64() * AIMED + x.to_u64()] += 1
+    }
+    out
+}
+
+fn draw_aim(mut c: Paint, aims: Vec<P>, at: P, size: f32, come: f32) needs { Mac } {
+    let r = size / 2.0 * INSIDE
+    c.disc(at, r, 0xFF202624)
+    c.ring(at, r, 2.0, faded(WHITE, 0.8))
+    let long = size * (INSIDE + 0.2) / 2.0
+    for (angle, much) in [(-std.f32.PI / 4.0, 1.0f32), (std.f32.PI / 4.0, 0.5)] { c.bar(at, angle, -long, long * 2.0, 1.5, faded(WHITE, much * 0.7)) }
+    let tip = P { x: at.x + long * 0.70710678, y: at.y - long * 0.70710678 }
+    c.bar(tip, std.f32.PI, 0.0, 9.0, 1.5, faded(WHITE, 0.7))
+    c.bar(tip, std.f32.PI / 2.0, 0.0, 9.0, 1.5, faded(WHITE, 0.7))
+    c.write("too far", P { x: at.x + size / 2.0, y: at.y - size / 2.0 + 4.0 }, 12.0, .Plain, faded(WHITE, 0.7), 1.0)
+    c.write("too short", P { x: at.x - size / 2.0, y: at.y + size / 2.0 - 4.0 }, 12.0, .Plain, faded(WHITE, 0.7), 0.0)
+    let cells = aim_cells(aims)
+    let most: u64 = 1
+    for n in cells { most = std.num.max(most, n) }
+    let step = size / AIMED.to_f32()
+    for i in 0..cells.len() {
+        if cells[i] == 0 { continue }
+        let (x, y) = ((i % AIMED).to_f32() - (AIMED - 1).to_f32() / 2.0, (i / AIMED).to_f32() - (AIMED - 1).to_f32() / 2.0)
+        let inside = (x * x + y * y).sqrt() <= AIMED.to_f32() / 2.0 * INSIDE
+        let much = 0.2 * (cells[i].to_f32() / 10.0).min(1.0) + 0.8 * cells[i].to_f32() / most.to_f32()
+        let seen = 1.0 - (1.0 - much.min(1.0)).pow(5.0)
+        c.disc(P { x: at.x + x * step, y: at.y + y * step }, step / 2.0, faded(if inside { 0xFF66FFCC } else { BAD }, (if inside { seen } else { 0.8 }) * come))
+    }
+}
+
+// The left edge of the text at the height y of a slanted plate.
+fn slanted(a: Area, y: f32) -> f32 { a.x + 26.0 - SLANT * (y - a.y - a.h / 2.0) }
+
+fn App.draw_deep(a: App, mut c: Paint, gone: f64) needs { Mac } {
+    let p = a.play
+    let area = deep_area(c.room)
+    c.come(arrives(gone, 0.0, 0.5))
+    c.slab(area, 9.0, faded(BASE, 0.94))
+    let wide = area.w - 52.0
+    c.write("Aim", P { x: slanted(area, area.y + 22.0), y: area.y + 22.0 }, 14.0, .Bold, WHITE, 0.0)
+    draw_aim(mut c, p.aims, P { x: area.x + area.w / 2.0, y: area.y + 172.0 }, 264.0, 1.0)
+    c.write("Performance", P { x: slanted(area, area.y + 326.0), y: area.y + 326.0 }, 14.0, .Bold, WHITE, 0.0)
+    let m = p.game.map
+    let (got, full) = (p.strength.purse(m, p.game.score.haul(p.old)), p.strength.purse(m, p.strength.flawless(m)))
+    let rows: [(str, f64, f64, u32); 5] = [("Aim", got.aim, full.aim, 0xFF66CCFF), ("Speed", got.speed, full.speed, ROSE), ("Accuracy", got.exact, full.exact, 0xFFB2FF66), ("Reading", got.reading, full.reading, 0xFFB98CFF), ("Flashlight", got.light, full.light, 0xFFFFCC22)]
+    let y = area.y + 354.0
+    for (name, have, most, tone) in rows {
+        if most <= 0.0 { continue }
+        let x = slanted(area, y)
+        let share = (have / most).clamp(0.0, 1.0).to_f32()
+        c.write(name, P { x, y }, 13.0, .Plain, faded(WHITE, 0.85), 0.0)
+        c.plate(Area { x: x + 76.0, y: y - 3.0, w: wide - 180.0, h: 6.0 }, 3.0, 0x24FFFFFF)
+        if share > 0.0 { c.plate(Area { x: x + 76.0, y: y - 3.0, w: ((wide - 180.0) * share).max(6.0), h: 6.0 }, 3.0, tone) }
+        c.write("${fixed(have, 0)} / ${fixed(most, 0)} pp", P { x: x + wide, y }, 13.0, .Bold, WHITE, 1.0)
+        y += 26.0
+    }
+    c.veil = 1.0
+    c.slide = P {}
+}
+
+// The presses, the frames and the way of the cursor in the last moments of a replay.
+fn draw_recorded(mut c: Paint, r: Reel, s: Settings, f: Field, at: f64) {
+    if !(s.see_clicks || s.see_frames || s.see_path) { return }
+    let from = std.num.min(r.next, r.frames.len())
+    let to = from
+    while from > 0 && r.frames[from - 1].at > at - s.see_long { from -= 1 }
+    for i in from..to {
+        let one = r.frames[i]
+        let spot = f.on(one.spot)
+        let left = (1.0 - part_of(at, one.at, s.see_long)).sqrt()
+        let before = if i > 0 { r.frames[i - 1] } else { one }
+        if s.see_path && i > from {
+            let old = f.on(before.spot)
+            let (dx, dy) = (spot.x - old.x, spot.y - old.y)
+            let long = (dx * dx + dy * dy).sqrt()
+            if long > 0.0 { c.bar(old, dy.atan2(dx), 0.0, long, 1.6 * f.k, faded(0xFFFFE9A8, 0.7 * left)) }
+        }
+        let held = one.keys & (LEFT | RIGHT)
+        if s.see_frames && one.keys & IDLE_KEYS == 0 { c.disc(spot, 1.8 * f.k, faded(if held & LEFT != 0 { 0xFF66CCFF } else if held & RIGHT != 0 { ROSE } else { WHITE }, 0.8 * left)) }
+        let fresh = held & (255 - before.keys)
+        if s.see_clicks && fresh != 0 && one.keys & (HELD | IDLE_KEYS) == 0 {
+            let tone = if fresh & LEFT != 0 { 0xFF66CCFF } else { ROSE }
+            c.ring(spot, 7.0 * f.k, 1.8 * f.k, faded(tone, left))
+            for turn in [std.f32.PI / 4.0, -std.f32.PI / 4.0] { c.bar(spot, turn, -4.0 * f.k, 8.0 * f.k, 1.4 * f.k, faded(tone, left)) }
+        }
+    }
+}

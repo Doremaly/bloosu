@@ -76,7 +76,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - animations after those of osu!lazer: cards, scores, numbers and badges come in one after another, and after a fail the
   notes fall while the song slows down
 - practice: play one part of a map in a loop, from the pause menu or from the place where you failed
-- 73 settings with a search and a way back to the default for each one
+- 78 settings with a search and a way back to the default for each one
 - circles, sliders and spinners with the rules and the scoring of osu!lazer
 - osu!mania from 1 to 10 keys, with its own hit windows, long notes, health, stars, pp and scroll speed; notes can fall
   down or go up
@@ -105,7 +105,11 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - an audio offset for each map, with advice after a play
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
-- raw mouse input with sensitivity, taken from osu!lazer on the first start
+- raw mouse input with sensitivity
+- your osu!lazer settings on the first start: keys, skin, volumes, dim, blur, mouse and what is on the screen
+- statistics on the results: where you hit the notes, seen from the way that led to them, and the pp of aim, speed,
+  accuracy and reading next to what a perfect play gives
+- replays that show the presses, the recorded frames and the way of the cursor: Settings → Notes and cursor
 
 ## Keys
 
@@ -155,6 +159,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 | in a replay: Space, then , and . | pause, then one frame back or forward; the speed is in the panel on the right |
 | in a replay, in the look of osu!stable: F, 5, 6 to 9 | next speed, pause, speed from 1x to 4x |
 | on the results: F2 | save the replay as an `.osr` file |
+| on the results: S, or click the grade | the statistics |
 
 The keys for hitting, the intro, pause, restart and the interface can be changed in the settings, and hitting can have
 two keys on each side. Mania has its own keys for 4 to 10 lanes, in Settings → Mania. The mod screen can use the keys of osu!stable instead.

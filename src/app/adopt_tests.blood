@@ -1,0 +1,45 @@
+namespace bloosu
+
+test "the first start takes the settings of osu!lazer" {
+    let s = Settings {}
+    s.adopt("DimLevel = 1\nBlurLevel = 0\nShowStoryboard = False\nBeatmapSkins = False\nMenuParallax = False\nMenuParallaxScale = 1\nKeyOverlay = True\nHitsoundVolume = 0.5\nHUDVisibilityMode = HideDuringGameplay\nGameplayCursorSize = oops\nModSelectHotkeyStyle = Classic\n", "VolumeUniversal = 0.58\nVolumeMusic = 0.46\nVolumeEffect = 0.6\nWindowMode = Borderless\n")
+    assert s.light == 0.0 && s.blur == 0.0 && s.lean == 0.0 && s.cursor == 1.0
+    assert !s.story && !s.video && !s.map_skin && s.keys && s.full && s.map_sounds
+    assert s.master == 0.58 && s.music == 0.46 && s.interface == 0.6 && s.effects == 0.3
+    assert s.hud == 1 && s.mod_keys == 1
+}
+
+test "settings that osu!lazer does not name stay as they are" {
+    let s = Settings {}
+    s.adopt("", "")
+    for k in KNOBS { assert s.is_plain(k.id) }
+}
+
+test "keys of osu!lazer become keys of the Mac" {
+    assert key_from("93") == .Some(40) && key_from("94") == .Some(37)
+    assert key_from("124") == .Some(41) && key_from("125") == .Some(39)
+    assert key_from("108") == .Some(6) && key_from("106") == .Some(7) && key_from("119") == .Some(50) && key_from("51") == .Some(SPACE)
+    assert key_from("3,100") is .None && key_from("132") is .None && key_from("99999") is .None && key_from("") is .None
+}
+
+test "a hit is seen from the way that led to it" {
+    let (from, to) = (P { x: 0.0, y: 0.0 }, P { x: 100.0, y: 0.0 })
+    let far = aimed_from(from, to, P { x: 120.0, y: 0.0 }, 20.0)
+    assert (far.x - 0.7071).abs() < 0.001 && (far.y + 0.7071).abs() < 0.001
+    let short = aimed_from(from, to, P { x: 90.0, y: 0.0 }, 20.0)
+    assert (short.x + 0.35355).abs() < 0.001 && (short.y - 0.35355).abs() < 0.001
+    let up = aimed_from(P { x: 100.0, y: 100.0 }, P { x: 100.0, y: 0.0 }, P { x: 100.0, y: -20.0 }, 20.0)
+    assert (up.x - far.x).abs() < 0.001 && (up.y - far.y).abs() < 0.001
+    let cells = aim_cells([P {}, P {}, P { x: 9.0 }])
+    assert cells[16 * AIMED + 16] == 2
+}
+
+test "an identifier is read from its block" {
+    let block: Vec<u8> = Vec.filled(8 + 17, 0)
+    for i in 0..4u64 { block[i] = 0x41 }
+    block[4] = 0x09
+    block[7] = 17
+    block[9] = 0x29
+    block[24] = 0xf3
+    assert realm.spelled(block, 8, 0) == "290000000000000000000000000000f3"
+}
