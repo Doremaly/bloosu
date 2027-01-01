@@ -13,6 +13,10 @@ const BIGGEST: f32 = 900.0
 
 pub fn Game.sets(g: Game) -> (u64, u64) {
     let (geki, katu): (u64, u64) = (0, 0)
+    if g.map.mode == TAIKO {
+        for f in g.fates { if f.closed { if f.head is .Great { geki += 1 } else { katu += 1 } } }
+        return (geki, katu)
+    }
     let (all, fine) = (true, true)
     for i in 0..g.map.objects.len() {
         if g.map.objects[i].fresh {

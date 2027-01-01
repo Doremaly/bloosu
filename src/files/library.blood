@@ -53,7 +53,7 @@ pub fn Library.chart_of(l: Library, hash: str) -> Option<(u64, u64)> {
 pub fn Song.mode(s: Song) -> u64 { if s.charts.is_empty() { 0 } else { s.charts[0].mode } }
 
 // The modes that can be played here.
-pub const PLAYED: [u64; 2] = [0, 3]
+pub const PLAYED: [u64; 3] = [0, 1, 3]
 
 pub fn is_played(mode: u64) -> bool { PLAYED.to_vec().contains(mode) }
 

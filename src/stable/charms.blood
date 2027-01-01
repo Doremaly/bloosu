@@ -187,6 +187,6 @@ fn App.draw_charms(a: App, mut c: Paint) needs { Mac } {
         let near = a.warm[SPOT_MOD + i]
         if near < 0.5 || a.flow.mods < 0.9 { continue }
         let key = mod_key(1, i, a.settings.rules)
-        c.told_at("${MODS[i].title}: ${MODS[i].about}${if key.is_empty() { "" } else { " ($key)" }}", P { x: a.pointer.x, y: a.pointer.y + 18.0 * s.k }, s)
+        c.told_at("${MODS[i].title}: ${MODS[i].id.tells(a.settings.rules)}${if key.is_empty() { "" } else { " ($key)" }}", P { x: a.pointer.x, y: a.pointer.y + 18.0 * s.k }, s)
     } }
 }

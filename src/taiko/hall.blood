@@ -1,0 +1,522 @@
+namespace bloosu
+
+@derive(Copy) struct Flight { at: f64, kat: bool, big: bool }
+
+@derive(Copy) struct Shout { at: f64, verdict: Verdict, kat: bool, object: u64, second: f64 = LONG_SINCE }
+
+@derive(Copy) struct Barline { at: f64, pace: f64, major: bool }
+
+// What the taiko playfield shows besides the notes.
+pub struct Hall {
+    paces: Vec<f64> = []
+    bars: Vec<Barline> = []
+    lit: [f64; 4] = [LONG_SINCE, LONG_SINCE, LONG_SINCE, LONG_SINCE]
+    flights: Vec<Flight> = []
+    shouts: Vec<Shout> = []
+    failing: bool = false
+    failed_at: f64 = LONG_SINCE
+    mood: u64 = 0
+    mood_at: f64 = LONG_SINCE
+    kiai: f32 = 0.0
+    glow: f32 = 0.0
+    turn: f32 = 0.0
+    ring: f32 = 1.0
+    ring_glow: f32 = 0.0
+    digits: f32 = 1.0
+    disc: f32 = 0.8
+    swelled: f64 = LONG_SINCE
+}
+
+@derive(Copy) struct Strip { x: f32, y: f32, k: f32, w: f32, range: f64 }
+
+const STRIP_TALL: f32 = 200.0
+const DRUM_WIDE: f32 = 180.0
+const TARGET_AT: f32 = 256.0
+const NOTE_WIDE: f32 = 95.0
+const BIG_MUCH: f32 = 1.0 / 0.65
+const WIDEST_SHAPE: f32 = 16.0 / 9.0
+const NARROWEST_SHAPE: f32 = 5.0 / 4.0
+const DON_TONE: u32 = 0xFFE0202C
+const KAT_TONE: u32 = 0xFF0A93DA
+const ROLL_TONE: u32 = 0xFFE59A00
+const ROLL_HOT: u32 = 0xFFE8641A
+const SWELL_TONE: u32 = 0xFFEBC400
+const WORN_DON: u32 = 0xFFEB452C
+const WORN_KAT: u32 = 0xFF438EAC
+const WORN_ROLL: u32 = 0xFFEEAA00
+const WORN_HOT: u32 = 0xFFCC6600
+const DON_LIGHT: u32 = 0xFFFFC6D3
+const KAT_LIGHT: u32 = 0xFFC6F5FF
+const RISING: f64 = 300.0
+const FLYING: f64 = 800.0
+const SHOUTS: f64 = 800.0
+const SWELLS_OPEN: f64 = 200.0
+const SWELLS_SHUT: f64 = 300.0
+const MOOD_STEP: f64 = 100.0
+const CLEARING: [u64; 15] = [0, 1, 2, 3, 4, 5, 6, 5, 6, 5, 4, 3, 2, 1, 0]
+const HIDES_OVER: f64 = 0.375
+
+fn Beatmap.drum_speed(m: Beatmap, at: f64) -> f64 { m.multiplier * m.pace_at(at).scroll * 1000.0 / m.beat_of(at).length }
+
+fn Beatmap.drum_bars(m: Beatmap) -> Vec<Barline> {
+    let out: Vec<Barline> = []
+    let (first, last) = (m.objects[0].start.min(0.0), 1.0 + m.last_end())
+    for i in 0..m.beats.len() {
+        let b = m.beats[i]
+        let step = b.length * b.meter.to_f64()
+        if step <= 0.0 { continue }
+        let end = if i + 1 < m.beats.len() { m.beats[i + 1].at } else { last + step }
+        let from = if b.at > first { b.at } else { b.at + ((first - b.at) / step).ceil() * step }
+        if b.soft { from += step }
+        let n: u64 = 0
+        while from + n.to_f64() * step <= end.min(last + step) + 0.001 {
+            let at = from + n.to_f64() * step
+            out.push(Barline { at, pace: if m.mods.has(.ConstantSpeed) { 1.0 } else { m.drum_speed(at) }, major: n % b.meter == 0 })
+            n += 1
+        }
+    }
+    out
+}
+
+pub fn Hall.of(m: Beatmap) -> Hall {
+    if m.mode != TAIKO || m.objects.is_empty() { return Hall {} }
+    Hall { paces: [if m.mods.has(.ConstantSpeed) { 1.0 } else { m.drum_speed(o.start) } for o in m.objects], bars: m.drum_bars() }
+}
+
+fn Strip.of(r: Room, m: Beatmap) -> Strip {
+    let locked = !m.mods.has(.Classic)
+    let shape = r.w / r.h
+    let much = STRIP_TALL / TALLEST
+    if locked && shape > WIDEST_SHAPE { much *= shape / WIDEST_SHAPE }
+    if locked && shape < NARROWEST_SHAPE { much *= shape / NARROWEST_SHAPE }
+    let k = much.min(1.0 / 3.0) * r.h / STRIP_TALL
+    let seen = if locked { shape.clamp(NARROWEST_SHAPE, WIDEST_SHAPE) } else { shape }
+    let range = (seen.to_f64() * 480.0 - 160.0) / 100.0 * 1000.0 / DRUM_PACE
+    Strip { x: TARGET_AT * k, y: r.h * 135.0 / 480.0 + STRIP_TALL / 2.0 * k, k, w: r.w - TARGET_AT * k, range: if m.mods.has(.ConstantSpeed) && m.usual > 0.0 { range / (m.usual * m.multiplier / 60.0) } else { range } }
+}
+
+fn Strip.along(s: Strip, at: f64, now: f64, pace: f64) -> f32 { s.x + ((at - now) / s.range * pace * s.w.to_f64()).clamp(-20000.0, 200000.0).to_f32() }
+
+fn key_index(key: u64) -> u64 { if key == LEFT_DON { 0 } else if key == LEFT_KAT { 1 } else if key == RIGHT_DON { 2 } else { 3 } }
+
+fn Play.watch_drums(mut p: Play, k: Kit, level: f32) needs { Mac } {
+    for e in p.game.events {
+        if e.node > PRESS_NODE {
+            let i = key_index(e.node - PRESS_NODE)
+            p.hall.lit[i] = e.at
+            p.counts[[1u64, 0, 2, 3][i]] += 1
+            p.tap(e.at, CENTRE)
+            continue
+        }
+        let i = e.object
+        let (kat, big) = (p.game.map.objects[i].lane == KAT, p.game.map.objects[i].big)
+        match p.game.map.objects[i].kind {
+            .Drum => {
+                if e.node == SECOND_NODE {
+                    if p.hall.shouts.len() > 0 && p.hall.shouts[p.hall.shouts.len() - 1].object == i { p.hall.shouts[p.hall.shouts.len() - 1].second = e.at }
+                    continue
+                }
+                p.hall.shouts.push(Shout { at: e.at, verdict: e.verdict, kat, object: i })
+                if p.hall.failing == e.verdict.landed() { p.hall.failed_at = e.at }
+                p.hall.failing = !e.verdict.landed()
+                if e.verdict.landed() && p.game.score.combo > 0 && p.game.score.combo % 50 == 0 { p.hall.brighten(e.at) }
+            }
+            .Roll => p.hall.flights.push(Flight { at: e.at, kat: p.game.fates[i].held.to_u64() == KAT, big }),
+            .Swell => if e.verdict is .LargeBonus {
+                p.hall.brighten(e.at)
+                let sound = k.named("spinner-osu", SILENT)
+                if sound != SILENT && level > 0.0 { Mac.hit(sound, level, 0.0, 0.0) }
+            },
+            _ => {}
+        }
+    }
+    if p.hall.flights.len() > 64 { p.hall.flights = p.hall.flights.slice(32, p.hall.flights.len()) }
+    if p.hall.shouts.len() > 64 { p.hall.shouts = p.hall.shouts.slice(32, p.hall.shouts.len()) }
+}
+
+fn Hall.brighten(mut h: Hall, at: f64) {
+    h.mood = 1
+    h.mood_at = at
+}
+
+fn nears(from: f32, to: f32, ms: f64, half: f64) -> f32 { to + (from - to) * (0.5f64).pow(ms / half).to_f32() }
+
+fn Play.settle_hall(mut p: Play, ms: f64) {
+    let kiai = p.game.map.pace_at(p.game.now).kiai
+    let step = ms.to_f32()
+    p.hall.kiai = (p.hall.kiai + (if kiai { step } else { -step }) / 200.0).clamp(0.0, 1.0)
+    p.hall.glow = (p.hall.glow + (if kiai { step / 100.0 } else { -step / 600.0 })).clamp(0.0, 1.0)
+    if p.hall.mood != 1 || p.game.now - p.hall.mood_at > CLEARING.len().to_f64() * MOOD_STEP || p.game.now < p.hall.mood_at {
+        p.hall.mood = if p.hall.failing { 3 } else if kiai { 2 } else { 0 }
+    }
+    let i = p.game.next
+    while i < p.game.fates.len() && !(p.game.map.objects[i].kind is .Swell) && p.game.map.objects[i].start <= p.game.now { i += 1 }
+    if i >= p.game.fates.len() || !(p.game.map.objects[i].kind is .Swell) || p.game.map.objects[i].start > p.game.now {
+        if p.hall.shut_swell(p.game.now) {
+            p.hall.turn = 0.0
+            p.hall.ring = 1.0
+            p.hall.ring_glow = 0.0
+            p.hall.digits = 1.0
+            p.hall.disc = 0.8
+        }
+        return
+    }
+    let o = p.game.map.objects[i]
+    let hits = p.game.fates[i].spin.paid
+    let done = hits.to_f32() / std.num.max(o.turns, 1).to_f32()
+    p.hall.swelled = p.game.now
+    p.hall.turn = nears(p.hall.turn, if p.album.gear.small.is_empty() { done * (o.end - o.start).to_f32() / 8.0 } else { 180.0 * hits.to_f32() }, ms, 130.0)
+    p.hall.ring = nears(p.hall.ring, 1.0 + (4.0 * done * 1.3).min(4.0), ms, 35.0)
+    p.hall.ring_glow = nears(p.hall.ring_glow, (done * 0.5).max(0.12 * done.ceil()), ms, 120.0)
+    p.hall.digits = nears(p.hall.digits, 1.0 + 0.6 * done, ms, 17.5)
+    p.hall.disc = nears(p.hall.disc, if p.game.now - p.game.fates[i].shaken_at < 40.0 { 0.9 } else { 0.8 }, ms, 60.0)
+}
+
+fn Hall.shut_swell(h: Hall, now: f64) -> bool { now - h.swelled > SWELLS_SHUT || now < h.swelled }
+
+fn Play.note_veil(p: Play, s: Strip, at: f64, now: f64, pace: f64) -> f32 {
+    if !p.game.map.mods.has(.Hidden) { return 1.0 }
+    let ahead = s.range / pace.max(0.0001)
+    1.0 - part_of(now, at - ahead, ahead * HIDES_OVER)
+}
+
+fn Paint.head(mut c: Paint, at: P, r: f32, tone: u32, alpha: f32) {
+    c.disc(at, r, faded(0xC0000000, alpha))
+    c.ring(at, r, r * 4.0 / 7.0, faded(tone, alpha * 0.5))
+    c.ring(at, r, r / 7.0, faded(tone, alpha))
+}
+
+fn Paint.pinned(mut c: Paint, pic: Pic, at: P, k: f32, tone: u32, from: f32) { c.sprite(pic.id, at, P { x: pic.w * k, y: pic.h * k }, 0.0, tone, false, from + c.slide.x, c.room.w * 4.0) }
+
+fn Play.over_frame(p: Play, frames: Vec<Pic>, now: f64) -> Pic {
+    let combo = p.game.score.combo
+    if frames.len() < 2 || combo < 50 { return frames[0] }
+    let b = p.game.map.beat_of(now)
+    let length = b.length * 2.0 / (if combo >= 150 { 2.0 } else { 1.0 })
+    frames[if (now - b.at).abs() % length >= length / 2.0 { 1 } else { 0 }]
+}
+
+// A don or a kat. Worn notes are cut off at `from`, drawn ones fade when they pass it.
+fn Play.draw_drum_note(p: Play, mut c: Paint, s: Strip, at: P, size: f32, tone: u32, worn: u32, big: bool, alpha: f32, from: Option<f32>, now: f64, mark: bool) {
+    let g = p.album.gear
+    let r = NOTE_WIDE / 2.0 * s.k * size * (if big { BIG_MUCH } else { 1.0 })
+    if g.small.is_empty() {
+        let left = alpha * (if from is .Some(x) { 1.0 - ((x - at.x) / r).clamp(0.0, 1.0) } else { 1.0 })
+        if left <= 0.0 { return }
+        c.head(at, r, tone, left)
+        if mark { c.chevron(at, r * 0.26, r * 0.09, std.f32.PI, faded(WHITE, left)) }
+        return
+    }
+    let base = if big && !g.big.is_empty() { g.big[0] } else { g.small[0] }
+    let over = (if big && !g.big_over.is_empty() { g.big_over } else { g.small_over }).clone()
+    let k = r / 64.0
+    c.pinned(base, at, k, faded(worn, alpha), from ?? -100000.0)
+    if !over.is_empty() { c.pinned(p.over_frame(over, now), at, k, faded(WHITE, alpha), from ?? -100000.0) }
+}
+
+fn Play.draw_roll(p: Play, mut c: Paint, l: Look, s: Strip, i: u64, now: f64) {
+    let o = p.game.map.objects[i]
+    let g = p.album.gear
+    let pace = p.hall.paces[i]
+    let alpha = if p.game.fates[i].head is .None { 1.0 } else { 1.0 - part_of(now, p.game.fates[i].head_at, 100.0) }
+    let (from, to) = (s.along(o.start, now, pace), s.along(o.end, now, pace))
+    let much: f32 = if o.big { BIG_MUCH } else { 1.0 }
+    let r = NOTE_WIDE / 2.0 * s.k * much
+    let hot = 0u64
+    for v in p.game.fates[i].parts { if v is .SmallBonus { hot = std.num.min(hot + 1, 5) } else if v is .TailMiss && hot > 0 { hot -= 1 } }
+    let heat = hot.to_f32() / 5.0
+    let left = from.max(s.x)
+    if alpha > 0.0 {
+        if g.roll.is_empty() {
+            let tone = mixed(ROLL_TONE, ROLL_HOT, heat)
+            let end = to.max(left)
+            let a = Area { x: left - r, y: s.y - r, w: (end - left).min(c.room.w * 2.0) + r * 2.0, h: r * 2.0 }
+            c.frame(a, r, faded(0xC0000000, alpha), faded(tone, alpha * 0.5), r * 4.0 / 7.0)
+            c.frame(a, r, 0, faded(tone, alpha), r / 7.0)
+        } else {
+            let tone = faded(mixed(WORN_ROLL, WORN_HOT, heat), alpha)
+            if to > left { c.sprite(g.roll[0].id, P { x: (from + to) / 2.0, y: s.y }, P { x: to - from, y: r * 2.0 }, 0.0, tone, false, s.x + c.slide.x, c.room.w * 4.0) }
+            if !g.roll_end.is_empty() && g.roll_end[0].h > 0.0 {
+                let wide = g.roll_end[0].w / g.roll_end[0].h * r * 2.0
+                c.sprite(g.roll_end[0].id, P { x: to + wide / 2.0, y: s.y }, P { x: wide, y: r * 2.0 }, 0.0, tone, false, s.x + c.slide.x, c.room.w * 4.0)
+            }
+            if !g.small.is_empty() { p.draw_drum_note(mut c, s, P { x: from, y: s.y }, 1.0, ROLL_TONE, mixed(WORN_ROLL, WORN_HOT, heat), o.big, alpha, .Some(s.x), now, false) }
+        }
+    }
+    let n = o.parts.len()
+    while n > 0 {
+        n -= 1
+        let x = s.along(o.parts[n].at, now, pace)
+        if x > c.room.w + r { continue }
+        if x < s.x - r { break }
+        let v = p.game.fates[i].parts[n]
+        let gone = if v is .SmallBonus { part_of(now, o.parts[n].at, 200.0) } else { 0.0 }
+        let veil = p.note_veil(s, o.parts[n].at, now, pace) * (1.0 - gone) * (1.0 - ((s.x - x) / (r * 0.4)).clamp(0.0, 1.0)) * (if v is .None { alpha } else if v is .SmallBonus { 1.0 } else { 0.0 })
+        if veil <= 0.0 { continue }
+        let place = P { x, y: s.y }
+        if !l.tick.is_empty() { c.picture(l.tick[0], place, s.k * (1.0 + 0.4 * gone), 0.0, faded(WHITE, veil), false) } else if n == 0 { c.disc(place, 9.0 * s.k * (1.0 + 0.4 * gone), faded(WHITE, veil)) } else { c.chevron(place, 8.0 * s.k * (1.0 + 0.4 * gone), 3.0 * s.k, std.f32.PI, faded(WHITE, veil)) }
+    }
+}
+
+fn Play.draw_swell(p: Play, mut c: Paint, l: Look, s: Strip, i: u64, now: f64) needs { Mac } {
+    let o = p.game.map.objects[i]
+    let g = p.album.gear
+    let fate = p.game.fates[i]
+    let x = s.along(o.start, now, p.hall.paces[i]).max(s.x)
+    if x > c.room.w + NOTE_WIDE * s.k * 3.0 { return }
+    let gone = if fate.done { part_of(now, fate.done_at, SWELLS_SHUT) } else { 0.0 }
+    let alpha = (1.0 - gone) * (1.0 - gone)
+    let left = o.turns - std.num.min(fate.spin.paid, o.turns)
+    let at = P { x, y: s.y }
+    if g.small.is_empty() || l.spin_disc.is_empty() {
+        if alpha <= 0.0 { return }
+        let r = NOTE_WIDE / 2.0 * s.k * (1.0 + 0.4 * gone)
+        if now >= o.start {
+            let open = soften(part_of(now, o.start + 100.0, 400.0))
+            c.disc(at, r * p.hall.ring, faded(0xFFFFDD55, p.hall.ring_glow * alpha))
+            c.ring(at, r * (1.0 + 4.0 * open), 2.0 * s.k, faded(WHITE, 0.35 * alpha))
+        }
+        c.head(at, r, SWELL_TONE, alpha)
+        c.write("$left", at, r * (if left > 99 { 0.62 } else { 0.8 }), .Round, faded(WHITE, alpha), 0.5)
+        return
+    }
+    let middle = P { x: x + 250.0 * s.k, y: s.y + 100.0 * s.k }
+    let open = part_of(now, o.start, SWELLS_OPEN)
+    if open < 1.0 {
+        let (pic, k) = if g.warning.is_empty() { (l.spin_disc[0], 0.18f32) } else { (g.warning[0], 1.0f32) }
+        let grown = 1.0 + 2.0 * (1.0 - (1.0 - open) * (1.0 - open))
+        c.picture(pic, P { x: x + 250.0 * s.k * open, y: s.y + 100.0 * s.k * open }, s.k * k * grown, 0.0, faded(WHITE, 1.0 - open), false)
+    }
+    if open > 0.0 && alpha > 0.0 {
+        let shown = open * alpha
+        c.picture(l.spin_disc[0], middle, s.k * (p.hall.disc + 0.05 * gone), p.hall.turn * std.f32.PI / 180.0, faded(WHITE, shown), false)
+        if !l.spin_ring.is_empty() { c.picture(l.spin_ring[0], middle, s.k * 1.488 * (1.0 - 0.96 * part_of(now, o.start, o.end - o.start)), 0.0, faded(WHITE, 0.8 * shown), false) }
+        let low = P { x: middle.x, y: middle.y + 130.0 * s.k }
+        if l.score.is_empty() { c.write("$left", low, 40.0 * s.k * p.hall.digits, .Round, faded(WHITE, shown), 0.5) } else { c.figures(l.score, "$left", l.score_lap, low, s.k * p.hall.digits, 0.5, faded(WHITE, shown)) }
+    }
+    if fate.head is .LargeBonus && !g.cleared.is_empty() {
+        let since = now - fate.done_at
+        let come = part_of(since, 0.0, 240.0)
+        let risen = 1.0 - (1.0 - come) * (1.0 - come)
+        c.picture(g.cleared[0], P { x: middle.x, y: middle.y - (40.0 + 144.0 * risen) * s.k }, s.k * (0.4 + 0.6 * risen), 0.0, faded(WHITE, part_of(since, 0.0, 120.0) * (1.0 - part_of(since, 480.0, 300.0))), false)
+    }
+}
+
+// A note that was hit flies up, falls and fades.
+fn Play.draw_flight(p: Play, mut c: Paint, s: Strip, x: f32, since: f64, kat: bool, big: bool, now: f64) {
+    if since < 0.0 || since >= FLYING { return }
+    let t = (since / RISING).to_f32()
+    let lift = if t < 1.0 { -200.0 * (1.0 - (1.0 - t) * (1.0 - t)) } else { -200.0 + 600.0 * ((t - 1.0) / 2.0) * ((t - 1.0) / 2.0) }
+    let shrunk = (t / 2.0).min(1.0)
+    let size = 1.0 - 0.2 * (1.0 - (1.0 - shrunk) * (1.0 - shrunk))
+    let alpha = 1.0 - part_of(since, 0.0, FLYING)
+    let at = P { x, y: s.y + lift * s.k }
+    p.draw_drum_note(mut c, s, at, size, if kat { KAT_TONE } else { DON_TONE }, if kat { WORN_KAT } else { WORN_DON }, big, alpha, .None, now, true)
+    if p.album.gear.small.is_empty() { c.disc(at, NOTE_WIDE / 2.0 * s.k * size * (if big { BIG_MUCH } else { 1.0 }), faded(WHITE, 0.9 * (1.0 - soften(part_of(since, 0.0, 350.0))))) }
+}
+
+fn Play.draw_drum_keys(p: Play, mut c: Paint, s: Strip, now: f64) {
+    let g = p.album.gear
+    let top = s.y - STRIP_TALL / 2.0 * s.k
+    if g.left.is_empty() {
+        c.plate(Area { x: 0.0, y: top, w: DRUM_WIDE * s.k, h: STRIP_TALL * s.k }, 0.0, 0xFF000000)
+        let (at, r) = (P { x: DRUM_WIDE / 2.0 * s.k, y: s.y }, DRUM_WIDE * 0.45 * s.k)
+        c.disc(at, r, 0xFF333333)
+        for i in [1u64, 3] { if p.drum_warmth(i, now, 750.0) > 0.0 { c.arc(at, r, r * 0.3, if i == 1 { 0.5 } else { 0.0 }, 0.5, faded(KAT_LIGHT, p.drum_warmth(i, now, 750.0))) } }
+        c.disc(at, r * 0.7, 0xFF404040)
+        for i in [0u64, 2] { if p.drum_warmth(i, now, 750.0) > 0.0 { c.arc(at, r * 0.7, r * 0.7, if i == 0 { 0.5 } else { 0.0 }, 0.5, faded(DON_LIGHT, p.drum_warmth(i, now, 750.0))) } }
+        c.plate(Area { x: at.x - 3.0 * s.k, y: at.y - r, w: 6.0 * s.k, h: r * 2.0 }, 0.0, 0xFF1C1C1C)
+        return
+    }
+    let bar = g.left[0]
+    c.picture(bar, P { x: bar.w / 2.0 * s.k, y: top + bar.h / 2.0 * s.k }, s.k, 0.0, WHITE, false)
+    for i in 0..4u64 {
+        let pics = if i % 2 == 0 { g.inner } else { g.outer }
+        let warm = p.drum_warmth(i, now, 50.0)
+        if pics.is_empty() || warm <= 0.0 { continue }
+        let (x, y) = if !g.old { (if i < 2 { 0.0f32 } else { 89.6 }, 0.0f32) } else { ([28.8f32, 12.8, 86.4, 84.8][i], [49.6f32, 36.8, 49.6, 36.8][i]) }
+        let flips = i == 1 || i == 2
+        let (w, h) = (pics[0].w * s.k, pics[0].h * s.k)
+        c.sprite(pics[0].id, P { x: x * s.k + w / 2.0, y: top + y * s.k + h / 2.0 }, P { x: if flips { -w } else { w }, y: h }, 0.0, faded(WHITE, warm), false, 0.0, 0.0)
+    }
+}
+
+fn Play.drum_warmth(p: Play, i: u64, now: f64, fades: f64) -> f32 {
+    let since = now - p.hall.lit[i]
+    if since < 0.0 { return 0.0 }
+    if fades > 100.0 { return 0.9 * (1.0 - soften(part_of(since, 0.0, fades))) }
+    1.0 - part_of(since, 130.0, fades)
+}
+
+fn Play.draw_shouts(p: Play, mut c: Paint, s: Strip, now: f64) needs { Mac } {
+    let g = p.album.gear
+    let worn = !g.bursts.is_empty() && !g.bursts[2].is_empty()
+    let i = p.hall.shouts.len()
+    while i > 0 {
+        i -= 1
+        let e = p.hall.shouts[i]
+        let since = now - e.at
+        if since > SHOUTS { break }
+        if since < 0.0 { continue }
+        let missed = e.verdict is .Miss
+        if worn {
+            let n: u64 = if missed { 0 } else if e.verdict is .Ok { 1 } else { 2 }
+            let strong = e.second > LONG_SINCE && now >= e.second && !g.thick[n].is_empty()
+            let frames = if strong { g.thick[n] } else { g.bursts[n] }
+            if frames.is_empty() { continue }
+            let alpha = part_of(since, 0.0, 120.0) * (1.0 - part_of(since, 120.0, 180.0))
+            let t = (since / 120.0).to_f32()
+            let grown: f32 = if frames.len() > 1 { 1.0 } else if t < 0.8 { 0.6 + 0.625 * t } else if t < 1.2 { 1.1 - 0.5 * (t - 0.8) } else { (0.9 + 0.5 * (t - 1.2)).min(1.0) }
+            c.picture(shot(frames, since, 1000.0 / 60.0, false), P { x: s.x, y: s.y }, s.k * grown, 0.0, faded(WHITE, alpha), false)
+            continue
+        }
+        let part = part_of(since, 0.0, SHOUTS)
+        let come = 1.0 - (1.0 - part).pow(5.0)
+        let (word, tone): (str, u32) = match e.verdict { .Great => ("great", GREAT), .Ok => ("ok", GOOD), _ => ("miss", BAD) }
+        let alpha = 1.0 - come
+        if alpha <= 0.01 { continue }
+        if missed {
+            let sunk = part.pow(5.0)
+            c.write(word, P { x: s.x, y: s.y + 100.0 * sunk * s.k }, 24.0 * s.k * (1.6 - 0.6 * part_of(since, 0.0, 100.0)), .Bold, faded(tone, (1.0 - part) * (1.0 - part)), 0.5)
+            continue
+        }
+        c.write(word, P { x: s.x, y: s.y - (120.0 + 30.0 * come) * s.k }, 20.0 * s.k * (1.0 + 0.4 * come), .Bold, faded(tone, alpha), 0.5)
+    }
+}
+
+fn Play.draw_target(p: Play, mut c: Paint, l: Look, s: Strip, now: f64) {
+    let g = p.album.gear
+    let at = P { x: s.x, y: s.y }
+    let last: Option<Shout> = if p.hall.shouts.is_empty() { .None } else { .Some(p.hall.shouts[p.hall.shouts.len() - 1]) }
+    if !g.glow.is_empty() && p.hall.glow > 0.0 {
+        let jump = if last is .Some(e) { if e.verdict.landed() { 0.15 * (1.0 - part_of(now, e.at, 80.0)) } else { 0.0 } } else { 0.0 }
+        c.picture(g.glow[0], at, s.k * (0.8 + jump), 0.0, faded(0xFFFFE400, p.hall.glow), false)
+    }
+    let r = NOTE_WIDE / 2.0 * s.k
+    if last is .Some(e) {
+        let worn = !g.bursts.is_empty() && !g.bursts[2].is_empty()
+        if !worn && e.verdict.landed() && now >= e.at {
+            let well = e.verdict is .Great
+            let left = 1.0 - part_of(now, e.at, if well { 450.0 } else { 200.0 })
+            let wide = 1.0 + (BIG_MUCH - 1.0) * soften(part_of(now, e.second, 500.0)) * (if e.second > LONG_SINCE { 1.0 } else { 0.0 })
+            let tone = if e.kat { KAT_LIGHT } else { DON_LIGHT }
+            let alpha = left * left * left * (if well { 0.85 } else { 0.2 })
+            c.glow(at, r * wide, 45.0 * s.k, faded(tone, 0.5 * alpha))
+            c.disc(at, r * wide, faded(tone, alpha))
+        }
+    }
+    if g.big.is_empty() {
+        let post = (STRIP_TALL - NOTE_WIDE * BIG_MUCH) / 2.0 * s.k - 4.0 * s.k
+        for y in [s.y - STRIP_TALL / 2.0 * s.k, s.y + STRIP_TALL / 2.0 * s.k - post] { c.plate(Area { x: s.x - 2.0 * s.k, y, w: 4.0 * s.k, h: post }, 2.0 * s.k, faded(WHITE, 0.8)) }
+        c.disc(at, r, faded(WHITE, 0.1))
+        c.disc(at, r * 0.85, faded(WHITE, 0.1))
+        return
+    }
+    if !g.aim.is_empty() { c.picture(g.aim[0], at, s.k * 0.83, 0.0, faded(WHITE, 0.47), false) }
+    c.picture(g.big[0], at, s.k * 0.8, 0.0, faded(WHITE, 0.22), false)
+}
+
+fn Play.draw_sign(p: Play, mut c: Paint, s: Strip, now: f64) {
+    let g = p.album.gear
+    if g.sign.is_empty() || p.board.sprites.len() >= 10 { return }
+    let tall = s.y - STRIP_TALL * 0.45 * s.k
+    let turned = part_of(now, p.hall.failed_at, 200.0)
+    let lost = if p.hall.failing { turned } else { 1.0 - turned }
+    for (pics, alpha) in [(g.sign.clone(), 1.0f32), (g.sign_lost.clone(), lost)] {
+        if pics.is_empty() || pics[0].h <= 0.0 || alpha <= 0.0 { continue }
+        let k = tall / pics[0].h
+        let wide = pics[0].w * k
+        if wide < 8.0 { continue }
+        let x = -((now * 0.1 * (c.room.h / TALLEST).to_f64()).rem_euclid(wide.to_f64())).to_f32()
+        while x < c.room.w {
+            c.picture(pics[0], P { x: x + wide / 2.0, y: tall / 2.0 }, k, 0.0, faded(WHITE, alpha), false)
+            x += wide
+        }
+    }
+}
+
+fn Play.draw_mascot(p: Play, mut c: Paint, s: Strip, now: f64) {
+    let g = p.album.gear
+    if g.moods.is_empty() { return }
+    let frames = g.moods[p.hall.mood]
+    if frames.is_empty() { return }
+    let b = p.game.map.beat_of(now)
+    let n = if p.hall.mood == 1 { CLEARING[std.num.min(((now - p.hall.mood_at).max(0.0) / MOOD_STEP).to_u64(), CLEARING.len() - 1)] } else { ((now - b.at) / b.length).floor().max(0.0).to_u64() % frames.len() }
+    let pic = frames[std.num.min(n, frames.len() - 1)]
+    c.picture(pic, P { x: pic.w * 0.3 * s.k, y: s.y + (STRIP_TALL * -0.3 - pic.h * 0.3) * s.k }, s.k * 0.6, 0.0, WHITE, false)
+}
+
+fn Play.draw_hall(p: Play, mut c: Paint, l: Look, now: f64) needs { Mac } {
+    let m = p.game.map
+    let s = Strip.of(c.room, m)
+    let g = p.album.gear
+    let whole = Area { x: 0.0, y: s.y - STRIP_TALL / 2.0 * s.k, w: c.room.w, h: STRIP_TALL * s.k }
+    p.draw_sign(mut c, s, now)
+    if g.right.is_empty() { c.plate(whole, 0.0, 0xB3000000) } else {
+        let middle = P { x: whole.w / 2.0, y: s.y }
+        c.sprite(g.right[0].id, middle, P { x: whole.w, y: whole.h }, 0.0, WHITE, false, 0.0, 0.0)
+        if !g.right_glow.is_empty() && p.hall.kiai > 0.0 { c.sprite(g.right_glow[0].id, middle, P { x: whole.w, y: whole.h }, 0.0, faded(WHITE, p.hall.kiai), false, 0.0, 0.0) }
+    }
+    p.draw_mascot(mut c, s, now)
+    p.draw_target(mut c, l, s, now)
+    for b in p.hall.bars {
+        let x = s.along(b.at, now, b.pace)
+        let alpha = 1.0 - part_of(now, b.at, 150.0)
+        if alpha <= 0.0 || x > c.room.w + 4.0 { continue }
+        if !g.line.is_empty() {
+            c.sprite(g.line[0].id, P { x, y: s.y }, P { x: g.line[0].w * 0.88 * s.k, y: whole.h * 0.88 }, 0.0, faded(WHITE, alpha), false, 0.0, 0.0)
+            continue
+        }
+        c.plate(Area { x: x - s.k, y: whole.y, w: 2.0 * s.k, h: whole.h }, 0.0, faded(WHITE, alpha * (if b.major { 0.8 } else { 0.4 })))
+    }
+    let until = p.game.next
+    while until < m.objects.len() && m.objects[until].start - now < s.range * 12.0 && until - p.game.next < 400 { until += 1 }
+    let from = p.game.next
+    while from > 0 && p.game.next - from < 64 && now - m.objects[from - 1].end < FLYING + 400.0 { from -= 1 }
+    let edge = c.room.w + NOTE_WIDE * s.k
+    let i = until
+    while i > from {
+        i -= 1
+        let o = m.objects[i]
+        if o.kind is .Roll {
+            if s.along(o.start, now, p.hall.paces[i]) < edge { p.draw_roll(mut c, l, s, i, now) }
+            continue
+        }
+        if !(o.kind is .Drum) || p.game.fates[i].head.landed() { continue }
+        let x = s.along(o.start, now, p.hall.paces[i])
+        if x > edge { continue }
+        let gone = if p.game.fates[i].head is .Miss { 1.0 - part_of(now, p.game.fates[i].head_at, 100.0) } else { 1.0 }
+        let alpha = gone * p.note_veil(s, o.start, now, p.hall.paces[i])
+        if alpha > 0.0 { p.draw_drum_note(mut c, s, P { x, y: s.y }, 1.0, if o.lane == KAT { KAT_TONE } else { DON_TONE }, if o.lane == KAT { WORN_KAT } else { WORN_DON }, o.big, alpha, .Some(s.x), now, true) }
+    }
+    p.draw_drum_keys(mut c, s, now)
+    let i = until
+    while i > from {
+        i -= 1
+        let o = m.objects[i]
+        if o.kind is .Swell { p.draw_swell(mut c, l, s, i, now) }
+        if o.kind is .Drum && p.game.fates[i].head.landed() { p.draw_flight(mut c, s, if m.mods.has(.Classic) { s.x } else { s.along(o.start, now, p.hall.paces[i]) }, now - p.game.fates[i].head_at, o.lane == KAT, o.big, now) }
+    }
+    for f in p.hall.flights { p.draw_flight(mut c, s, s.along(f.at, now, 1.0), now - f.at, f.kat, f.big, now) }
+    p.draw_shouts(mut c, s, now)
+    if m.mods.has(.Flashlight) { c.torch(P { x: 332.8 * s.k, y: 332.8 * s.k }, p.beam / BEAM * 200.0 * c.room.h / TALLEST, 0.0) }
+}
+
+pub fn Game.ring_drum(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
+    if e.node <= PRESS_NODE { return }
+    let key = e.node - PRESS_NODE
+    let o = g.map.objects[e.object]
+    let t = g.map.tone(e.object, if o.banks.is_empty() { Bank {} } else { o.banks[0] }, o.start)
+    let rim = key & KATS != 0
+    let pan: f32 = if e.whole { 0.0 } else if key < RIGHT_DON { -0.2 * k.stereo } else { 0.2 * k.stereo }
+    let loud = level * (if o.loud > 0.0 { o.loud } else { t.volume })
+    Mac.hit(k.find_drum(t.hit, if rim { "hitclap" } else { "hitnormal" }, t.custom, if rim { CLAP } else { KICK }), loud, pan, tapped)
+    if e.whole { Mac.hit(k.find_drum(t.hit, if rim { "hitwhistle" } else { "hitfinish" }, t.custom, if rim { WHISTLE } else { FINISH }), loud, pan, 0.0) }
+}
+
+fn Kit.find_drum(k: Kit, bank: u8, name: str, custom: u64, spare: u32) -> u32 {
+    let whole = "taiko-${BANKS[bank.to_u64()]}-$name"
+    if custom > 1 { if k.map.lookup("$whole$custom") is .Some(id) { return id } }
+    if custom > 0 { if k.map.lookup(whole) is .Some(id) { return id } }
+    k.skin.lookup(whole) ?? spare
+}

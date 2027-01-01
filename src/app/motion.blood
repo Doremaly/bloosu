@@ -16,7 +16,7 @@ const ROWS_IN: f64 = 0.3
 
 @derive(Copy) pub struct Heat { id: u64, warm: f32 = 0.0, flash: f32 = 0.0 }
 
-@derive(Copy) pub struct Gauge { stars: f32 = 0.0, size: f32 = 0.0, approach: f32 = 0.0, hard: f32 = 0.0, drain: f32 = 0.0, bpm: f32 = 0.0, length: f32 = 0.0, circles: f32 = 0.0, sliders: f32 = 0.0, spinners: f32 = 0.0 }
+@derive(Copy) pub struct Gauge { stars: f32 = 0.0, size: f32 = 0.0, approach: f32 = 0.0, hard: f32 = 0.0, drain: f32 = 0.0, bpm: f32 = 0.0, length: f32 = 0.0, circles: f32 = 0.0, sliders: f32 = 0.0, spinners: f32 = 0.0, scroll: f32 = 0.0 }
 
 pub fn Spring.pull(mut s: Spring, to: f32, passed: f64) {
     let (x, v) = ((s.at - to).to_f64(), s.speed.to_f64())
@@ -149,6 +149,7 @@ fn App.read_dials(mut a: App) {
         g.approach = glide(g.approach, approach.to_f32(), t, 0.07)
         g.hard = glide(g.hard, hard.to_f32(), t, 0.07)
         g.drain = glide(g.drain, m.drain, t, 0.07)
+        g.scroll = glide(g.scroll, m.multiplier.to_f32(), t, 0.07)
     }
     a.gauge = g
 }

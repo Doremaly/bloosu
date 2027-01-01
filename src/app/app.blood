@@ -287,7 +287,7 @@ fn App.adjust(mut a: App, t: Touch) -> bool needs { Mac, std.sys.Fs } {
     true
 }
 
-fn App.worth(a: App) -> f64 { if a.falls() { a.mods.lanes_worth() } else { a.mods.worth(if a.map is .Some(m) { m.own } else { Level {} }) } }
+fn App.worth(a: App) -> f64 { a.mods.worth_in(a.settings.rules, if a.map is .Some(m) { m.own } else { Level {} }) }
 
 fn App.rate(a: App) -> f64 { a.play.game.rate }
 
@@ -328,7 +328,7 @@ pub fn App.begin(mut a: App, move map: Beatmap, reel: Option<Reel>) {
     play.stage.pool.heave(0.012)
     play.album = std.mem.replace(mut a.play.album, Album {})
     play.reel = if reel is .Some(r) { .Some(r.timed(play.game.map.version)) } else if mods.watched() { .Some(play.game.map.perform()) } else { .None }
-    if play.reel is .None && play.game.map.lanes == 0 {
+    if play.reel is .None && !play.game.map.keyed() {
         play.game.cursor = a.play.game.cursor
         if mods.has(.Autopilot) { play.path = play.game.map.perform().frames }
     }
@@ -514,8 +514,18 @@ fn App.skip(mut a: App, at: f64) -> bool needs { Mac } {
 }
 
 fn App.lane_of(a: App, code: u32) -> Option<u64> {
+    if a.play.game.map.mode == TAIKO { return a.drum_key(code) }
     let keys = a.settings.keys_for(a.play.game.map.lanes, a.play.game.map.stages)
     for k in 0..keys.len() { if keys[k] == code { return .Some(k) } }
+    .None
+}
+
+// Which bit of a taiko replay a key sets.
+fn App.drum_key(a: App, code: u32) -> Option<u64> {
+    let keys = a.settings.keys_for(4, 0)
+    for i in 0..4u64 { if keys[i] == code { return .Some([1u64, 0, 2, 3][i]) } }
+    if a.settings.clicks && code == MOUSE { return .Some(0) }
+    if a.settings.clicks && code == CLICK_RIGHT { return .Some(1) }
     .None
 }
 
@@ -548,7 +558,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         a.touch_desk(t, r)
         return
     }
-    let falls = a.play.game.map.lanes > 0
+    let falls = a.play.game.map.keyed()
     if falls && !a.watches() {
         if t.kind == LOST { a.play.stage.held = 0 }
         let lane: Option<u64> = if t.kind == PRESSED || t.kind == RELEASED { a.lane_of(t.code) } else { .None }
@@ -602,7 +612,7 @@ fn App.touch_play(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
         return
     }
     if order && !(a.watches() && (t.code == COMMA || t.code == DOT)) && a.adjust(t) { return }
-    if order && falls && (t.code == F3 || t.code == F4) {
+    if order && a.play.game.map.lanes > 0 && (t.code == F3 || t.code == F4) {
         a.pace_lanes(if t.code == F4 { 1.0 } else { -1.0 })
         return
     }
@@ -669,7 +679,7 @@ fn App.touch_load(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
 fn App.tick_play(mut a: App, mut c: Paint, now: f64, due: f64, gone: f64) needs { Mac, std.sys.Fs } {
     let (live, seen) = (a.song_time(now), a.song_time(due))
     let level = a.settings.level() * a.play.hit_level()
-    if a.halt is .Aim && a.play.game.map.lanes > 0 && now - a.since > COUNTDOWN {
+    if a.halt is .Aim && a.play.game.map.keyed() && now - a.since > COUNTDOWN {
         a.play.free_lanes()
         Mac.song_roll(1)
         a.halt = .None

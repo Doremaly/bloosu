@@ -480,7 +480,22 @@ pub fn Mods.lanes_worth(m: Mods) -> f64 {
     out
 }
 
-pub fn Beatmap.worth(m: Beatmap) -> f64 { if m.lanes > 0 { m.mods.lanes_worth() } else { m.mods.worth(m.own) } }
+pub fn Beatmap.worth(m: Beatmap) -> f64 { m.mods.worth_in(m.mode, m.own) }
+
+// What a mod does, where that is not the same in every mode.
+pub fn Mod.tells(m: Mod, mode: u64) -> str {
+    for (one, of, words) in [(Mod.Easy, TAIKO, "slower, more time to hit"), (.Relax, TAIKO, "every key is right"), (.Flashlight, TAIKO, "a light at the drum"), (.DifficultyAdjust, TAIKO, "set scroll speed, OD and HP"), (.HardRock, TAIKO, "faster and stricter"), (.Random, TAIKO, "dons and kats at random"), (.Easy, MANIA, "more time to hit, extra lives"), (.HardRock, MANIA, "less time to hit"), (.DifficultyAdjust, MANIA, "set OD and HP"), (.Flashlight, MANIA, "a strip of light")] { if one == m && of == mode { return words.clone() } }
+    for c in MODS { if c.id == m { return c.about.clone() } }
+    ""
+}
+
+pub fn Mods.worth_in(m: Mods, mode: u64, own: Level) -> f64 {
+    match mode {
+        TAIKO => m.drums_worth(),
+        MANIA => m.lanes_worth(),
+        _ => m.worth(own),
+    }
+}
 
 const LANE_MODS: str = "EZ NF HT DC HR SD PF DT NC HD FL AC DA CL RD MR AT CN WU WD MU AS KY DS FI CO CS HO IN NR"
 const DRUM_MODS: str = "EZ NF HT DC HR SD PF DT NC HD FL AC DA CL RD SG AT CN RX WU WD MU AS SW SR CS"

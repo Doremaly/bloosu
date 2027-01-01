@@ -22,7 +22,7 @@ fn Game.adapt(mut g: Game, i: u64, hit: bool) {
     let start = g.map.objects[i].start
     let j = i
     while j > 0 && g.map.objects[j - 1].start >= start { j -= 1 }
-    while j > 0 && g.map.objects[j - 1].kind is .Spinner { j -= 1 }
+    while j > 0 && g.map.objects[j - 1].kind is .Spinner | .Roll | .Swell { j -= 1 }
     if j == 0 { return }
     let last = g.map.objects[j - 1].start
     let change = if hit { ((start - last) / (g.now - last)).clamp(0.9, 1.11) } else { 0.95 }

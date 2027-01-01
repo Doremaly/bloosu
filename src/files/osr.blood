@@ -49,11 +49,11 @@ pub fn thinned(tape: Vec<Frame>, shift: f64, lanes: bool) -> (Vec<Frame>, Vec<f6
     (out, pauses)
 }
 
-fn told_frames(frames: Vec<Frame>) -> str {
+fn told_frames(frames: Vec<Frame>, drums: bool) -> str {
     let out = ""
     let was: f64 = 0.0
     for f in frames {
-        out.push("${(f.at - was).to_i64()}|${f.spot.x}|${f.spot.y}|${f.keys},")
+        out.push(if drums { "${(f.at - was).to_i64()}|0|0|${f.spot.x}," } else { "${(f.at - was).to_i64()}|${f.spot.x}|${f.spot.y}|${f.keys}," })
         was = f.at
     }
     out.push("-12345|0|0|0")
@@ -102,7 +102,7 @@ pub fn Game.osr(g: Game, tape: Vec<Frame>, map: str, name: str, date: i64) -> Ve
     let s = g.score
     let mods = g.map.mods
     let t = s.tally
-    let (frames, pauses) = thinned(tape, if g.map.version < 5 { -EARLY } else { 0.0 }, g.map.lanes > 0)
+    let (frames, pauses) = thinned(tape, if g.map.version < 5 { -EARLY } else { 0.0 }, g.map.keyed())
     let out = std.bytes.Bytes.new()
     out.push_byte(g.map.mode.to_u8())
     out.push_u32_le(NOW_WRITES)
@@ -116,7 +116,7 @@ pub fn Game.osr(g: Game, tape: Vec<Frame>, map: str, name: str, date: i64) -> Ve
     out.push_u32_le(mods.old_bits().to_u32())
     put_text(mut out, told_life(g.life))
     out.push_u64_le(((date + YEAR_ONE) * 10_000_000).to_u64())
-    put_packed(mut out, told_frames(frames))
+    put_packed(mut out, told_frames(frames, g.map.mode == TAIKO))
     out.push_u64_le(std.u64.MAX)
     put_packed(mut out, "{\"online_id\":-1,\"mods\":${mods.json()},\"statistics\":${t.json()},\"maximum_statistics\":${g.full.tally.json()},\"client_version\":\"bloosu $VERSION\",\"rank\":\"${rank_name(s.grade(), mods.names())}\",\"user_id\":-1,\"total_score_without_mods\":${s.total(g.full, 1.0)},\"pauses\":[${std.text.join(["${p.to_i64()}" for p in pauses], ",")}]}")
     out.into_vec()

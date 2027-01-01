@@ -108,10 +108,10 @@ fn App.draw_ruler(a: App, mut c: Paint, s: Sheet, at: f64) {
     let p = a.play
     let w = p.game.windows
     let size = a.settings.error_size.to_f32()
-    let k = 104.0 * size / w.meh.to_f32()
+    let k = 104.0 * size / w.widest().to_f32()
     let (x, y) = (s.w / 2.0, s.h - 10.0 * size)
     for i in 0..3u64 {
-        let half = [w.meh, w.ok, w.great][i].to_f32() * k
+        let half = [w.meh, w.ok, w.great][i].max(0.0).to_f32() * k
         c.plate(s.area(x - half, y - 2.5 * size, half * 2.0, 5.0 * size), 0.0, ZONES[i])
     }
     let i = p.slips.len()

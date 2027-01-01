@@ -1,0 +1,78 @@
+namespace bloosu
+
+// The parts of a skin that only taiko uses.
+pub struct Gear {
+    left: Vec<Pic> = []
+    right: Vec<Pic> = []
+    right_glow: Vec<Pic> = []
+    inner: Vec<Pic> = []
+    outer: Vec<Pic> = []
+    small: Vec<Pic> = []
+    small_over: Vec<Pic> = []
+    big: Vec<Pic> = []
+    big_over: Vec<Pic> = []
+    aim: Vec<Pic> = []
+    glow: Vec<Pic> = []
+    line: Vec<Pic> = []
+    roll: Vec<Pic> = []
+    roll_end: Vec<Pic> = []
+    warning: Vec<Pic> = []
+    cleared: Vec<Pic> = []
+    bursts: Vec<Vec<Pic>> = []
+    thick: Vec<Vec<Pic>> = []
+    sign: Vec<Pic> = []
+    sign_lost: Vec<Pic> = []
+    moods: Vec<Vec<Pic>> = []
+    old: bool = false
+}
+
+const BURST_NAMES: [str; 3] = ["taiko-hit0", "taiko-hit100", "taiko-hit300"]
+const MOOD_NAMES: [str; 4] = ["pippidonidle", "pippidonclear", "pippidonkiai", "pippidonfail"]
+
+fn worn_film(mut map: Shelf, mut skin: Shelf, name: str, most: u32) -> Vec<Pic> needs { Mac } {
+    let own = map.film(name, most)
+    if own.is_empty() { skin.film(name, most) } else { own }
+}
+
+fn Gear.hang(mut g: Gear, mut map: Shelf, mut skin: Shelf) needs { Mac } {
+    g.left = worn_film(mut map, mut skin, "taiko-bar-left", MIDDLE)
+    g.right = worn_film(mut map, mut skin, "taiko-bar-right", WIDEST)
+    g.right_glow = worn_film(mut map, mut skin, "taiko-bar-right-glow", WIDEST)
+    g.inner = worn_film(mut map, mut skin, "taiko-drum-inner", MIDDLE)
+    g.outer = worn_film(mut map, mut skin, "taiko-drum-outer", MIDDLE)
+    g.small = worn_film(mut map, mut skin, "taikohitcircle", MIDDLE)
+    g.small_over = worn_film(mut map, mut skin, "taikohitcircleoverlay", MIDDLE)
+    g.big = worn_film(mut map, mut skin, "taikobigcircle", MIDDLE)
+    g.big_over = worn_film(mut map, mut skin, "taikobigcircleoverlay", MIDDLE)
+    g.aim = worn_film(mut map, mut skin, "approachcircle", MIDDLE)
+    g.glow = worn_film(mut map, mut skin, "taiko-glow", LARGE)
+    g.line = worn_film(mut map, mut skin, "taiko-barline", MIDDLE)
+    g.roll = worn_film(mut map, mut skin, "taiko-roll-middle", MIDDLE)
+    g.roll_end = worn_film(mut map, mut skin, "taiko-roll-end", MIDDLE)
+    g.warning = worn_film(mut map, mut skin, "spinner-warning", MIDDLE)
+    g.cleared = worn_film(mut map, mut skin, "spinner-osu", LARGE)
+    g.sign = worn_film(mut map, mut skin, "taiko-slider", WIDEST)
+    g.sign_lost = worn_film(mut map, mut skin, "taiko-slider-fail", WIDEST)
+    g.bursts = []
+    g.thick = []
+    for name in BURST_NAMES {
+        g.bursts.push(worn_film(mut map, mut skin, name, LARGE))
+        g.thick.push(worn_film(mut map, mut skin, "${name}k", LARGE))
+    }
+    g.moods = []
+    for name in MOOD_NAMES {
+        let own = map.reel(name, "", LARGE)
+        g.moods.push(if own.is_empty() { skin.reel(name, "", LARGE) } else { own })
+    }
+}
+
+pub fn Gear.load(k: Look, skin: Map<str, str>, map: Map<str, str>) -> Gear needs { Mac } {
+    let g = Gear { old: k.age < 2.1 }
+    let own = Shelf { files: skin.clone() }
+    let more = Shelf { files: map.clone(), sharp: false }
+    g.hang(mut more, mut own)
+    own.asking = false
+    more.asking = false
+    g.hang(mut more, mut own)
+    g
+}

@@ -62,9 +62,13 @@ pub struct Score {
     chain: f64 = 0.0
     bonus: u64 = 0
     lanes: bool = false
+    drums: bool = false
 }
 
-pub fn Score.add(mut s: Score, v: Verdict) {
+pub fn Score.add(mut s: Score, v: Verdict) { s.add_times(v, 1) }
+
+// A bonus can count more than once.
+fn Score.add_times(mut s: Score, v: Verdict, times: u64) {
     match v {
         .None => {}
         .Great => { s.tally.great += 1 }
@@ -87,7 +91,15 @@ pub fn Score.add(mut s: Score, v: Verdict) {
     if s.combo > s.best { s.best = s.combo }
     let peak = v.peak()
     if peak == 0 {
-        s.bonus += v.worth()
+        s.bonus += v.worth() * times
+        return
+    }
+    if s.drums {
+        let worth: u64 = match v { .Great => 300, .Ok => 150, _ => 0 }
+        s.peak += 300
+        s.judged += 1
+        s.base += worth
+        s.chain += worth.to_f64() * (s.combo.to_f64().max(1.0).ln() / LADDER.ln()).clamp(LEAST_STEP, LAST_COMBO.ln() / LADDER.ln())
         return
     }
     if s.lanes {
@@ -106,6 +118,7 @@ pub fn Score.add(mut s: Score, v: Verdict) {
 fn Score.lose_tail(mut s: Score) { s.peak += Verdict.TailHit.peak() - Verdict.TickMiss.peak() }
 
 pub fn Score.flawless(m: Beatmap) -> Score {
+    if m.mode == TAIKO { return Score.flawless_drums(m) }
     let s = Score {}
     let old = m.mods.asks(.Classic, CL_HEADS)
     if m.lanes > 0 {
@@ -130,7 +143,7 @@ pub fn Score.total(s: Score, full: Score, worth: f64) -> u64 {
     let accuracy = s.accuracy()
     let chain = if full.chain > 0.0 { s.chain / full.chain } else { 1.0 }
     let done = if full.judged > 0 { s.judged.to_f64() / full.judged.to_f64() } else { 1.0 }
-    let plain = if s.lanes { (150000.0 * chain + 850000.0 * accuracy.pow(2.0 + 2.0 * accuracy) * done).round_ties_even() } else { (500000.0 * accuracy * chain + 500000.0 * accuracy.pow(5.0) * done + s.bonus.to_f64()).round_ties_even() }
+    let plain = if s.drums { (250000.0 * chain + 750000.0 * accuracy.pow(3.6) * done + s.bonus.to_f64()).round_ties_even() } else if s.lanes { (150000.0 * chain + 850000.0 * accuracy.pow(2.0 + 2.0 * accuracy) * done).round_ties_even() } else { (500000.0 * accuracy * chain + 500000.0 * accuracy.pow(5.0) * done + s.bonus.to_f64()).round_ties_even() }
     (plain * worth).round_ties_even().to_u64()
 }
 

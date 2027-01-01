@@ -90,7 +90,7 @@ pub fn Replay.parse(bytes: [u8]) -> Replay fails { BadReplay } {
         r.read_info(info) catch { _ => fail .Malformed }
     }
     let text = lzma.unpack(packed) catch { _ => fail .Malformed }
-    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed })?
+    r.frames = read_frames(std.text.from_utf8(text) catch { _ => fail .Malformed }, mode == 1)?
     r
 }
 
@@ -118,8 +118,9 @@ fn Replay.read_info(mut r: Replay, json: [u8]) fails { std.json.Bad } {
     r.detailed = true
 }
 
-fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
+fn read_frames(text: str, drums: bool) -> Vec<Frame> fails { BadReplay } {
     let all: Vec<Frame> = []
+    let beats: Vec<f32> = []
     let at: f64 = 0.0
     for cell in text.split(",") {
         let part = cell.split("|")
@@ -133,6 +134,7 @@ fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
         let left: u8 = if bits & 5 != 0 { LEFT } else { 0 }
         let right: u8 = if bits & 10 != 0 { RIGHT } else { 0 }
         all.push(Frame { at, spot: P { x: numbers[1].to_f32(), y: numbers[2].to_f32() }, keys: left | right })
+        beats.push((bits & 15).to_f32())
     }
     if all.len() >= 2 && all[1].at < all[0].at {
         all[1].at = all[0].at
@@ -146,7 +148,7 @@ fn read_frames(text: str) -> Vec<Frame> fails { BadReplay } {
     for i in 0..all.len() {
         if i < 2 && all[i].spot == IDLE { continue }
         if !out.is_empty() && all[i].at < out[out.len() - 1].at { continue }
-        out.push(all[i])
+        out.push(if drums { Frame { at: all[i].at, spot: P { x: beats[i] }, keys: 0 } } else { all[i] })
     }
     out
 }
@@ -202,6 +204,6 @@ pub fn Game.follow(mut g: Game, mut r: Reel, to: f64) {
         if at > to { return }
         let from = r.frames[r.next - 1]
         let k = ((at - from.at) / (f.at - from.at)).to_f32()
-        g.step(at, if g.map.lanes > 0 { from.spot } else { from.spot.plus(f.spot.minus(from.spot).times(k)) }, from.keys)
+        g.step(at, if g.map.keyed() { from.spot } else { from.spot.plus(f.spot.minus(from.spot).times(k)) }, from.keys)
     }
 }

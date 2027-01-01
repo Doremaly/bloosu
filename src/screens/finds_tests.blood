@@ -19,7 +19,7 @@ test "the mirror is asked with the words, the state and the order" {
     let f = Finds {}
     assert f.link(0) == "https://catboy.best/api/search?query=&limit=40&offset=0&mode=0&status=1,2&sort=ranked"
     f.words = "freedom & dive "
-    f.mode = 1
+    f.mode = 3
     f.status = 5
     assert f.link(40) == "https://catboy.best/api/search?query=freedom%20%26%20dive&limit=40&offset=40&mode=3"
     f.sort = 1

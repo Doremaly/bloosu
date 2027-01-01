@@ -422,7 +422,7 @@ pub fn clock(ms: f64) -> str {
 }
 
 fn quick_level(m: Beatmap) -> (f64, f64) {
-    if m.lanes > 0 { return (0.0, m.hard.to_f64()) }
+    if m.keyed() { return (0.0, m.hard.to_f64()) }
     let rate = m.mods.rate()
     let wait = m.preempt / rate
     let great = (80.0 - 6.0 * m.hard.to_f64()) / rate
@@ -484,7 +484,7 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
         at += 34.0 + measure("$n", 12.5, .Bold)
     }
     if a.map is .Some(m) {
-        let values: Vec<(str, f32)> = if m.lanes > 0 { [("Keys", m.lanes.to_f32()), ("OD", g.hard), ("HP", g.drain)] } else { [("CS", g.size), ("AR", g.approach), ("OD", g.hard), ("HP", g.drain)] }
+        let values: Vec<(str, f32)> = if m.mode == TAIKO { [("SV", g.scroll), ("OD", g.hard), ("HP", g.drain)] } else if m.lanes > 0 { [("Keys", m.lanes.to_f32()), ("OD", g.hard), ("HP", g.drain)] } else { [("CS", g.size), ("AR", g.approach), ("OD", g.hard), ("HP", g.drain)] }
         for i in 0..values.len() { c.fact(P { x: wide - 58.0 - (values.len() - i).to_f32() * 77.0, y: 194.0 }, values[i].0, values[i].1, tone) }
     }
 }

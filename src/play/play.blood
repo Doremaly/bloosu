@@ -40,6 +40,7 @@ pub struct Play {
     board: Board = Board {}
     album: Album = Album {}
     stage: Stage = Stage {}
+    hall: Hall = Hall {}
     rater: Rater = Rater { notes: [] }
     strength: Strength = Strength {}
     rated: u64 = 0
@@ -116,8 +117,8 @@ pub fn Play.new(move map: Beatmap) -> Play {
     while lead < map.objects.len() && map.objects[lead].kind is .Spinner { lead += 1 }
     let tones = map.tones()
     let beam = BEAM * map.mods.dials[FL_SIZE].to_f32()
-    let stage = Stage.of(map)
-    Play { game: Game.new(move map), tones, lead, beam, stage }
+    let (stage, hall) = (Stage.of(map), Hall.of(map))
+    Play { game: Game.new(move map), tones, lead, beam, stage, hall }
 }
 
 pub fn Play.reach(mut p: Play, to: f64) {
@@ -138,7 +139,7 @@ pub fn Play.reach(mut p: Play, to: f64) {
 }
 
 fn Play.count(mut p: Play, r: Reel, from: u64, held: u8) {
-    if p.game.relaxed || p.game.map.lanes > 0 { return }
+    if p.game.relaxed || p.game.map.keyed() { return }
     let old = held
     for i in from..r.next {
         let f = r.frames[i]
@@ -221,14 +222,15 @@ pub fn Play.drain(mut p: Play, k: Kit, level: f32, tapped: f64) needs { Mac } {
         if e.verdict.landed() && !e.whole { p.board.happen(.Sound, p.game.now, p.game.ear(e)) }
     }
     if p.game.map.lanes > 0 { p.watch_lanes() }
+    if p.game.map.mode == TAIKO { p.watch_drums(k, level) }
     for e in p.game.events {
         if p.game.lateness(e) is .Some(late) {
             p.slips.push(Slip { at: e.at, late, rate: p.game.rate })
-            if e.object > 0 && p.game.map.lanes == 0 { p.aims.push(p.game.map.aimed(e.object, e.spot)) }
+            if e.object > 0 && p.game.map.mode == 0 { p.aims.push(p.game.map.aimed(e.object, e.spot)) }
             p.mean = .Some(if p.mean is .Some(was) { was * 0.9 + late * 0.1 } else { late })
         }
-        if p.game.map.lanes > 0 {} else if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
-        if e.verdict.landed() {
+        if p.game.map.mode != 0 {} else if p.game.map.mods.has(.Bubbles) { p.pop_bubble(e) } else if e.verdict is .Great | .Ok | .Meh | .Miss | .TickMiss { p.marks.push(Mark { at: e.at, place: e.place, verdict: e.verdict }) }
+        if e.verdict.landed() && !(p.game.map.mode == TAIKO && e.node > 0) {
             p.popped = e.at
             if !(e.verdict is .SmallHit) { p.streak += 1 }
             p.board.happen(.Hit, p.game.now, Ear {})
@@ -253,6 +255,7 @@ pub fn Play.settle(mut p: Play, passed: f64) {
     let k = (ms / 90.0).min(1.0).to_f32()
     p.life += (p.game.health.level.to_f32() - p.life) * k
     p.settle_stage(ms)
+    if p.game.map.mode == TAIKO { p.settle_hall(ms) }
     let combo = p.game.score.combo
     let m = p.game.map.mods
     let goal = BEAM * m.dials[FL_SIZE].to_f32() * (if p.game.map.resting(p.game.now) { 2.5 } else if !m.on(FL_COMBO) || combo < 100 { 1.0 } else if combo < 200 { 0.8125 } else { 0.625 })
@@ -280,7 +283,7 @@ fn Play.count_up(mut p: Play, ms: f64, combo: f64) {
     }
 }
 
-fn Play.sinks(p: Play, i: u64) -> bool { if p.reel is .Some(_) { i < 2 && p.game.keys & (1u8 << i.to_u8()) != 0 } else { p.held & KEY_BITS[i] != 0 } }
+fn Play.sinks(p: Play, i: u64) -> bool { if p.game.map.mode == TAIKO { p.game.held & [LEFT_KAT, LEFT_DON, RIGHT_DON, RIGHT_KAT][i] != 0 } else if p.reel is .Some(_) { i < 2 && p.game.keys & (1u8 << i.to_u8()) != 0 } else { p.held & KEY_BITS[i] != 0 } }
 
 fn soften(k: f32) -> f32 {
     let left = 1.0 - k.clamp(0.0, 1.0)
@@ -633,9 +636,10 @@ fn Play.draw_marks(p: Play, mut c: Paint, l: Look, f: Field, at: f64) needs { Ma
 fn Play.draw_errors(p: Play, mut c: Paint, at: f64, size: f32) {
     let w = p.game.windows
     let wide = 260.0 * size
-    let k = wide / 2.0 / w.meh.to_f32()
+    let k = wide / 2.0 / w.widest().to_f32()
     let P { x, y } = errors_at(c.room, size)
     for (reach, tone) in [(w.meh, WARN), (w.ok, GOOD), (w.great, WHITE)] {
+        if reach < 0.0 { continue }
         let half = reach.to_f32() * k
         c.plate(Area { x: x - half, y: y - 1.5 * size, w: half * 2.0, h: 3.0 * size }, 1.5 * size, faded(tone, 0.35))
     }
@@ -697,7 +701,7 @@ fn draw_border(mut c: Paint, f: Field, kind: u64) {
 }
 
 fn Play.draw_danger(p: Play, mut c: Paint) {
-    if p.life >= LOW_LIFE || p.game.map.mods.has(.NoFail) { return }
+    if p.life >= LOW_LIFE || p.game.map.mode == TAIKO || p.game.map.mods.has(.NoFail) { return }
     let r = c.room
     let tone = faded(0xFFE0102A, (1.0 - p.life / LOW_LIFE) * 0.4)
     let deep = r.h * 0.2
@@ -738,7 +742,7 @@ pub fn Play.draw_pointer(p: Play, mut c: Paint, l: Look, s: Settings, place: P, 
 }
 
 pub fn Play.draw_cursor(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) {
-    if p.game.map.mods.has(.Cinema) || p.game.map.lanes > 0 { return }
+    if p.game.map.mods.has(.Cinema) || p.game.map.keyed() { return }
     let f = p.field(c.room, at)
     let size = p.pointer_size(s)
     c.veil = p.ghost
@@ -810,7 +814,7 @@ pub fn Play.draw(p: Play, mut c: Paint, l: Look, s: Settings, at: f64) needs { M
         p.board.draw(mut c, p.album, at, light, true)
         return
     }
-    if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else { p.draw_field(mut c, l, s, f, at) }
+    if p.album.rig.on { p.draw_rack(mut c, l, s, at) } else if g.map.lanes > 0 { p.draw_stage(mut c, s, at) } else if g.map.mode == TAIKO { p.draw_hall(mut c, l, at) } else { p.draw_field(mut c, l, s, f, at) }
     if g.map.lanes > 0 { p.draw_strip(mut c) }
     if light > 0.0 { p.board.draw(mut c, p.album, at, light, true) }
     if s.danger { p.draw_danger(mut c) }

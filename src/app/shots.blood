@@ -145,6 +145,22 @@ fn App.shoot_mode(mut a: App, mut c: Paint, out: str, map: str, mode: u64, mods:
     a.screen = .Play
     a.start()
     a.shoot_play(mut c, "$out/play", times)?
+    a.settings.style = 1
+    a.shoot_play(mut c, "$out/stable", [times[times.len() - 1].clone()])?
+    a.settings.style = 0
+    a.play.reach(std.f64.INFINITY)
+    a.play.drain(a.kit, 0.0, 0.0)
+    a.play.earn(a.play.game.map.objects.len())
+    a.screen = .Results
+    for style in 0..2u64 {
+        a.settings.style = style
+        c.start()
+        a.tint(c.room)
+        a.draw_results(mut c, a.since + 10.0)
+        shoot(c, "$out/results-$style.png")?
+    }
+    a.settings.style = 0
+    a.screen = .Play
     for i in 0..a.library.skins.len() {
         a.settings.skin = a.library.skins[i].name.clone()
         a.wear()

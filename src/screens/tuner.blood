@@ -19,6 +19,7 @@ fn twist_suits(twist: u64, mode: u64) -> bool {
         DA_SCROLL => mode == 1,
         DA_SPICY => mode == 2,
         PF_STRICT => mode == MANIA,
+        EZ_LIVES => mode != TAIKO,
         _ => mode == 0 || !STANDARD_ONLY.to_vec().contains(twist),
     }
 }

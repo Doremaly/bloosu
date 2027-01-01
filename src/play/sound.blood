@@ -98,8 +98,8 @@ fn Kit.gather(mut k: Kit, files: Map<str, str>, all: bool) -> Map<str, u32> need
         let dot = name.len()
         for tail in [".wav", ".ogg", ".mp3"] { if name.ends_with(tail) { dot = name.len() - tail.len() } }
         let bare = name[..dot]
-        let banked = bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
-        let extra = bare == "combobreak" || bare == "failsound" || bare == "sectionpass" || bare == "sectionfail" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "catch-banana" || bare.starts_with("nightcore-")
+        let banked = bare.starts_with("taiko-normal-") || bare.starts_with("taiko-soft-") || bare.starts_with("taiko-drum-") || bare.starts_with("normal-") || bare.starts_with("soft-") || bare.starts_with("drum-")
+        let extra = bare == "combobreak" || bare == "failsound" || bare == "sectionpass" || bare == "sectionfail" || bare == "spinnerbonus" || bare == "spinnerspin" || bare == "spinner-osu" || bare == "catch-banana" || bare.starts_with("nightcore-")
         if dot == name.len() || !(banked || (all && extra)) { continue }
         let path = files.lookup(name) ?? ""
         let id = k.loaded.lookup(path) ?? Mac.sample_file(path)
@@ -188,6 +188,10 @@ fn Game.ring_lane(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Ma
 }
 
 pub fn Game.ring(g: Game, k: Kit, e: Event, level: f32, tapped: f64) needs { Mac } {
+    if g.map.mode == TAIKO {
+        g.ring_drum(k, e, level, tapped)
+        return
+    }
     if g.map.lanes > 0 {
         g.ring_lane(k, e, level, tapped)
         return
@@ -218,7 +222,7 @@ fn Game.ear(g: Game, e: Event) -> Ear {
 pub fn hush() needs { Mac } { for slot in 0..3u32 { Mac.loop_sound(slot, SILENT, 0.0, 0.0) } }
 
 pub fn Game.hum(g: Game, k: Kit, level: f32) needs { Mac } {
-    if g.map.lanes > 0 { return }
+    if g.map.keyed() { return }
     let (slide, hum, whirl) = (false, false, false)
     let i = g.next
     while g.shown(i) {

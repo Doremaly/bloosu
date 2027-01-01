@@ -193,7 +193,7 @@ fn App.draw_mod(a: App, mut c: Paint, i: u64) needs { Mac } {
     let middle = area.y + area.h / 2.0
     c.write(a.mods.short(m), P { x: area.x + 23.0, y: middle }, 15.0, .Round, mixed(tone, INK, k), 0.5)
     c.write(fitted(m.title, 13.5, .Bold, area.w - 66.0), P { x: area.x + 57.0, y: middle - 8.5 }, 13.5, .Bold, ink, 0.0)
-    c.write(fitted(m.about, 11.5, .Plain, area.w - 62.0), P { x: area.x + 54.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
+    c.write(fitted(m.id.tells(a.settings.rules), 11.5, .Plain, area.w - 62.0), P { x: area.x + 54.0, y: middle + 8.5 }, 11.5, .Plain, faded(ink, 0.65), 0.0)
     let key = mod_key(a.settings.mod_keys, i, a.settings.rules)
     if !key.is_empty() { c.write(key, P { x: area.x + area.w - 9.0, y: middle - 8.5 }, 10.5, .Bold, faded(ink, 0.4), 1.0) }
 }

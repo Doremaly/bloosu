@@ -43,7 +43,7 @@ const MOST_GETS: u64 = 20
 const F6: u32 = 97
 const FIND_STATES: [(str, str); 6] = [("ranked", "1,2"), ("loved", "4"), ("qualified", "3"), ("pending", "0,-1"), ("graveyard", "-2"), ("any", "")]
 const FIND_SORTS: [(str, str); 5] = [("best match", ""), ("newest", "newest"), ("ranked", "ranked"), ("played", "played"), ("favourites", "favourites")]
-const FIND_MODES: [(str, u64); 2] = [("standard", 0), ("mania", 3)]
+const FIND_MODES: [(str, u64); 4] = [("standard", 0), ("taiko", 1), ("catch", 2), ("mania", 3)]
 
 fn read_finds(text: str) -> Vec<FindSet> fails { std.json.Bad } { std.json.decode<Vec<FindSet>>(text)? }
 
@@ -86,7 +86,7 @@ fn App.open_finds(mut a: App) needs { Mac, std.sys.Fs } {
     if !a.finds.clean {
         a.finds.clean = true
         std.sys.Fs.remove_tree(a.cache()) catch { std.sys.IoError { .. } => {} }
-        a.finds.mode = if a.falls() { 1 } else { 0 }
+        a.finds.mode = a.settings.rules
     }
     a.know_own()
     if a.finds.sets.is_empty() { a.finds.asks_at = Mac.now() }

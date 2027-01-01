@@ -102,9 +102,10 @@ namespace bloosu
     upward: u64 = 0
     lane_keys: Vec<Vec<u32>> = []
     pair_keys: Vec<Vec<u32>> = []
+    drum_keys: Vec<u32> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Converts, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Lean, LeanTo, Soft, Converts, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Size, Middle, Degrees }
 
@@ -114,8 +115,8 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
-const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Mania", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 101] = [
+const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Other modes", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
+const KNOBS: [Knob; 102] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -195,6 +196,7 @@ const KNOBS: [Knob; 101] = [
     Knob { part: 5, id: .ModKeys, name: "Keys on the mod screen", dial: .Words("by place|as in osu!stable") },
     Knob { part: 6, id: .Fall, name: "Scroll speed", dial: .Slide(1.0, 40.0, 0.1, .Tenth) },
     Knob { part: 6, id: .Upward, name: "Notes move", dial: .Words("down|up") },
+    Knob { part: 6, id: .Drums, name: "Keys for taiko", dial: .Lanes(4, 0) },
     Knob { part: 6, id: .Four, name: "Keys for 4K", dial: .Lanes(4, 1) },
     Knob { part: 6, id: .Five, name: "Keys for 5K", dial: .Lanes(5, 1) },
     Knob { part: 6, id: .Six, name: "Keys for 6K", dial: .Lanes(6, 1) },
@@ -238,7 +240,9 @@ fn pair_first(lanes: u64) -> Vec<u32> {
     out
 }
 
+// Zero stages are the four keys of taiko: outer left, inner left, inner right, outer right.
 fn first_keys(lanes: u64, stages: u64) -> Vec<u32> {
+    if stages == 0 { return [2, 3, 38, 40] }
     if stages > 1 { return pair_first(lanes) }
     if lanes == 10 { return ALL_TEN.to_vec() }
     let half = lanes / 2
@@ -254,12 +258,17 @@ fn lanes_of(id: Tweak) -> (u64, u64) {
 }
 
 pub fn Settings.bind_lanes(mut s: Settings, keys: Vec<u32>, stages: u64) {
+    if stages == 0 {
+        s.drum_keys = if keys == first_keys(4, 0) { [] } else { keys.clone() }
+        return
+    }
     let kept = [own.clone() for own in (if stages > 1 { s.pair_keys } else { s.lane_keys }) if own.len() != keys.len()]
     if keys != first_keys(keys.len(), stages) { kept.push(keys.clone()) }
     if stages > 1 { s.pair_keys = move kept } else { s.lane_keys = move kept }
 }
 
 pub fn Settings.keys_for(s: Settings, lanes: u64, stages: u64) -> Vec<u32> {
+    if stages == 0 { return if s.drum_keys.len() == 4 { s.drum_keys.clone() } else { first_keys(4, 0) } }
     if lanes == 0 || lanes > MOST_KEYS * stages { return [] }
     for own in (if stages > 1 { s.pair_keys } else { s.lane_keys }) { if own.len() == lanes { return own.clone() } }
     first_keys(lanes, stages)
@@ -269,7 +278,7 @@ fn bit(yes: bool) -> f64 { if yes { 1.0 } else { 0.0 } }
 
 pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
     match id {
-        .Skin | .Folder | .Four | .Five | .Six | .Seven | .Eight | .Nine | .Ten | .TwoFours | .TwoFives | .TwoSixes | .TwoSevens | .TwoEights => 0.0,
+        .Skin | .Folder | .Drums | .Four | .Five | .Six | .Seven | .Eight | .Nine | .Ten | .TwoFours | .TwoFives | .TwoSixes | .TwoSevens | .TwoEights => 0.0,
         .Fall => s.fall,
         .Upward => s.upward.to_f64(),
         .MapSkin => bit(s.map_skin),
@@ -363,7 +372,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
 pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
     let on = v > 0.5
     match id {
-        .Skin | .Folder | .Four | .Five | .Six | .Seven | .Eight | .Nine | .Ten | .TwoFours | .TwoFives | .TwoSixes | .TwoSevens | .TwoEights => {}
+        .Skin | .Folder | .Drums | .Four | .Five | .Six | .Seven | .Eight | .Nine | .Ten | .TwoFours | .TwoFives | .TwoSixes | .TwoSevens | .TwoEights => {}
         .Fall => { s.fall = v }
         .Upward => { s.upward = v.to_u64() }
         .MapSkin => { s.map_skin = on }
