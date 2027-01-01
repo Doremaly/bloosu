@@ -4,7 +4,7 @@ namespace bloosu
 
 @derive(Copy, Eq) pub enum Halt { None, Menu, Aim, Falling, Failed, Still }
 
-@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds }
+@derive(Copy, Eq) pub enum Panel { None, Mods, Options, Piles, Quit, Deeds, Doom, Sure }
 
 @derive(Copy, Eq) pub struct Speed { pitch: f64 = 1.0, rate: f64 = 1.0 }
 
@@ -147,6 +147,10 @@ pub struct App {
     drawn: f64 = 0.0
     loud: Loud = Loud {}
     fresh: Fresh = Fresh {}
+    hidden: Vec<str> = []
+    sure: Deed = .Cancel
+    doubt: str = ""
+    folded_deeds: Vec<Deed> = []
 }
 
 const TICKED: u32 = 1
@@ -808,6 +812,13 @@ fn App.take_library(mut a: App, move library: Library) needs { Mac, std.sys.Fs }
             Map.new()
         }
     }
+    a.hidden = read_hidden(a.home) catch {
+        std.Malformed { .. } | std.json.Bad { .. } | std.sys.IoError { .. } => {
+            a.say("your hidden maps cannot be read")
+            []
+        }
+    }
+    if !a.hidden.is_empty() { a.library.songs = spared(a.library.songs, a.hidden) }
     a.list_bare()
     if !a.library.trouble.is_empty() { a.say(a.library.trouble.clone()) }
 }

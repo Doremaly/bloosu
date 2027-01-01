@@ -118,26 +118,17 @@ fn App.touch_menu(mut a: App, t: Touch, r: Room) needs { Mac, std.sys.Fs } {
     }
 }
 
-fn App.touch_quit(mut a: App, t: Touch, r: Room) {
-    if t.kind != PRESSED { return }
-    match t.code {
-        ENTER | KEYPAD_ENTER => { a.quit = true }
-        ESCAPE => { a.panel = .None }
-        MOUSE => if a.spot_at(r) is .Some(SPOT_HALT) { a.quit = true } else { a.panel = .None },
-        _ => {}
-    }
-}
-
 fn App.draw_quit(a: App, mut c: Paint) needs { Mac } {
     let k = a.flow.quit
     if k <= 0.01 { return }
     let r = c.room
+    let asks = a.sure is .Song | .Clear
     c.plate(Area { x: 0.0, y: 0.0, w: r.w, h: r.h }, 0.0, faded(0xC2000000, k))
     c.veil = k
     c.slide = P { y: (1.0 - k) * -30.0 }
-    c.print("Quit Bloosu?", P { x: r.w / 2.0, y: r.h / 2.0 - 148.0 }, 34.0, .Bold, WHITE, 0.5)
-    c.print("Enter to quit, Esc to stay", P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 14.0, .Plain, faded(WHITE, 0.75), 0.5)
-    for (i, word, tone, icon) in [(0u64, "Quit", HALT_TONES[2].0, ICON_CLOSE), (1, "Stay", HALT_TONES[0].0, ICON_PLAY)] { c.choice(halt_area(r, i, 3), a.warm[SPOT_HALT + i], P { x: (1.0 - soften(stagger(k, i))) * (if i == 0 { -260.0 } else { 260.0 }) }, word, tone, icon) }
+    c.print(a.question(), P { x: r.w / 2.0, y: r.h / 2.0 - 148.0 }, 34.0, .Bold, WHITE, 0.5)
+    c.print(if asks { "Enter to delete, Esc to keep" } else { "Enter to quit, Esc to stay" }, P { x: r.w / 2.0, y: r.h / 2.0 - 110.0 }, 14.0, .Plain, faded(WHITE, 0.75), 0.5)
+    for (i, word, tone, icon) in [(0u64, if asks { "Delete" } else { "Quit" }, HALT_TONES[2].0, ICON_CLOSE), (1, if asks { "Keep" } else { "Stay" }, HALT_TONES[0].0, if asks { ICON_BACK } else { ICON_PLAY })] { c.choice(halt_area(r, i, 3), a.warm[SPOT_HALT + i], P { x: (1.0 - soften(stagger(k, i))) * (if i == 0 { -260.0 } else { 260.0 }) }, word, tone, icon) }
     c.slide = P {}
     c.veil = 1.0
 }
