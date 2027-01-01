@@ -209,7 +209,7 @@ fn App.draw_menu(a: App, mut c: Paint) needs { Mac } {
     } else {
         let song = a.library.songs[a.song]
         let fresh = rushed(((a.now - a.swapped) / 0.6).clamp(0.0, 1.0).to_f32())
-        c.print(fitted(song.called(a.settings.native), 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
+        c.print(fitted(as_is(song.called(a.settings.native)), 21.0, .Bold, r.w * 0.4), P { x: r.w - 18.0 + 40.0 * (1.0 - fresh), y: 67.0 }, 21.0, .Bold, faded(WHITE, fresh), 1.0)
         c.print(fitted(song.sung_by(a.settings.native), 14.0, .Plain, r.w * 0.4), P { x: r.w - 18.0 + 70.0 * (1.0 - fresh), y: 90.0 }, 14.0, .Plain, faded(WHITE, 0.85 * fresh), 1.0)
         for i in 0..3u64 {
             let spot = control_area(r, i)

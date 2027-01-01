@@ -220,7 +220,7 @@ const KNOBS: [Knob; 105] = [
     Knob { part: 7, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
     Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x|1000 a second") },
     Knob { part: 8, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
-    Knob { part: 8, id: .Tongue, name: "Language", dial: .Words("English|简体中文|繁體中文") },
+    Knob { part: 8, id: .Tongue, name: "Language", dial: .Words("English|简体中文|繁體中文|Deutsch|Español|Français|Português|Русский|日本語|한국어") },
     Knob { part: 8, id: .Native, name: "Titles in their own language", dial: .Flag },
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
     Knob { part: 8, id: .LeanTo, name: "Direction of the parallax", dial: .Words("against the mouse|with the mouse") },

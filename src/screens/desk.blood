@@ -42,7 +42,7 @@ fn App.draw_layout_button(a: App, mut c: Paint) needs { Mac } {
     let area = layout_button(c.room)
     c.slab(area, 8.0, lit(BRIGHT, if area.catches(a.pointer) { 1.0 } else { 0.0 }))
     c.icon(ICON_SLIDERS, P { x: area.x + 26.0, y: area.y + 19.0 }, 14.0, WHITE)
-    c.write("edit layout", P { x: area.x + 43.0, y: area.y + 19.0 }, 14.0, .Bold, WHITE, 0.0)
+    c.write("edit layout", P { x: area.x + 43.0, y: area.y + 19.0 }, squeezed("edit layout", 14.0, .Bold, area.w - 54.0), .Bold, WHITE, 0.0)
 }
 
 fn desk_area(r: Room) -> Area {
@@ -280,7 +280,8 @@ fn App.draw_desk_list(a: App, mut c: Paint) needs { Mac } {
     c.shadow(box, 12.0, 24.0, 0xB0000000, 0.0)
     c.frame(box, 12.0, BASE, BRIGHT, 1.5)
     c.write("Layout", P { x: box.x + 16.0, y: box.y + 24.0 }, 20.0, .Bold, WHITE, 0.0)
-    c.write(if a.desk.picked == 0 { "Drag to move. Scroll to resize. T turns it. Tab hides this" } else { "Drag to move. Scroll, or drag the dot, to resize. Tab hides this" }, P { x: box.x + 16.0, y: box.y + 52.0 }, 10.5, .Plain, faded(WHITE, 0.7), 0.0)
+    let hint = if a.desk.picked == 0 { "Drag to move. Scroll to resize. T turns it. Tab hides this" } else { "Drag to move. Scroll, or drag the dot, to resize. Tab hides this" }
+    c.write(hint, P { x: box.x + 16.0, y: box.y + 52.0 }, squeezed(hint, 10.5, .Plain, box.w - 28.0), .Plain, faded(WHITE, 0.7), 0.0)
     for i in 0..WIDGETS.len() {
         let (line, w) = (desk_line(r, i), WIDGETS[i])
         let (y, on_it) = (line.y + line.h / 2.0, a.settings.value(w.shows) > 0.0)
@@ -301,6 +302,7 @@ fn App.draw_desk_list(a: App, mut c: Paint) needs { Mac } {
         let (some, sure) = (a.offers_errand(e), a.desk.sure == .Some(e))
         let tone = if e is .Done { PINK } else if sure { BAD } else { BRIGHT }
         c.plate(area, 8.0, lit(tone, if some && area.holds(a.pointer) { 1.0 } else { 0.0 }))
-        c.write(if e is .Done { "Done" } else if sure { "Sure?" } else if e is .Reset { "Reset all" } else if e is .Pieces { "Add…" } else { "From skin" }, P { x: area.x + area.w / 2.0, y: area.y + 17.0 }, 13.5, .Bold, faded(WHITE, if some { 1.0 } else { 0.4 }), 0.5)
+        let word = if e is .Done { "Done" } else if sure { "Sure?" } else if e is .Reset { "Reset all" } else if e is .Pieces { "Add…" } else { "From skin" }
+        c.write(word, P { x: area.x + area.w / 2.0, y: area.y + 17.0 }, squeezed(word, 13.5, .Bold, area.w - 10.0), .Bold, faded(WHITE, if some { 1.0 } else { 0.4 }), 0.5)
     }
 }

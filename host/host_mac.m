@@ -1668,7 +1668,7 @@ static CTFontRef font_of(uint32_t weight, double px) {
     return CFDictionaryGetValue(fonts, key);
 }
 
-static const CFStringRef spoken_in[] = { [SIMPLIFIED] = CFSTR("zh-Hans"), [TRADITIONAL] = CFSTR("zh-Hant") };
+static const CFStringRef spoken_in[LANGUAGES] = { [SIMPLIFIED] = CFSTR("zh-Hans"), [TRADITIONAL] = CFSTR("zh-Hant"), [JAPANESE] = CFSTR("ja"), [KOREAN] = CFSTR("ko") };
 
 // Chooses the language of the interface. The list for Traditional Chinese is the one for Simplified Chinese, turned over.
 uint32_t bc_tongue(uint32_t which) {
@@ -1694,7 +1694,7 @@ static Slot carve_glyph(uint32_t code, uint32_t weight, float px) {
     CGGlyph glyph[2] = { 0 };
     if (!CTFontGetGlyphsForCharacters(base, pair, glyph, units)) {
         CFStringRef text = CFStringCreateWithCharacters(NULL, pair, units);
-        CTFontRef other = CTFontCreateForStringWithLanguage(base, text, CFRangeMake(0, units), tongue.language < sizeof spoken_in / sizeof *spoken_in ? spoken_in[tongue.language] : NULL);
+        CTFontRef other = CTFontCreateForStringWithLanguage(base, text, CFRangeMake(0, units), spoken_in[tongue.language]);
         CFRelease(text);
         CFRelease(base);
         base = other;

@@ -367,7 +367,7 @@ fn App.draw_blank(a: App, mut c: Paint, b: Blank, typed: bool) needs { Mac } {
         c.plate(Area { x: t.x, y: y - 2.5, w: t.w * part, h: 5.0 }, 2.5, ROSE)
         c.disc(P { x: t.x + t.w * part, y }, 7.0, WHITE)
     }
-    let shown = if typed { a.studio.text.clone() } else if b.mold is .Choice(words) { choice_word(words, std.num.parse_u64(value) ?? 0) } else if b.mold is .File { if value.is_empty() { "click, or drop a file here" } else { value } } else { value }
+    let shown = if typed { as_is(a.studio.text) } else if b.mold is .Choice(words) { choice_word(words, std.num.parse_u64(value) ?? 0) } else if b.mold is .File { if value.is_empty() { "click, or drop a file here" } else { as_is(value) } } else { as_is(value) }
     let room = (area.w - measure(b.name, 12.5, .Plain) - 34.0).max(40.0)
     let text = fitted(shown, 13.0, .Bold, room)
     if typed {

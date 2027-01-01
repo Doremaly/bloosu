@@ -263,7 +263,7 @@ fn App.draw_hunt(a: App, mut c: Paint, s: Sheet, d: Dye) needs { Mac } {
     }
     let from = x + measure("Search: ", s.letter(15.0), .Bold) / s.k + 2.0
     let room = s.w - from - 12.0 - (if told { measure(count, s.letter(13.0), .Plain) / s.k + 12.0 } else { 0.0 })
-    if a.query.is_empty() { if !own { c.words(s, "type to search!", from, 97.0, 15.0, .Bold, WHITE, 0.0) } } else { c.cut(s, a.query, from, 97.0, 15.0, .Bold, WHITE, room) }
+    if a.query.is_empty() { if !own { c.words(s, "type to search!", from, 97.0, 15.0, .Bold, WHITE, 0.0) } } else { c.cut(s, as_is(a.query), from, 97.0, 15.0, .Bold, WHITE, room) }
     if told { c.words(s, count, s.w - 12.0, 97.0, 13.0, .Plain, faded(WHITE, 0.8), 1.0) }
 }
 
@@ -411,9 +411,9 @@ fn App.draw_level(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, song: u64,
         }
     }
     let room = s.w - from - 14.0
-    c.cut(s, one.called(a.settings.native), from, y - 26.0, 21.0, .Plain, soft, room)
+    c.cut(s, as_is(one.called(a.settings.native)), from, y - 26.0, 21.0, .Plain, soft, room)
     c.cut(s, "${one.sung_by(a.settings.native)} // ${one.mapper}", from, y - 6.0, 15.0, .Plain, soft, room)
-    c.cut(s, level.title(), x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
+    c.cut(s, as_is(level.title()), x, y + 12.0, 15.0, .Bold, ink, s.w - x - 14.0)
     let stars = if chosen { a.stars_of(level) } else { level.stars }
     let star = a.pic("star")
     for n in 0..10u64 {
@@ -443,7 +443,7 @@ fn App.draw_set(a: App, mut c: Paint, s: Sheet, d: Dye, area: Area, e: Seat, ope
     let ink = a.card_ink(d, card)
     let lower: f32 = if a.pic(CARD) is .None { 11.0 } else { 0.0 }
     let (x, y) = (at.x / s.k, at.y / s.k + lower)
-    c.cut(s, one.called(a.settings.native), x, y - 26.0, 21.0, .Plain, ink, s.w - x - 14.0)
+    c.cut(s, as_is(one.called(a.settings.native)), x, y - 26.0, 21.0, .Plain, ink, s.w - x - 14.0)
     c.cut(s, "${one.sung_by(a.settings.native)} // ${one.mapper}", x, y - 5.0, 15.0, .Plain, ink, s.w - x - 14.0)
 }
 

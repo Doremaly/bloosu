@@ -187,8 +187,8 @@ fn App.select_spots(a: App, r: Room) -> Vec<Button> {
     if a.retro() { return a.retro_spots(r) }
     let out = [
         Button { id: SPOT_BACK, area: back_area(r) },
-        Button { id: SPOT_SCORES, area: Area { x: 14.0, y: 252.0, w: 74.0, h: 38.0 } },
-        Button { id: SPOT_DETAILS, area: Area { x: 88.0, y: 252.0, w: 78.0, h: 38.0 } },
+        Button { id: SPOT_SCORES, area: Area { x: 14.0, y: 252.0, w: a.second_tab - 23.0, h: 38.0 } },
+        Button { id: SPOT_DETAILS, area: Area { x: a.second_tab - 9.0, y: 252.0, w: 78.0 + a.second_tab - 97.0, h: 38.0 } },
     ]
     for i in 0..FOLDS.len() { out.push(Button { id: SPOT_SORT + i, area: fold_area(r, i) }) }
     if !a.detailed { out.push(Button { id: SPOT_ORDER, area: Area { x: wing(r) - 210.0, y: 252.0, w: 150.0, h: 38.0 } }) }
@@ -468,7 +468,7 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     let low: f32 = if r.pad > 0.0 { 6.0 } else { 0.0 }
     let room = wide - 72.0
     let fresh = rushed(((a.now - a.swapped) / 0.4).clamp(0.0, 1.0).to_f32())
-    c.print(fitted(song.called(a.settings.native), 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
+    c.print(fitted(as_is(song.called(a.settings.native)), 27.0, .Bold, room), P { x: 26.0 - 22.0 * (1.0 - fresh), y: 38.0 + low }, 27.0, .Bold, faded(WHITE, fresh), 0.0)
     c.print(fitted(song.sung_by(a.settings.native), 16.0, .Plain, room), P { x: 26.0 - 38.0 * (1.0 - fresh), y: 65.0 + low }, 16.0, .Plain, faded(WHITE, 0.85 * fresh), 0.0)
     let count = a.plays()
     let plays = "${grouped(count)} ${if count == 1 { "play" } else { "plays" }}"
@@ -488,7 +488,7 @@ fn App.draw_heading(a: App, mut c: Paint) needs { Mac } {
     c.slab(Area { x: box.x + 2.0, y: 144.0, w: box.w + 2.0, h: 32.0 }, 8.0, mixed(DEEP, tone, 0.26))
     c.slab(Area { x: box.x + 2.0, y: 160.0, w: box.w + 0.4, h: 16.0 }, 0.0, mixed(DEEP, tone, 0.26))
     let tag = c.stars_tag(P { x: 26.0, y: 160.0 }, stars, 13.0)
-    let name = fitted(chart.title(), 15.0, .Bold, room * 0.55)
+    let name = fitted(as_is(chart.title()), 15.0, .Bold, room * 0.55)
     c.write(name, P { x: 36.0 + tag, y: 160.0 }, 15.0, .Bold, WHITE, 0.0)
     let after = 46.0 + tag + measure(name, 15.0, .Bold)
     c.write(fitted("mapped by ${song.mapper}", 13.0, .Plain, (wide - 60.0 - after).max(0.0)), P { x: after, y: 160.0 }, 13.0, .Plain, faded(WHITE, 0.75), 0.0)
@@ -513,9 +513,9 @@ fn App.draw_tabs(a: App, mut c: Paint) needs { Mac } {
     c.slab(area, 10.0, BASE)
     let k = a.flow.tab
     c.write("Scores", P { x: 26.0, y: 270.0 }, 14.5, .Bold, faded(WHITE, (1.0 - 0.4 * k).max(a.warm[SPOT_SCORES])), 0.0)
-    c.write("Details", P { x: 97.0, y: 270.0 }, 14.5, .Bold, faded(WHITE, (0.6 + 0.4 * k).max(a.warm[SPOT_DETAILS])), 0.0)
+    c.write("Details", P { x: a.second_tab, y: 270.0 }, 14.5, .Bold, faded(WHITE, (0.6 + 0.4 * k).max(a.warm[SPOT_DETAILS])), 0.0)
     let (first, second) = (measure("Scores", 14.5, .Bold), measure("Details", 14.5, .Bold))
-    c.plate(Area { x: lerp(26.0, 97.0, k), y: 283.0, w: lerp(first, second, k), h: 3.0 }, 1.5, ROSE)
+    c.plate(Area { x: lerp(26.0, a.second_tab, k), y: 283.0, w: lerp(first, second, k), h: 3.0 }, 1.5, ROSE)
     if a.detailed { return }
     let name = ORDERS[a.settings.order % ORDERS.len()]
     let end = wide - 78.0
@@ -639,7 +639,7 @@ fn App.draw_chart(a: App, mut c: Paint, area: Area, of: u64, at: u64, h: Heat) n
     if a.top_of(chart) is .Some(i) {
         x += c.badge(P { x, y }, a.library.pasts[i].grade, k) + 9.0
     }
-    let name = fitted(chart.title(), 14.0, .Bold, (area.w - 200.0).max(60.0))
+    let name = fitted(as_is(chart.title()), 14.0, .Bold, (area.w - 200.0).max(60.0))
     c.write(name, P { x, y: y - 9.5 }, 14.0, .Bold, faded(WHITE, k), 0.0)
     let after = x + measure(name, 14.0, .Bold) + 9.0
     c.write(fitted("mapped by ${song.mapper}", 12.0, .Plain, (area.x + area.w - 40.0 - after).max(0.0)), P { x: after, y: y - 9.0 }, 12.0, .Plain, faded(WHITE, 0.65 * k), 0.0)
@@ -674,7 +674,7 @@ fn App.draw_song(a: App, mut c: Paint, area: Area, e: Seat, open: bool, h: Heat)
     c.ramp(Area { x: art.x - 1.0, y: art.y, w: split + 1.0, h: art.h }, 0.0, base, faded(base, 0.72), true, 0.0)
     c.ramp(Area { x: art.x + split, y: art.y, w: art.w - split, h: art.h }, 0.0, faded(base, 0.72), faded(base, 0.2), true, 0.0)
     let (x, room) = (left + 15.0, whole.w - 50.0)
-    c.print(fitted(song.called(a.settings.native), 18.0, .Bold, room), P { x, y: area.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
+    c.print(fitted(as_is(song.called(a.settings.native)), 18.0, .Bold, room), P { x, y: area.y + 19.0 }, 18.0, .Bold, WHITE, 0.0)
     c.print(fitted(song.sung_by(a.settings.native), 13.0, .Plain, room), P { x, y: area.y + 38.0 }, 13.0, .Plain, faded(WHITE, 0.88), 0.0)
     if e.solo {
         let at = x
@@ -748,7 +748,7 @@ fn App.draw_filter(a: App, mut c: Paint) needs { Mac } {
     let box = Area { x: left + 22.0, y: 16.0, w: r.w - 34.0 - left - 22.0, h: 36.0 }
     c.slab(box, 8.0, BRIGHT)
     let y = box.y + 18.0
-    if a.query.is_empty() { c.write("type to search", P { x: box.x + 22.0, y }, 14.0, .Plain, faded(WHITE, 0.5), 0.0) } else { c.write(fitted(a.query, 14.0, .Bold, box.w - 160.0), P { x: box.x + 22.0, y }, 14.0, .Bold, WHITE, 0.0) }
+    if a.query.is_empty() { c.write("type to search", P { x: box.x + 22.0, y }, 14.0, .Plain, faded(WHITE, 0.5), 0.0) } else { c.write(fitted(as_is(a.query), 14.0, .Bold, box.w - 160.0), P { x: box.x + 22.0, y }, 14.0, .Bold, WHITE, 0.0) }
     c.write("${a.found} ${if a.found == 1 { "song" } else { "songs" }}", P { x: box.x + box.w - 50.0, y }, 12.5, .Plain, faded(WHITE, 0.7), 1.0)
     c.icon(ICON_SEARCH, P { x: box.x + box.w - 30.0, y }, 16.0, faded(WHITE, 0.8))
     let bar = star_area(r)

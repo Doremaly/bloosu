@@ -265,11 +265,12 @@ fn App.shoot_desktop(mut a: App, mut c: Paint, path: str) needs { Mac, std.sys.F
     shoot(c, path)?
 }
 
-pub fn take_shots(move library: Library, out: str, name: str, times: [str]) needs { Mac, std.sys.Fs } fails { Broken } {
+pub fn take_shots(move library: Library, out: str, name: str, times: [str], tongue: u64) needs { Mac, std.sys.Fs } fails { Broken } {
     if Mac.open_offscreen(2560, 1600, 2.0) == 0 { fail .NoScreen }
     let asks = name.split(":")
     let c = Paint {}
-    let a = App { library: move library, home: out.clone(), settings: Settings {}, play: Play.new(Beatmap {}), today: Mac.wall() }
+    let a = App { library: move library, home: out.clone(), settings: Settings { tongue }, play: Play.new(Beatmap {}), today: Mac.wall() }
+    a.speak()
     c.start()
     a.height = c.room.h
     a.sift()

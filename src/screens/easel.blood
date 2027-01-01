@@ -780,7 +780,7 @@ fn App.draw_easel(a: App, mut c: Paint) needs { Mac } {
 fn App.draw_work(a: App, mut c: Paint, area: Area, w: Craftwork, name: str) needs { Mac } {
     let some = a.offers_work(w)
     c.plate(area, 6.0, lit(if w is .Done { PINK } else { BRIGHT }, if some && area.holds(a.pointer) { 1.0 } else { 0.0 }))
-    c.write(name, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, 12.0, .Bold, if w is .Drop && some { BAD } else { faded(WHITE, if some { 1.0 } else { 0.35 }) }, 0.5)
+    c.write(name, P { x: area.x + area.w / 2.0, y: area.y + area.h / 2.0 }, squeezed(name, 12.0, .Bold, area.w - 8.0), .Bold, if w is .Drop && some { BAD } else { faded(WHITE, if some { 1.0 } else { 0.35 }) }, 0.5)
 }
 
 fn App.draw_easel_left(a: App, mut c: Paint) needs { Mac } {
@@ -791,7 +791,7 @@ fn App.draw_easel_left(a: App, mut c: Paint) needs { Mac } {
     let skin = if a.settings.skin.is_empty() { "no skin" } else { a.settings.skin.clone() }
     if a.easel.typing is .Some(.Skin) {
         c.plate(Area { x: 8.0, y: 30.0, w: box.w - 16.0, h: 20.0 }, 5.0, BRIGHT)
-        c.write(fitted("${a.easel.text}|", 12.0, .Bold, box.w - 28.0), P { x: 14.0, y: 40.0 }, 12.0, .Bold, WHITE, 0.0)
+        c.write(fitted(as_is("${a.easel.text}|"), 12.0, .Bold, box.w - 28.0), P { x: 14.0, y: 40.0 }, 12.0, .Bold, WHITE, 0.0)
     } else { c.write(fitted(skin, 11.0, .Plain, box.w - 28.0), P { x: 14.0, y: 40.0 }, 11.0, .Plain, faded(WHITE, 0.65), 0.0) }
     let seconds = second_widgets()
     for i in 0..a.easel.adds() {

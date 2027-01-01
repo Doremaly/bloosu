@@ -172,14 +172,45 @@ uint64_t bc_spoken(const uint8_t *text, size_t len, uint8_t *out, size_t room) {
     return h->len;
 }
 
-enum { ENGLISH, SIMPLIFIED, TRADITIONAL };
+enum { ENGLISH, SIMPLIFIED, TRADITIONAL, GERMAN, SPANISH, FRENCH, PORTUGUESE, RUSSIAN, JAPANESE, KOREAN, LANGUAGES };
 
-static const char CHINESE[] = {
+static const char CHINESE_LIST[] = {
 #embed "tongues/zh.txt"
+    , 0
+};
+static const char GERMAN_LIST[] = {
+#embed "tongues/de.txt"
+    , 0
+};
+static const char SPANISH_LIST[] = {
+#embed "tongues/es.txt"
+    , 0
+};
+static const char FRENCH_LIST[] = {
+#embed "tongues/fr.txt"
+    , 0
+};
+static const char PORTUGUESE_LIST[] = {
+#embed "tongues/pt.txt"
+    , 0
+};
+static const char RUSSIAN_LIST[] = {
+#embed "tongues/ru.txt"
+    , 0
+};
+static const char JAPANESE_LIST[] = {
+#embed "tongues/ja.txt"
+    , 0
+};
+static const char KOREAN_LIST[] = {
+#embed "tongues/ko.txt"
     , 0
 };
 
 static char *list_of(uint32_t language) {
-    const char *all[] = { [SIMPLIFIED] = CHINESE, [TRADITIONAL] = CHINESE };
-    return language < sizeof all / sizeof *all && all[language] ? strdup(all[language]) : NULL;
+    static const char *const all[LANGUAGES] = {
+        [SIMPLIFIED] = CHINESE_LIST, [TRADITIONAL] = CHINESE_LIST, [GERMAN] = GERMAN_LIST, [SPANISH] = SPANISH_LIST, [FRENCH] = FRENCH_LIST,
+        [PORTUGUESE] = PORTUGUESE_LIST, [RUSSIAN] = RUSSIAN_LIST, [JAPANESE] = JAPANESE_LIST, [KOREAN] = KOREAN_LIST,
+    };
+    return language < LANGUAGES && all[language] ? strdup(all[language]) : NULL;
 }

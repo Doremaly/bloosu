@@ -99,6 +99,9 @@ fn App.hunted(a: App) -> Vec<str> { [w.clone() for w in std.text.ascii_lower_str
 fn App.speak(mut a: App) needs { Mac } {
     a.own_names = []
     if Mac.tongue(a.settings.tongue.to_u32()) != 0 { for k in KNOBS { a.own_names.push(spoken(k.name) ?? "") } }
+    // The second tab of song select stands behind the first, which is longer in some languages.
+    a.second_tab = 50.0 + measure("Scores", 14.5, .Bold)
+    a.chip_wide = [measure(w, 13.0, .Bold) + 26.0 for w in chip_words()]
 }
 
 fn App.own_name(a: App, i: u64) -> str { if i < a.own_names.len() { a.own_names[i].clone() } else { "" } }
@@ -495,7 +498,7 @@ fn App.draw_options(a: App, mut c: Paint) needs { Mac } {
     c.write("Change the way Bloosu behaves", P { x: RAIL + 28.0, y: 68.0 }, 13.0, .Plain, ROSE, 0.0)
     let box = Area { x: RAIL + 28.0, y: 88.0, w: PANEL - RAIL - 42.0, h: 34.0 }
     c.plate(box, 8.0, DEEP)
-    if a.hunt.is_empty() { c.write("type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(fitted(a.hunt, 14.0, .Bold, box.w - 60.0), P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Bold, WHITE, 0.0) }
+    if a.hunt.is_empty() { c.write("type to search", P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Plain, faded(WHITE, 0.45), 0.0) } else { c.write(fitted(as_is(a.hunt), 14.0, .Bold, box.w - 60.0), P { x: box.x + 14.0, y: box.y + 17.0 }, 14.0, .Bold, WHITE, 0.0) }
     c.icon(ICON_SEARCH, P { x: box.x + box.w - 18.0, y: box.y + 17.0 }, 15.0, faded(WHITE, 0.7))
     a.draw_rail(mut c, .Options)
     c.plate(Area { x: 0.0, y: 0.0, w: RAIL, h: r.h }, 0.0, DEEP)

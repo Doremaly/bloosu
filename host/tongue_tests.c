@@ -35,7 +35,8 @@ int main(void) {
         assert(bc_spoken((const uint8_t *)text, strlen(text), out, sizeof out) > 3);
     }
     // Both sides of every line hold the same numbers, and no line is there twice.
-    learn(list_of(1));
+    for (uint32_t language = ENGLISH + 1; language < LANGUAGES; language++) {
+    learn(list_of(language));
     int lines = 0;
     for (uint32_t i = 0; i < WORDS; i++) {
         const Word *w = &tongue.words[i];
@@ -53,5 +54,6 @@ int main(void) {
         for (uint32_t k = 0; k < w->to_len; k++) b += strchr("#*~", w->to[k]) != NULL;
         if (a != b) printf("open places differ: %.*s\n", (int)w->from_len, w->from);
     }
-    printf("ok, %d lines and %d with any text\n", lines, tongue.wilds);
+    printf("%d: ok, %d lines and %d with any text\n", language, lines, tongue.wilds);
+    }
 }

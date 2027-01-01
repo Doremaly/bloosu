@@ -1,0 +1,1083 @@
+cannot save settings in *	* に設定を保存できません
+Audio offset (this beatmap): *	音声オフセット（この譜面）: *
+music #%	音楽 #%
+cannot read *	* を読み込めません
+this file is not a map	このファイルは譜面ではありません
+this map is damaged at line #	この譜面は # 行目が壊れています
+scroll speed #	スクロール速度 #
+interface: *	インターフェース: *
+practice, # – #	練習、# – #
+cannot make the folder *	フォルダー * を作成できません
+screenshot saved	スクリーンショットを保存しました
+the screenshot could not be saved	スクリーンショットを保存できませんでした
+replay	リプレイ
+replay by *	* のリプレイ
+cannot save the score in *	* にスコアを保存できません
+your saved scores cannot be read	保存したスコアを読み込めません
+your play counts cannot be read	プレイ回数を読み込めません
+cannot read the osu! library	osu! のライブラリを読み込めません
+# songs	# 曲
+this is not an .osz, .osk or .osr file or an osu! folder	.osz、.osk、.osr ファイルでも osu! フォルダーでもありません
+cannot unpack the map: *	譜面を展開できません: *
+this .osz file cannot be read: *	この .osz ファイルを読み込めません: *
+there are no maps in this file	このファイルに譜面はありません
+you already have *	* はもうあります
+added *	* を追加しました
+cannot remove *	* を取り除けません
+this score has no replay	このスコアにはリプレイがありません
+this replay cannot be read	このリプレイを読み込めません
+this replay uses mods that are not here: *	ここにない Mod を使ったリプレイです: *
+no sound device, playing without sound	音声デバイスがないため、音なしで動作します
+MASTER	全体
+MUSIC	音楽
+HITS	ヒット音
+INTERFACE	操作音
+today	今日
+yesterday	昨日
+# days ago	# 日前
+# months ago	# か月前
+# years ago	# 年前
+cannot save in *	* に保存できません
+Draw	描画
+Press to screen	入力から画面まで
+Blood (built in)	Blood（内蔵）
+Audio	音声
+Gameplay	ゲームプレイ
+On the screen	画面表示
+Notes and cursor	ノーツとカーソル
+Input	入力
+Other modes	ほかのモード
+Graphics	グラフィック
+Menus	メニュー
+Maps	譜面
+Skin	スキン
+Language	言語
+Skin from the map	譜面のスキン
+Colours from the map	譜面の色
+Cursor size	カーソルの大きさ
+Cursor size follows the circle size	カーソルの大きさをサークルに合わせる
+Overall volume	全体の音量
+Volume when another window is in front	ほかのウィンドウが手前のときの音量
+Music	音楽
+Hit sounds	ヒット音
+Interface sounds	操作音
+Kind of interface sounds	操作音の種類
+wood	木
+water	水
+Audio offset	音声オフセット
+Fit the offset of a map after each play	プレイのたびに譜面のオフセットを調整
+Hit sounds in stereo	ヒット音をステレオにする
+Hit sounds from the map	譜面のヒット音
+Always play the first combo break	最初のコンボ切れの音を必ず鳴らす
+Music in the menu	メニューの音楽
+Interface voices	インターフェースの声
+Speed mods change the music in song select	選曲中の音楽にも速度 Mod を反映
+Background dim	背景の暗さ
+Background blur	背景のぼかし
+Video	動画
+Storyboard	ストーリーボード
+Lighter background in breaks	休憩中は背景を明るくする
+Red edges when health is low	体力が少ないと画面の端を赤くする
+Show the interface	インターフェースの表示
+always	常に
+in breaks	休憩中
+never	しない
+Health	体力
+Score	スコア
+Accuracy	精度
+Combo	コンボ
+Performance points	パフォーマンスポイント
+Progress of the song	曲の進行
+Pressed keys	押しているキー
+Leaderboard while playing	プレイ中のランキング
+Hit error bar	ヒット誤差バー
+Hit error bar size	ヒット誤差バーの大きさ
+Unstable rate	不安定率（UR）
+Mods	Mod
+Hit counts	判定の数
+Longest combo	最長コンボ
+Beats per minute	BPM
+Clicks per second	1 秒あたりのクリック数
+Progress of the song as a circle	曲の進行を円で表示
+Frames per second and latency	フレームレートと遅延
+Sliders grow in	スライダーを伸ばしながら表示
+Sliders shrink behind the ball	スライダーをボールの後ろから消す
+Bursts when hit	ヒット時の光
+Dots between the notes	ノーツの間の点線
+Hidden shows the first approach circle	Hidden で最初のアプローチサークルを表示
+Cursor trail	カーソルの軌跡
+Cursor ripples	カーソルの波紋
+Border of the field	フィールドの枠
+none	なし
+corners	四隅
+full	全体
+Replays show the presses	リプレイに入力を表示
+Replays show the recorded frames	リプレイに記録点を表示
+Replays show the way of the cursor	リプレイにカーソルの道筋を表示
+Replays hide the cursor	リプレイでカーソルを隠す
+How long a replay shows them	リプレイでの表示時間
+Raw mouse	マウスの直接入力
+Mouse sensitivity	マウス感度
+Tablet	タブレット
+Tablet area, width	タブレット領域の幅
+Tablet area, height	タブレット領域の高さ
+Tablet area, shape	タブレット領域の形
+free	自由
+kept	固定
+as the window	ウィンドウに合わせる
+Tablet area, middle from the left	タブレット領域の中心（左から）
+Tablet area, middle from the top	タブレット領域の中心（上から）
+Tablet area, turned	タブレット領域の回転
+Pen pressure for a press	押したとみなす筆圧
+Hit with mouse buttons	マウスボタンで叩く
+The wheel changes the volume while playing	プレイ中にホイールで音量を変える
+Left key	左キー
+Right key	右キー
+Second left key	2 つ目の左キー
+Second right key	2 つ目の右キー
+Quick retry	すぐにやり直す
+Skip the start	冒頭をスキップ
+Pause, besides Esc	一時停止（Esc 以外）
+Show or hide the interface	インターフェースの表示切り替え
+Keys on the mod screen	Mod 画面のキー
+by place	位置で決める
+as in osu!stable	osu!stable と同じ
+Scroll speed	スクロール速度
+Notes move	ノーツの流れる向き
+down	下
+up	上
+Keys for taiko	taiko のキー
+Keys for catch: left, right, dash, and again	catch のキー: 左、右、ダッシュ、もう一組
+Keys for #K	#K のキー
+Keys for #K + #K	#K + #K のキー
+Full screen	フルスクリーン
+Interface size	インターフェースの大きさ
+Frame limit	フレームレートの上限
+the screen	画面に合わせる
+# a second	毎秒 #
+Look, as in osu!	見た目（osu! と同じ）
+stable in red	赤い stable
+Titles in their own language	タイトルを元の言語で表示
+Background parallax	背景の視差
+Direction of the parallax	視差の向き
+against the mouse	マウスと逆
+with the mouse	マウスと同じ
+Blurred background in song select, lazer look	選曲画面の背景をぼかす（lazer の見た目）
+Standard maps in the other modes too	ほかのモードでも standard の譜面を表示
+osu! folder	osu! フォルダー
+autoplay has no replay to export	autoplay には書き出すリプレイがありません
+replay saved in *	* にリプレイを保存しました
+cannot save the replay: *	リプレイを保存できません: *
+this replay is for a mode that is not here	ここにないモードのリプレイです
+this replay uses mods that are not here	ここにない Mod を使ったリプレイです
+you do not have the map of this replay	このリプレイの譜面がありません
+this replay plays the map in another mode	このリプレイは別のモードで譜面をプレイしています
+cannot save the score: *	スコアを保存できません: *
+cannot read the maps in *	* の譜面を読み込めません
+cannot unpack the skin: *	スキンを展開できません: *
+this .osk file cannot be read: *	この .osk ファイルを読み込めません: *
+there is no skin in this file	このファイルにスキンはありません
+added the skin *	スキン * を追加しました
+standard	スタンダード
+early	早い
+late	遅い
+pause to choose the part	一時停止して区間を選ぶ
+Play this part	この区間をプレイ
+Continue	続ける
+Start the part again	区間を最初から
+Retry	やり直す
+Watch again	もう一度見る
+Try again	もう一度挑戦
+Practice this part	この区間を練習
+Practice from here	ここから練習
+Play the whole map	譜面全体をプレイ
+Watch it	見る
+Play	プレイ
+Quit	終了
+# – #, # objects. Drag the ends to choose the part	# – #、# 個。両端をドラッグして区間を選びます
+Progress	進行
+Progress as a circle	進行（円）
+Leaderboard	ランキング
+# per second	毎秒 #
+SKIP	スキップ
+CURRENT PROGRESS	現在の進行
+Grade	評価
+Stars	星
+Most pp	最高 pp
+Player	プレイヤー
+Date	日付
+Perfect	完璧
+Great	最高
+Good	良い
+Meh	まあまあ
+Miss	ミス
+Misses	ミス
+You	あなた
+no picture	画像なし
+missing	ありません
+Title	タイトル
+Artist	アーティスト
+Difficulty	難易度
+Creator	作成者
+Source	出典
+Length	長さ
+Status	状態
+bigger, slower, extra lives	大きく、遅く、ライフ追加
+you cannot fail	失敗しません
+the song is slower	曲が遅くなる
+slower and lower	遅く、低くなる
+harder and upside down	難しく、上下逆
+one miss and it is over	1 回のミスで終わり
+only 300 counts	300 だけが有効
+the song is faster	曲が速くなる
+faster, higher, with a beat	速く高く、ビート付き
+notes fade out early	ノーツが早く消える
+only approach circles	アプローチサークルだけ
+a light at the cursor	カーソルの周りだけ明るい
+shutters over the field	フィールドにブラインド
+leave a slider, lose it	スライダーを離すと失う
+keep your accuracy up	高い精度を保つ
+circles on every beat	拍ごとにサークル
+set CS, AR, OD and HP	CS、AR、OD、HP を設定
+the rules of osu!stable	osu!stable のルール
+notes in other places	ノーツが別の場所に
+the map is flipped	譜面を反転
+never one key twice	同じキーを続けて押せない
+only one key	キーは 1 つだけ
+watch a perfect play	完璧なプレイを見る
+only the video	動画だけ
+aim only, no keys	エイムだけ、キーは不要
+keys only, no aim	キーだけ、エイムは不要
+spinners spin themselves	スピナーが自動で回る
+notes fly in on arcs	ノーツが弧を描いて来る
+notes will not stay still	ノーツがじっとしない
+notes spin in	ノーツが回りながら来る
+notes grow to their size	ノーツが大きくなる
+notes shrink to their size	ノーツが小さくなる
+faster and faster	だんだん速く
+slower and slower	だんだん遅く
+the field turns	フィールドが回る
+strange approach circles	変わったアプローチサークル
+the song goes silent	曲が聞こえなくなる
+the cursor disappears	カーソルが消える
+notes come to the cursor	ノーツがカーソルに寄る
+notes run away	ノーツが逃げる
+the song follows you	曲があなたに合わせる
+a combo appears at once	コンボが一度に現れる
+hits leave bubbles	ヒットが泡を残す
+colours show the rhythm	色でリズムを表す
+3D, almost	ほぼ 3D
+the cursor grows	カーソルが大きくなる
+play with this many keys	この数のキーでプレイ
+twice as many keys	キーが 2 倍
+notes appear late	ノーツが遅れて現れる
+a cover over the lanes	レーンにカバー
+no more speed changes	速度変化なし
+long notes become short	長いノーツを短く
+short notes become long	短いノーツを長く
+no need to let go in time	離すタイミングは自由
+dons are kats, kats are dons	ドンとカッを入れ替え
+simpler patterns	簡単な配置
+the fruits are... floating?	フルーツが…浮いてる？
+always dashing, slow down	常にダッシュ、自分で減速
+Extra lives	追加ライフ
+Speed	速度
+Lower the pitch too	音程も下げる
+Slider ends count too	スライダーの終点も数える
+Start again on a fail	失敗したら最初から
+Raise the pitch too	音程も上げる
+Hide only approach circles	アプローチサークルだけ隠す
+Size	大きさ
+Smaller with combo	コンボで小さくする
+Delay behind the cursor	カーソルからの遅れ
+Lowest accuracy	最低精度
+Counted from	基準
+the best possible	可能な最高値
+the current	現在の値
+Seed	シード
+Metronome	メトロノーム
+Circle size	サークルの大きさ
+Health drain	体力の減り
+Approach rate	アプローチ速度
+Wider limits	範囲を広げる
+Slider starts need no accuracy	スライダーの始点に精度を求めない
+Old note lock	以前のノートロック
+Slider ends always sound	スライダーの終点を必ず鳴らす
+Circles fade out earlier	サークルを早めに消す
+Old health drain	以前の体力の減り
+Sharpness of the angles	角度の鋭さ
+Flipped	反転
+left to right	左右
+upside down	上下
+both	両方
+Hit exactly on time	ぴったりのタイミングで叩く
+Strength	強さ
+Size at the start	開始時の大きさ
+Speed at the start	開始時の速度
+Speed at the end	終了時の速度
+Change the pitch too	音程も変える
+Turns a minute	1 分あたりの回転数
+Direction	向き
+clockwise	時計回り
+counterclockwise	反時計回り
+Movement	動き
+linear	一定
+gravity	重力
+in and out #	加減速 #
+accelerate #	加速 #
+decelerate #	減速 #
+Silent at first, loud with combo	最初は無音、コンボで大きく
+Done at combo	完了するコンボ
+Hit sounds too	ヒット音も
+Gone at combo	消えるコンボ
+Approach circles	アプローチサークル
+Full size at combo	最大になるコンボ
+Full size	最大の大きさ
+Side	側
+where notes appear	ノーツが現れる側
+where you hit them	ノーツを叩く側
+Only the best hits count	最高のヒットだけ数える
+1/3 becomes 1/2	1/3 を 1/2 に
+1/6 becomes 1/4	1/6 を 1/4 に
+1/8 becomes 1/4	1/8 を 1/4 に
+Spicy patterns	スパイシーな配置
+bigger fruit, extra lives	大きいフルーツ、ライフ追加
+smaller, faster, spread out	小さく、速く、広く
+fruit fades on its way	フルーツが途中で消える
+a light around the catcher	キャッチャーの周りだけ明るい
+the mouse moves the catcher	マウスでキャッチャーを動かす
+left and right change places	左右が入れ替わる
+the catcher goes out of sight	キャッチャーが見えなくなる
+slower, more time to hit	遅く、判定がゆるい
+every key is right	どのキーでも正解
+a light at the drum	太鼓の周りだけ明るい
+set scroll speed, OD and HP	速度、OD、HP を設定
+faster and stricter	速く、厳しく
+dons and kats at random	ドンとカッがランダム
+more time to hit, extra lives	判定がゆるく、ライフ追加
+less time to hit	判定が厳しい
+set OD and HP	OD と HP を設定
+a strip of light	光の帯
+Beatmap skins	譜面のスキン
+Beatmap colours	譜面の色
+Beatmap hitsounds	譜面のヒット音
+Hitsound volume	ヒット音の音量
+Storyboard / video	ストーリーボード / 動画
+Disable clicks during gameplay	プレイ中のクリックを無効にする
+Audio offset (this beatmap)	音声オフセット（この譜面）
+Previous play:	前回のプレイ:
+Calibrate using last play	前回のプレイで調整
+Playback speed	再生速度
+VISUAL SETTINGS	表示設定
+AUDIO SETTINGS	音声設定
+INPUT SETTINGS	入力設定
+PLAYBACK	再生
+too far	遠すぎる
+too short	短すぎる
+Aim	エイム
+Performance	パフォーマンス
+Reading	読み
+edit layout	配置を編集
+the layout of this skin cannot be read	このスキンの配置を読み込めません
+Layout	配置
+Drag to move. Scroll to resize. T turns it. Tab hides this	ドラッグで移動、スクロールで大きさ、T で回転、Tab でこれを隠す
+Drag to move. Scroll, or drag the dot, to resize. Tab hides this	ドラッグで移動、スクロールか点のドラッグで大きさ、Tab でこれを隠す
+Done	完了
+Sure?	よろしいですか？
+Reset all	すべて元に戻す
+Add…	追加…
+From skin	スキンから
+built in	内蔵
+random skin	ランダムなスキン
+Nothing found	見つかりません
+by itself	自動
+top left	左上
+top	上
+top right	右上
+left	左
+middle	中央
+right	右
+bottom left	左下
+bottom	下
+bottom right	右下
+Text	文字
+Text about the map	譜面の情報の文字
+Text about the score	スコアの情報の文字
+Box	箱
+Picture	画像
+Weight	太さ
+Width	幅
+Height	高さ
+Corners (%)	角の丸み (%)
+Size (%)	大きさ (%)
+Turn (°)	回転 (°)
+Opacity (%)	不透明度 (%)
+Colour	色
+Kept at	固定する位置
+Layer	レイヤー
+Mirrored	左右反転
+Upside down	上下反転
+plain	標準
+bold	太字
+round	丸文字
+playfield	プレイフィールド
+screen	画面
+yes	はい
+no	いいえ
+Undo	元に戻す
+Redo	やり直す
+Export skin	スキンを書き出す
+Show files	ファイルを表示
+Rename skin	スキンの名前を変更
+Delete skin	スキンを削除
+Widgets	ウィジェット
+To front	最前面へ
+To back	最背面へ
+Delete	削除
+this skin has no pictures. Drop one on the window	このスキンに画像はありません。ウィンドウにドロップしてください
+this is not a value for *	* に使えない値です
+the layout is saved	配置を保存しました
+this is not a picture	画像ではありません
+the name of this file cannot be used	このファイル名は使えません
+cannot write *	* に書き込めません
+Skin editor	スキンエディター
+no skin	スキンなし
+A widget once more	ウィジェットを複製
+Widget	ウィジェット
+Put in a fact	情報を入れる
+cannot use *	* を使えません
+this skin is too large for an .osk file	このスキンは .osk ファイルには大きすぎます
+exported to *	* に書き出しました
+made a copy to change: *	変更用のコピーを作りました: *
+there is a skin with this name	同じ名前のスキンがあります
+cannot delete *	* を削除できません
+deleted *	* を削除しました
+ranked	ランク済み
+loved	Loved
+qualified	認定済み
+pending	保留中
+graveyard	墓地
+any	すべて
+best match	関連度順
+newest	新しい順
+played	プレイ数順
+favourites	お気に入り順
+The list could not be asked for	一覧を取得できませんでした
+The mirror asks to wait a minute	ミラーから 1 分待つよう求められました
+The mirror turned Bloosu away. Maps are at osu.ppy.sh/beatmapsets	ミラーが Bloosu を拒否しました。譜面は osu.ppy.sh/beatmapsets にあります
+The mirror does not have this map	ミラーにこの譜面はありません
+The mirror does not answer	ミラーが応答しません
+The answer of the mirror cannot be read	ミラーの応答を読み取れません
+wait for the other maps first	先にほかの譜面をお待ちください
+the map could not be asked for	譜面を取得できませんでした
+this map cannot be heard	この譜面は試聴できません
+the map came broken: *	届いた譜面が壊れています: *
+there are no osu! standard or mania maps in this file	このファイルに osu! standard や mania の譜面はありません
+from a file	ファイルから
+mapped by *	譜面作成: *
+Find maps	譜面を探す
+from catboy.best, a mirror of the maps on osu.ppy.sh	osu.ppy.sh の譜面ミラー catboy.best から
+type to search	入力して検索
+Looking for maps	譜面を探しています
+All maps	すべての譜面
+Manage collections	コレクションの管理
+Sort	並べ替え
+Group	グループ
+this map may have flashing lights	この譜面には点滅する光があるかもしれません
+random	ランダム
+add map	譜面を追加
+exit	終了
+settings	設定
+play	プレイ
+add a map first	先に譜面を追加してください
+Quit Bloosu?	Bloosu を終了しますか？
+Enter to quit, Esc to stay	Enter で終了、Esc で戻る
+Stay	戻る
+running *	起動してから *
+No maps yet	まだ譜面がありません
+Press add map to look for some, or drop an .osz file here	「譜面を追加」で探すか、.osz ファイルをここにドロップ
+If you have osu!, drop its folder here or choose it in the settings	osu! がある場合は、そのフォルダーをここにドロップするか設定で選んでください
+the whole tablet	タブレット全体
+the middle	中央
+from the system	システムから
+press a key	キーを押してください
+press key # of #	キーを押してください（# / #）
+found by itself	自動で検出
+Change the way Bloosu behaves	Bloosu の動作を変えます
+Unnamed	名前なし
+your collections cannot be read	コレクションを読み込めません
+there is already a collection named *	* という名前のコレクションがあります
+New collection	新しいコレクション
+delete?	削除しますか？
+Click a name to change it. Your osu! folder stays as it is	名前をクリックすると変更できます。osu! フォルダーはそのままです
+your mod presets cannot be read	Mod プリセットを読み込めません
+Save * as a preset	* をプリセットに保存
+Choose some mods to save them as a preset	プリセットに保存する Mod を選んでください
+Name, or Enter for *	名前（Enter で *）
+click here to continue	クリックして続ける
+failed	失敗
+practice	練習
+paused	一時停止
+SLIDER TICKS	スライダーティック
+SLIDER ENDS	スライダー終点
+DRUM TICKS	連打ティック
+BONUS	ボーナス
+FRUIT	フルーツ
+DROPS	ドロップ
+DROPLETS	小さなドロップ
+BANANAS	バナナ
+click or S for the grade	クリックか S で評価
+click or S for the statistics	クリックか S で統計
+new best	自己ベスト
+ACCURACY	精度
+MAX COMBO	最大コンボ
+Timing	タイミング
+watch	見る
+retry	やり直す
+export	書き出す
+Newest	新しい順
+Date ranked	ランク日
+Date submitted	投稿日
+Mapper	譜面作成者
+Last played	最後のプレイ
+options	オプション
+no * maps here	ここに * の譜面はありません
+Scores	スコア
+Details	詳細
+Guest	ゲスト
+COMBO	コンボ
+No scores yet	まだスコアがありません
+Notes per second	1 秒あたりのノーツ
+most #	最大 #
+Objects	オブジェクト
+On average	平均
+Most combo	最大コンボ
+A perfect play	完璧なプレイ
+Mapped by	譜面作成
+Added	追加日
+F6 looks for maps online	F6 でオンラインの譜面を探す
+back	戻る
+edit	編集
+Collection	コレクション
+Date added	追加日
+Ranked status	ランク状態
+Year ranked	ランクされた年
+Other	その他
+Under # BPM	# BPM 未満
+Over # BPM	# BPM 超
+Below # star	星 # 未満
+# star	星 #
+Over # stars	星 # 超
+# stars	星 #
+# minute or less	# 分以下
+# minutes or less	# 分以下
+Over # minutes	# 分超
+Today	今日
+Yesterday	昨日
+Last week	先週
+Last month	先月
+# month ago	# か月前
+Over # months ago	# か月以上前
+Unplayed	未プレイ
+Ranked	ランク済み
+Approved	承認済み
+Qualified	認定済み
+WIP	制作中
+Pending	保留中
+Graveyard	墓地
+Local	ローカル
+Unknown	不明
+Unranked	ランク外
+Not in a collection	コレクションなし
+No source	出典なし
+Results and replay	結果とリプレイ
+Press again to delete it	もう一度押すと削除します
+Delete this score	このスコアを削除
+Edit	編集
+Mark as played	プレイ済みにする
+Export as .osz	.osz で書き出す
+Hide this difficulty	この難易度を隠す
+Hide the song	この曲を隠す
+Show # hidden again	隠した # 件を再表示
+Press again to delete them	もう一度押すと削除します
+Delete my scores on it	この譜面の自分のスコアを削除
+Delete the song	この曲を削除
+marked as played	プレイ済みにしました
+hidden. The right button on any song shows it again	隠しました。曲を右クリックすると再表示できます
+deleted. It leaves the list when Bloosu starts again	削除しました。次に Bloosu を起動すると一覧から消えます
+this map is too large for an .osz file	この譜面は .osz ファイルには大きすぎます
+*, as in the map	*（譜面どおり）
+type a number	数字を入力
+Difficulty reduction	難易度を下げる
+Difficulty increase	難易度を上げる
+Conversion	変換
+Automation	自動
+Fun	お楽しみ
+clear all	すべて外す
+customise	カスタマイズ
+presets	プリセット
+score ×#	スコア ×#
+Change how a map plays. Some raise the score, some lower it	譜面の遊び方を変えます。スコアが上がるものも下がるものもあります
+Yes	はい
+No	いいえ
+Manage Collections	コレクションの管理
+Show One Collection	コレクションを 1 つ表示
+Show All Beatmaps	すべての譜面を表示
+Edit Beatmap	譜面を編集
+Options	オプション
+Cancel	キャンセル
+Are you sure you want to exit bloosu?	bloosu を終了しますか？
+What do you want to do with this beatmap?	この譜面をどうしますか？
+Difficulty Reduction	難易度を下げる
+Difficulty Increase	難易度を上げる
+Reset All Mods	すべての Mod を外す
+Main Mods	主な Mod
+More Mods	その他の Mod
+Mod Settings	Mod の設定
+Mods provide different ways to enjoy gameplay. Some have an effect on the score	Mod を使うと違った遊び方ができます。取れるスコアが
+you can achieve. Others are just for fun.	変わるものもあれば、ただ楽しむためのものもあります。
+Score Multiplier: #x	スコア倍率: #x
+Skip	スキップ
+Visual	表示
+Disable storyboard	ストーリーボードを無効にする
+Disable video	動画を無効にする
+Ignore beatmap skin	譜面のスキンを無視
+Ignore beatmap hitsounds	譜面のヒット音を無視
+Background dim:	背景の暗さ:
+Toggles	切り替え
+End Replay	リプレイを終了
+#x Playback	#x 再生
+Collections	コレクション
+Beatmap by *	譜面作成: *
+Star Rating: #	難易度の星: #
+This beatmap may contain flashing lights.	この譜面には点滅する光があるかもしれません。
+Delete?	削除しますか？
+Add map	譜面を追加
+Exit	終了
+Solo	ソロ
+Back	戻る
+Drop an .osz file on this window to add a map.	.osz ファイルをこのウィンドウにドロップすると譜面を追加できます。
+Press F1 in song select to choose mods.	選曲画面で F1 を押すと Mod を選べます。
+Press F2 in song select to pick a random song.	選曲画面で F2 を押すとランダムに曲を選びます。
+Press F5 in song select to change between osu! and osu!mania.	選曲画面で F5 を押すと osu! と osu!mania を切り替えます。
+Type in song select to search. stars>5, ar=9 and length<120 work too.	選曲画面で入力すると検索できます。stars>5、ar=9、length<120 も使えます。
+Click a score in song select to see its results and watch the replay.	選曲画面でスコアをクリックすると結果とリプレイを見られます。
+Press + and - while playing to change the offset of this beatmap.	プレイ中に + と - を押すとこの譜面のオフセットを変えられます。
+Pause and choose Practice from here to repeat one part of a map.	一時停止して「ここから練習」を選ぶと一部分を繰り返せます。
+Click the line on the left of a changed option to bring it back.	変更した項目の左の線をクリックすると元に戻ります。
+Plays:#	プレイ回数:#
+Accuracy:#%	精度:#%
+You have no beatmaps yet.	まだ譜面がありません。
+You have # beatmaps available!	譜面が # 個あります！
+You have # beatmap available!	譜面が # 個あります！
+bloosu has been running for *.	bloosu を起動してから *。
+It is currently #.	現在 # です。
+Now	現在
+Playing	再生中
+Press Add map or drop an .osz file here. If you have osu!, choose its folder in Options.	「譜面を追加」を押すか、.osz ファイルをここにドロップ。osu! がある場合はオプションでフォルダーを選んでください。
+General	一般
+Interface	インターフェース
+Look	見た目
+Show metadata in original language	曲の情報を元の言語で表示
+Renderer	レンダラー
+Frame limiter	フレームレート制限
+Show FPS counter	FPS を表示
+Fullscreen mode	フルスクリーンモード
+Detail settings	詳細設定
+Snaking sliders	伸びるスライダー
+Background video	背景動画
+Storyboards	ストーリーボード
+Follow points	フォローポイント
+Playfield border	プレイフィールドの枠
+Replays	リプレイ
+Show the presses	入力を表示
+Show the recorded frames	記録点を表示
+Show the cursor path	カーソルの道筋を表示
+Hide the cursor	カーソルを隠す
+Time shown	表示時間
+Main menu	メインメニュー
+Parallax	視差
+Parallax direction	視差の向き
+Don't change dim level during breaks	休憩中も背景の暗さを変えない
+Progress display	進行の表示
+Score meter	スコアメーター
+Score meter size	スコアメーターの大きさ
+Always show key overlay	キー入力を常に表示
+Show approach circle on first "Hidden" object	「Hidden」で最初のアプローチサークルを表示
+Scoreboard	スコアボード
+Scroll direction	スクロールの向き
+Volume	音量
+Master	全体
+Master when another window is in front	ほかのウィンドウが手前のときの全体
+Effect	効果音
+Offset adjustment	オフセットの調整
+Universal offset	共通オフセット
+Fit the offset of a beatmap after each play	プレイのたびに譜面のオフセットを調整
+Sounds	サウンド
+Hitsounds in stereo	ヒット音をステレオにする
+Music in the main menu	メインメニューの音楽
+Current skin	現在のスキン
+Ignore all beatmap skins	譜面のスキンをすべて無視
+Use beatmap combo colours	譜面のコンボ色を使う
+Automatic cursor size	カーソルの大きさを自動にする
+Mouse	マウス
+Raw input	直接入力
+Disable mouse buttons in play mode	プレイ中はマウスボタンを無効にする
+Disable mouse wheel in play mode	プレイ中はホイールを無効にする
+Use the tablet without a driver	ドライバーなしでタブレットを使う
+Width of the area	領域の幅
+Height of the area	領域の高さ
+Shape of the area	領域の形
+Middle from the left	中心（左から）
+Middle from the top	中心（上から）
+Turn of the area	領域の回転
+Pressure for a press	押したとみなす筆圧
+Keyboard	キーボード
+Left click	左クリック
+Right click	右クリック
+Left click, second key	左クリック、2 つ目のキー
+Right click, second key	右クリック、2 つ目のキー
+Skip cutscene	カットシーンをスキップ
+Toggle interface	インターフェースの切り替え
+Show standard maps in the other modes	ほかのモードで standard の譜面を表示
+osu!taiko layout	osu!taiko のキー配置
+osu!catch layout	osu!catch のキー配置
+osu!mania layout	osu!mania のキー配置
+Type to search!	入力して検索！
+Change the way bloosu behaves	bloosu の動作を変えます
+Back to Menu	メニューに戻る
+bonus	ボーナス
+lost	失った分
+Full combo	フルコンボ
+Ranking	ランキング
+Watch Replay	リプレイを見る
+Recently played	最近のプレイ
+By artist	アーティスト別
+By difficulty	難易度別
+No grouping	グループなし
+By mapper	譜面作成者別
+By BPM	BPM 別
+By date added	追加日別
+By length	長さ別
+By rank	評価別
+By title	タイトル別
+By source	出典別
+By ranked status	ランク状態別
+By year ranked	ランクされた年別
+One collection…	コレクションを選ぶ…
+By date ranked	ランク日順
+By date submitted	投稿日順
+Local ranking, by score	ローカルランキング（スコア順）
+Local ranking, by accuracy	ローカルランキング（精度順）
+Local ranking, by combo	ローカルランキング（コンボ順）
+Local ranking, newest first	ローカルランキング（新しい順）
+Mapped by *	譜面作成: *
+Length: # BPM: # Objects: #	長さ: # BPM: # オブジェクト: #
+Circles: # Sliders: # Spinners: #	サークル: # スライダー: # スピナー: #
+Search:	検索:
+type to search!	入力して検索！
+no mods	Mod なし
+Score: # (#x)	スコア: # (#x)
+No maps found	譜面が見つかりません
+The changes are not saved. Press again to lose them	変更は保存されていません。もう一度押すと破棄します
+Editor	エディター
+copied #	# 個コピーしました
+This polygon does not fit into the playfield	この多角形はプレイフィールドに収まりません
+the preview starts here	プレビューはここから始まります
+there is no room for a break here	ここには休憩を入れる余裕がありません
+there is no break of your own here	ここに自分で入れた休憩はありません
+Romanised artist	アーティスト（ローマ字）
+Romanised title	タイトル（ローマ字）
+Difficulty name	難易度名
+Tags	タグ
+Audio track	音声ファイル
+Background	背景
+Preview time (ms)	プレビュー位置 (ms)
+HP drain rate	体力の減り（HP）
+Overall difficulty	全体の難易度
+Base velocity	基本速度
+Tick rate	ティック数
+Stacking	重なり
+Countdown	カウントダウン
+normal	通常
+half speed	半分の速度
+double speed	2 倍の速度
+Countdown offset (beats)	カウントダウンのずれ（拍）
+Audio lead-in (ms)	開始前の無音 (ms)
+Widescreen support	ワイド画面に対応
+Epilepsy warning	てんかんの警告
+Letterbox during breaks	休憩中に上下の黒帯を表示
+Samples match playback rate	効果音も再生速度に合わせる
+Usual hitsounds	通常のヒット音
+Left lane is special (7K+1)	左端のレーンを特別扱い (7K+1)
+Time (ms)	時刻 (ms)
+Beats in a bar	1 小節の拍数
+Volume (%)	音量 (%)
+Hitsounds	ヒット音
+Hitsounds of the map	譜面のヒット音
+Hide the first bar line	最初の小節線を隠す
+Time	時刻
+Repeats	繰り返し
+Velocity	速度
+Sample set	サンプルセット
+saved as a map of your own. The one in osu! stays as it was	自分の譜面として保存しました。osu! の譜面はそのままです
+saved	保存しました
+* (unsaved)	*（未保存）
+this is the only difficulty	難易度はこれだけです
+New difficulty	新しい難易度
+name it and save it	名前を付けて保存してください
+only the maps in Bloosu's own folder can be deleted here	ここで削除できるのは Bloosu 自身のフォルダーの譜面だけです
+Press again to delete * for good	もう一度押すと * を完全に削除します
+a new map. Set the tempo on the timing page	新しい譜面です。タイミングのページでテンポを決めてください
+The changes are not saved. Bring the song again to lose them	変更は保存されていません。もう一度曲をドロップすると破棄します
+this is not a song or a picture	曲でも画像でもありません
+the name of this file cannot be used in a map	このファイル名は譜面では使えません
+there is nothing to play yet	まだプレイするものがありません
+this map cannot be played	この譜面はプレイできません
+Setup	セットアップ
+Compose	作成
+Verify	確認
+Circle	サークル
+Slider	スライダー
+Spinner	スピナー
+Hit	ヒット
+Drum roll	連打
+Swell	スウェル
+Fruit	フルーツ
+Juice stream	ジュースストリーム
+Banana shower	バナナシャワー
+Note	ノーツ
+Hold note	ロングノーツ
+Save	保存
+Save *	* を保存
+Export	書き出す
+New map	新しい譜面
+Copy	コピー
+Next	次へ
+Test	テスト
+Check again	もう一度確認
+1  Select	1  選択
+Q  New combo	Q  新しいコンボ
+Make a polygon	多角形を作る
+Clone	複製
+Flip ↔	反転 ↔
+Flip ↕	反転 ↕
+Reverse	逆順
+Merge	結合
+To stream	ストリーム化
+Add tempo	テンポを追加
+Add speed	速度を追加
+To now	今の時刻へ
+Move the objects along	オブジェクトも動かす
+Tap the beat here or with T	ここか T で拍に合わせて叩く
+Tap  # BPM	叩く  # BPM
+Preview here	ここからプレビュー
+Add break	休憩を追加
+Delete break	休憩を削除
+Add a combo colour	コンボ色を追加
+Remove the last one	最後の色を外す
+TOOLS	ツール
+PICKED	選択中
+NEXT OBJECT	次のオブジェクト
+NORMAL BANK	通常バンク
+ADDITION BANK	追加音バンク
+Beat snap	拍の分割
+Distance	間隔
+Grid	グリッド
+POLYGON	多角形
+Rounds	周回
+Angle	角度
+# objects, the first:	# 個、最初のもの:
+Click for every point, twice for a	クリックで点を追加、2 回で角。
+corner. Right click ends it.	右クリックで終了。
+Click to start it, move on in time,	クリックで開始し、時間を進めて
+right click to end it.	右クリックで終了。
+Click for every turn. Right click	曲がるたびにクリック。
+ends it.	右クリックで終了。
+Left click puts a centre hit, right	左クリックで面、
+click a rim hit.	右クリックでふち。
+Click to put it down. Right click	クリックで配置。右クリックで
+deletes an object.	オブジェクトを削除。
+Press and drag to where it ends.	押したまま終わりまでドラッグ。
+Drag to pick several objects.	ドラッグで複数を選択。
+Ctrl+click adds a slider point,	Ctrl+クリックでスライダーの点を追加、
+right click changes its curve,	右クリックで曲線を変更、
+Shift+right click removes it.	Shift+右クリックで削除。
+Right click deletes an object.	右クリックでオブジェクトを削除。
+Shift+wheel: four steps at once.	Shift+ホイール: 4 つずつ進む。
+Alt+wheel: timeline zoom.	Alt+ホイール: タイムラインの拡大。
+click, or drop a file here	クリックするか、ファイルをここにドロップ
+Resources	素材
+Combo colours	コンボ色
+Design	デザイン
+Metadata	メタデータ
+Add a tempo to start. Click a line to change it	まずテンポを追加してください。行をクリックすると変更できます
+Problem	問題
+Warning	警告
+Negligible	軽微
+Nothing is wrong with this map	この譜面に問題はありません
+this map cannot be read	この譜面を読み込めません
+Left arrow	左矢印
+Right arrow	右矢印
+Down arrow	下矢印
+Up arrow	上矢印
+Space	スペース
+No audio has been set	音声が設定されていません
+The audio file is missing	音声ファイルがありません
+No background has been set	背景が設定されていません
+The background file is missing	背景ファイルがありません
+The background is small: *	背景が小さめです: *
+The background is too small: *	背景が小さすぎます: *
+The background is too large: #x#, at most # x #	背景が大きすぎます: #x#、最大 # x #
+The background is too large: # x #, at most # x #	背景が大きすぎます: # x #、最大 # x #
+The background file is too big: # MB, at most # MB	背景ファイルが大きすぎます: # MB、最大 # MB
+The audio has a bitrate of about # kbps, at most # are allowed	音声のビットレートは約 # kbps です。上限は # です
+The audio has a low bitrate of about # kbps	音声のビットレートが低めです（約 # kbps）
+The file * is empty	ファイル * は空です
+No preview time has been set	プレビュー位置が設定されていません
+The map has fewer than # keys	譜面のキーが # 個未満です
+There are no hitsounds	ヒット音がありません
+# seconds without hitsounds	ヒット音のない時間が # 秒あります
+The break is shorter than # ms	休憩が # ms より短いです
+The break starts # ms too early	休憩の開始が # ms 早すぎます
+The break ends # ms too late	休憩の終了が # ms 遅すぎます
+The map is # seconds long without the breaks, at least # are needed	休憩を除いた譜面の長さは # 秒です。# 秒以上必要です
+The spinner is too short. Auto cannot score # points on it	スピナーが短すぎます。auto でも # 点を取れません
+The spinner may be too short. Make sure that auto scores # points on it	スピナーが短すぎるかもしれません。auto が # 点を取れるか確認してください
+The slider is too short for an easy map	簡単な譜面にはスライダーが短すぎます
+# ms apart, so the two objects should overlap	間隔が # ms なので、2 つを重ねる必要があります
+# ms apart, so the two objects should probably overlap	間隔が # ms なので、2 つを重ねたほうがよいです
+# ms apart, so the two objects should not overlap	間隔が # ms なので、2 つを重ねないほうがよいです
+The distance is # px where # px are expected	間隔は # px ですが、# px が期待されます
+Only # ms before the banana shower, at least # are needed	バナナシャワーの前が # ms しかありません。# ms 以上必要です
+Only # ms after the banana shower, at least # are needed	バナナシャワーの後が # ms しかありません。# ms 以上必要です
+The audio is not the same as in *	音声が * と違います
+The preview time is not the same as in *	プレビュー位置が * と違います
+The tempo is not the same as in *	テンポが * と違います
+The time signature is not the same as in *	拍子が * と違います
+This tempo line is missing in *	このテンポの行が * にありません
+There is no tempo line here, but there is one in *	ここにテンポの行はありませんが、* にはあります
+# play	# 回
+# plays	# 回
+1 problem, # warnings. Click a line to go there	問題 1 件、警告 # 件。行をクリックするとそこへ移動します
+# problem, # warnings. Click a line to go there	問題 # 件、警告 # 件。行をクリックするとそこへ移動します
+# problems, # warnings. Click a line to go there	問題 # 件、警告 # 件。行をクリックするとそこへ移動します
+# problem, # warning. Click a line to go there	問題 # 件、警告 # 件。行をクリックするとそこへ移動します
+# problems, # warning. Click a line to go there	問題 # 件、警告 # 件。行をクリックするとそこへ移動します
+#. ~	#. ~
+#  ~	#  ~
+*  ~	*  ~
+~, #%	~、#%
+None	なし
+none found	見つかりません
+Settings	設定
+Auto	自動
+Corners	四隅
+Muted	消音
+Mode	モード
+Rank	評価
+Special	特別
+Simplified	簡略
+Combo #	コンボ #
+Disable clicks during	プレイ中のクリックを無効
+Search: 	検索: 
+Strong	強打
+Rim	ふち
+Clap	クラップ
+Finish	フィニッシュ
+Whistle	ホイッスル
+Grid snap	グリッドに合わせる
+Distance snap	間隔を合わせる
+next	次へ
+Hold	ロング
+circle	サークル
+slider	スライダー
+slider head	スライダーの始点
+slider end	スライダーの終点
+slider repeat	スライダーの折り返し
+spinner	スピナー
+spinner end	スピナーの終わり
+hit	ヒット
+drum roll	連打
+drum roll head	連打の始まり
+drum roll end	連打の終わり
+drum roll repeat	連打の折り返し
+swell	スウェル
+swell end	スウェルの終わり
+fruit	フルーツ
+juice stream	ジュースストリーム
+juice stream head	ジュースストリームの始まり
+juice stream end	ジュースストリームの終わり
+juice stream repeat	ジュースストリームの折り返し
+banana shower	バナナシャワー
+banana shower end	バナナシャワーの終わり
+note	ノーツ
+hold note	ロングノーツ
+hold note head	ロングノーツの始点
+hold note end	ロングノーツの終点
+The ~ is unsnapped by # ms	~が拍から # ms ずれています
+The ~ has no length	~の長さがありません
+The ~ and the ~ are at the same time	~と~が同じ時刻にあります
+The ~ and the ~ are less than # ms apart	~と~の間隔が # ms 未満です
+The ~ has a volume of #%	~の音量が #% です
+The ~ is not the same as in *	~が * と違います
+slider tick rate	ティック数
+hidden bar line	隠した小節線
+romanised artist	アーティスト（ローマ字）
+romanised title	タイトル（ローマ字）
+artist	アーティスト
+title	タイトル
+creator	作成者
+source	出典
+tags	タグ
+widescreen support	ワイド画面の対応
+Played by you on # #, # pp	あなたのプレイ: # #、# pp
+Played by * on # #, # pp	* のプレイ: # #、# pp
+Played by you on # #, # pp, new best	あなたのプレイ: # #、# pp、自己ベスト
+Played by * on # #, # pp, new best	* のプレイ: # #、# pp、自己ベスト
+# ms late, UR #	# ms 遅い、UR #
+# ms early, UR #	# ms 早い、UR #
+# ms late, ±#	# ms 遅い、±#
+# ms early, ±#	# ms 早い、±#
+#× best	最高 #×
+stars	星
+gameplay	ゲームプレイ
+objects	オブジェクト
+timing	タイミング
+tablet	タブレット
+mods	Mod
+soft	ソフト
+drum	ドラム
+# Jan, #	1月#日、#
+# Jan #	1月#日 #
+# Feb, #	2月#日、#
+# Feb #	2月#日 #
+# Mar, #	3月#日、#
+# Mar #	3月#日 #
+# Apr, #	4月#日、#
+# Apr #	4月#日 #
+# May, #	5月#日、#
+# May #	5月#日 #
+# Jun, #	6月#日、#
+# Jun #	6月#日 #
+# Jul, #	7月#日、#
+# Jul #	7月#日 #
+# Aug, #	8月#日、#
+# Aug #	8月#日 #
+# Sep, #	9月#日、#
+# Sep #	9月#日 #
+# Oct, #	10月#日、#
+# Oct #	10月#日 #
+# Nov, #	11月#日、#
+# Nov #	11月#日 #
+# Dec, #	12月#日、#
+# Dec #	12月#日 #
+Random	ランダム
+GREAT	GREAT
+PERFECT	PERFECT
+GOOD	GOOD
+FRUIT	FRUIT
+*: ~	*: ~
+*: ~ (*)	*: ~ (*)
+Presets	プリセット
+Close	閉じる

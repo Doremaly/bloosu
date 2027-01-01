@@ -1,0 +1,1036 @@
+cannot save settings in *	no se pueden guardar los ajustes en *
+Audio offset (this beatmap): *	Desfase de audio (este mapa): *
+music #%	música #%
+cannot read *	no se puede leer *
+this file is not a map	este archivo no es un mapa
+this map is damaged at line #	este mapa está dañado en la línea #
+scroll speed #	velocidad de desplazamiento #
+interface: *	interfaz: *
+practice, # – #	práctica, # – #
+cannot make the folder *	no se puede crear la carpeta *
+screenshot saved	captura guardada
+the screenshot could not be saved	no se pudo guardar la captura
+replay	repetición
+replay by *	repetición de *
+cannot save the score in *	no se puede guardar la puntuación en *
+your saved scores cannot be read	no se pueden leer tus puntuaciones guardadas
+your play counts cannot be read	no se pueden leer tus partidas jugadas
+cannot read the osu! library	no se puede leer la biblioteca de osu!
+# songs	# canciones
+this is not an .osz, .osk or .osr file or an osu! folder	esto no es un archivo .osz, .osk o .osr ni una carpeta de osu!
+cannot unpack the map: *	no se puede descomprimir el mapa: *
+this .osz file cannot be read: *	no se puede leer este archivo .osz: *
+there are no maps in this file	no hay mapas en este archivo
+you already have *	ya tienes *
+added *	añadido: *
+cannot remove *	no se puede quitar *
+this score has no replay	esta puntuación no tiene repetición
+this replay cannot be read	no se puede leer esta repetición
+this replay uses mods that are not here: *	esta repetición usa mods que no están aquí: *
+no sound device, playing without sound	no hay dispositivo de sonido, se juega sin sonido
+MASTER	GENERAL
+MUSIC	MÚSICA
+HITS	GOLPES
+INTERFACE	INTERFAZ
+today	hoy
+yesterday	ayer
+# days ago	hace # días
+# months ago	hace # meses
+# years ago	hace # años
+cannot save in *	no se puede guardar en *
+Draw	Dibujo
+Press to screen	De la tecla a la pantalla
+Blood (built in)	Blood (integrada)
+Gameplay	Juego
+On the screen	En pantalla
+Notes and cursor	Notas y cursor
+Input	Entrada
+Other modes	Otros modos
+Graphics	Gráficos
+Menus	Menús
+Maps	Mapas
+Language	Idioma
+Skin from the map	Skin del mapa
+Colours from the map	Colores del mapa
+Cursor size	Tamaño del cursor
+Cursor size follows the circle size	El tamaño del cursor sigue al de los círculos
+Overall volume	Volumen general
+Volume when another window is in front	Volumen cuando otra ventana está delante
+Music	Música
+Hit sounds	Sonidos de golpe
+Interface sounds	Sonidos de la interfaz
+Kind of interface sounds	Tipo de sonidos de la interfaz
+wood	madera
+water	agua
+Audio offset	Desfase de audio
+Fit the offset of a map after each play	Ajustar el desfase del mapa después de cada partida
+Hit sounds in stereo	Sonidos de golpe en estéreo
+Hit sounds from the map	Sonidos de golpe del mapa
+Always play the first combo break	Sonar siempre la primera rotura de combo
+Music in the menu	Música en el menú
+Interface voices	Voces de la interfaz
+Speed mods change the music in song select	Los mods de velocidad cambian la música en la selección
+Background dim	Oscurecer el fondo
+Background blur	Desenfocar el fondo
+Video	Vídeo
+Lighter background in breaks	Fondo más claro en los descansos
+Red edges when health is low	Bordes rojos con poca vida
+Show the interface	Mostrar la interfaz
+always	siempre
+in breaks	en los descansos
+never	nunca
+Health	Vida
+Score	Puntuación
+Accuracy	Precisión
+Performance points	Puntos de rendimiento
+Progress of the song	Progreso de la canción
+Pressed keys	Teclas pulsadas
+Leaderboard while playing	Clasificación durante la partida
+Hit error bar	Barra de error
+Hit error bar size	Tamaño de la barra de error
+Unstable rate	Inestabilidad (UR)
+Hit counts	Recuento de golpes
+Longest combo	Combo más largo
+Beats per minute	Pulsos por minuto
+Clicks per second	Clics por segundo
+Progress of the song as a circle	Progreso de la canción en círculo
+Frames per second and latency	Fotogramas por segundo y latencia
+Sliders grow in	Los sliders crecen al aparecer
+Sliders shrink behind the ball	Los sliders se encogen tras la bola
+Bursts when hit	Destellos al acertar
+Dots between the notes	Puntos entre las notas
+Hidden shows the first approach circle	Hidden muestra el primer círculo de aproximación
+Cursor trail	Estela del cursor
+Cursor ripples	Ondas del cursor
+Border of the field	Borde del campo
+none	ninguno
+corners	esquinas
+full	completo
+Replays show the presses	Las repeticiones muestran las pulsaciones
+Replays show the recorded frames	Las repeticiones muestran los puntos grabados
+Replays show the way of the cursor	Las repeticiones muestran el recorrido del cursor
+Replays hide the cursor	Las repeticiones ocultan el cursor
+How long a replay shows them	Cuánto tiempo los muestra una repetición
+Raw mouse	Entrada directa del ratón
+Mouse sensitivity	Sensibilidad del ratón
+Tablet	Tableta
+Tablet area, width	Área de la tableta, ancho
+Tablet area, height	Área de la tableta, alto
+Tablet area, shape	Área de la tableta, forma
+free	libre
+kept	fija
+as the window	como la ventana
+Tablet area, middle from the left	Área de la tableta, centro desde la izquierda
+Tablet area, middle from the top	Área de la tableta, centro desde arriba
+Tablet area, turned	Área de la tableta, giro
+Pen pressure for a press	Presión del lápiz para una pulsación
+Hit with mouse buttons	Golpear con los botones del ratón
+The wheel changes the volume while playing	La rueda cambia el volumen durante la partida
+Left key	Tecla izquierda
+Right key	Tecla derecha
+Second left key	Segunda tecla izquierda
+Second right key	Segunda tecla derecha
+Quick retry	Reintento rápido
+Skip the start	Saltar el inicio
+Pause, besides Esc	Pausa, además de Esc
+Show or hide the interface	Mostrar u ocultar la interfaz
+Keys on the mod screen	Teclas en la pantalla de mods
+by place	por posición
+as in osu!stable	como en osu!stable
+Scroll speed	Velocidad de desplazamiento
+Notes move	Las notas van
+down	hacia abajo
+up	hacia arriba
+Keys for taiko	Teclas para taiko
+Keys for catch: left, right, dash, and again	Teclas para catch: izquierda, derecha, correr y otra vez
+Keys for #K	Teclas para #K
+Keys for #K + #K	Teclas para #K + #K
+Full screen	Pantalla completa
+Interface size	Tamaño de la interfaz
+Frame limit	Límite de fotogramas
+the screen	la pantalla
+# a second	# por segundo
+Look, as in osu!	Aspecto, como en osu!
+stable in red	stable en rojo
+Titles in their own language	Títulos en su propio idioma
+Background parallax	Paralaje del fondo
+Direction of the parallax	Dirección del paralaje
+against the mouse	contra el ratón
+with the mouse	con el ratón
+Blurred background in song select, lazer look	Fondo desenfocado en la selección, aspecto lazer
+Standard maps in the other modes too	Mapas estándar también en los otros modos
+osu! folder	Carpeta de osu!
+autoplay has no replay to export	autoplay no tiene repetición que exportar
+replay saved in *	repetición guardada en *
+cannot save the replay: *	no se puede guardar la repetición: *
+this replay is for a mode that is not here	esta repetición es de un modo que no está aquí
+this replay uses mods that are not here	esta repetición usa mods que no están aquí
+you do not have the map of this replay	no tienes el mapa de esta repetición
+this replay plays the map in another mode	esta repetición juega el mapa en otro modo
+cannot save the score: *	no se puede guardar la puntuación: *
+cannot read the maps in *	no se pueden leer los mapas en *
+cannot unpack the skin: *	no se puede descomprimir la skin: *
+this .osk file cannot be read: *	no se puede leer este archivo .osk: *
+there is no skin in this file	no hay ninguna skin en este archivo
+added the skin *	skin añadida: *
+standard	estándar
+early	pronto
+late	tarde
+pause to choose the part	pausa para elegir la parte
+Play this part	Jugar esta parte
+Continue	Continuar
+Start the part again	Empezar la parte de nuevo
+Retry	Reintentar
+Watch again	Ver de nuevo
+Try again	Intentar de nuevo
+Practice this part	Practicar esta parte
+Practice from here	Practicar desde aquí
+Play the whole map	Jugar el mapa entero
+Watch it	Verlo
+Play	Jugar
+Quit	Salir
+# – #, # objects. Drag the ends to choose the part	# – #, # objetos. Arrastra los extremos para elegir la parte
+Progress	Progreso
+Progress as a circle	Progreso en círculo
+Leaderboard	Clasificación
+# per second	# por segundo
+SKIP	SALTAR
+CURRENT PROGRESS	PROGRESO ACTUAL
+Grade	Rango
+Stars	Estrellas
+Most pp	Más pp
+Player	Jugador
+Date	Fecha
+Perfect	Perfecto
+Great	Genial
+Good	Bien
+Meh	Regular
+Miss	Fallo
+Misses	Fallos
+You	Tú
+no picture	sin imagen
+missing	falta
+Title	Título
+Artist	Artista
+Difficulty	Dificultad
+Creator	Creador
+Source	Origen
+Length	Duración
+Status	Estado
+bigger, slower, extra lives	más grande, más lento, vidas extra
+you cannot fail	no puedes perder
+the song is slower	la canción va más lenta
+slower and lower	más lento y más grave
+harder and upside down	más difícil y del revés
+one miss and it is over	un fallo y se acabó
+only 300 counts	solo cuenta 300
+the song is faster	la canción va más rápida
+faster, higher, with a beat	más rápido y agudo, con ritmo
+notes fade out early	las notas se desvanecen pronto
+only approach circles	solo círculos de aproximación
+a light at the cursor	una luz en el cursor
+shutters over the field	persianas sobre el campo
+leave a slider, lose it	si sueltas un slider, lo pierdes
+keep your accuracy up	mantén alta la precisión
+circles on every beat	círculos en cada pulso
+set CS, AR, OD and HP	ajusta CS, AR, OD y HP
+the rules of osu!stable	las reglas de osu!stable
+notes in other places	notas en otros lugares
+the map is flipped	el mapa está volteado
+never one key twice	nunca la misma tecla dos veces
+only one key	solo una tecla
+watch a perfect play	mira una partida perfecta
+only the video	solo el vídeo
+aim only, no keys	solo apuntar, sin teclas
+keys only, no aim	solo teclas, sin apuntar
+spinners spin themselves	los spinners giran solos
+notes fly in on arcs	las notas llegan en arco
+notes will not stay still	las notas no se quedan quietas
+notes spin in	las notas llegan girando
+notes grow to their size	las notas crecen hasta su tamaño
+notes shrink to their size	las notas encogen hasta su tamaño
+faster and faster	cada vez más rápido
+slower and slower	cada vez más lento
+the field turns	el campo gira
+strange approach circles	círculos de aproximación raros
+the song goes silent	la canción se queda en silencio
+the cursor disappears	el cursor desaparece
+notes come to the cursor	las notas vienen al cursor
+notes run away	las notas huyen
+the song follows you	la canción te sigue
+a combo appears at once	un combo aparece de golpe
+hits leave bubbles	los golpes dejan burbujas
+colours show the rhythm	los colores muestran el ritmo
+3D, almost	3D, casi
+the cursor grows	el cursor crece
+play with this many keys	jugar con este número de teclas
+twice as many keys	el doble de teclas
+notes appear late	las notas aparecen tarde
+a cover over the lanes	una tapa sobre los carriles
+no more speed changes	sin cambios de velocidad
+long notes become short	las notas largas se acortan
+short notes become long	las notas cortas se alargan
+no need to let go in time	no hace falta soltar a tiempo
+dons are kats, kats are dons	los don son kat y los kat son don
+simpler patterns	patrones más sencillos
+the fruits are... floating?	las frutas... ¿flotan?
+always dashing, slow down	siempre corriendo, frena tú
+Extra lives	Vidas extra
+Speed	Velocidad
+Lower the pitch too	Bajar también el tono
+Slider ends count too	Los finales de slider también cuentan
+Start again on a fail	Empezar de nuevo al perder
+Raise the pitch too	Subir también el tono
+Hide only approach circles	Ocultar solo los círculos de aproximación
+Size	Tamaño
+Smaller with combo	Más pequeño con el combo
+Delay behind the cursor	Retraso tras el cursor
+Lowest accuracy	Precisión mínima
+Counted from	Contada desde
+the best possible	la mejor posible
+the current	la actual
+Seed	Semilla
+Metronome	Metrónomo
+Circle size	Tamaño de los círculos
+Health drain	Pérdida de vida
+Approach rate	Velocidad de aproximación
+Wider limits	Límites más amplios
+Slider starts need no accuracy	El inicio del slider no exige precisión
+Old note lock	Bloqueo de notas antiguo
+Slider ends always sound	Los finales de slider siempre suenan
+Circles fade out earlier	Los círculos se desvanecen antes
+Old health drain	Pérdida de vida antigua
+Sharpness of the angles	Agudeza de los ángulos
+Flipped	Volteado
+left to right	de izquierda a derecha
+upside down	del revés
+both	ambos
+Hit exactly on time	Golpear justo a tiempo
+Strength	Fuerza
+Size at the start	Tamaño al inicio
+Speed at the start	Velocidad al inicio
+Speed at the end	Velocidad al final
+Change the pitch too	Cambiar también el tono
+Turns a minute	Vueltas por minuto
+Direction	Dirección
+clockwise	sentido horario
+counterclockwise	sentido antihorario
+Movement	Movimiento
+linear	lineal
+gravity	gravedad
+in and out #	entrar y salir #
+accelerate #	acelerar #
+decelerate #	frenar #
+Silent at first, loud with combo	Silencio al principio, sube con el combo
+Done at combo	Completo en el combo
+Hit sounds too	También los sonidos de golpe
+Gone at combo	Desaparece en el combo
+Approach circles	Círculos de aproximación
+Full size at combo	Tamaño completo en el combo
+Full size	Tamaño completo
+Side	Lado
+where notes appear	donde aparecen las notas
+where you hit them	donde las golpeas
+Only the best hits count	Solo cuentan los mejores golpes
+1/3 becomes 1/2	1/3 pasa a 1/2
+1/6 becomes 1/4	1/6 pasa a 1/4
+1/8 becomes 1/4	1/8 pasa a 1/4
+Spicy patterns	Patrones picantes
+bigger fruit, extra lives	fruta más grande, vidas extra
+smaller, faster, spread out	más pequeño, rápido y separado
+fruit fades on its way	la fruta se desvanece al caer
+a light around the catcher	una luz alrededor del receptor
+the mouse moves the catcher	el ratón mueve el receptor
+left and right change places	izquierda y derecha se cambian
+the catcher goes out of sight	el receptor desaparece
+slower, more time to hit	más lento, más tiempo para golpear
+every key is right	cualquier tecla vale
+a light at the drum	una luz en el tambor
+set scroll speed, OD and HP	ajusta velocidad, OD y HP
+faster and stricter	más rápido y estricto
+dons and kats at random	don y kat al azar
+more time to hit, extra lives	más tiempo para golpear, vidas extra
+less time to hit	menos tiempo para golpear
+set OD and HP	ajusta OD y HP
+a strip of light	una franja de luz
+Beatmap skins	Skins del mapa
+Beatmap colours	Colores del mapa
+Beatmap hitsounds	Sonidos del mapa
+Hitsound volume	Volumen de los golpes
+Storyboard / video	Storyboard / vídeo
+Disable clicks during gameplay	Desactivar clics durante la partida
+Audio offset (this beatmap)	Desfase de audio (este mapa)
+Previous play:	Partida anterior:
+Calibrate using last play	Calibrar con la última partida
+Playback speed	Velocidad de reproducción
+VISUAL SETTINGS	AJUSTES VISUALES
+AUDIO SETTINGS	AJUSTES DE AUDIO
+INPUT SETTINGS	AJUSTES DE ENTRADA
+PLAYBACK	REPRODUCCIÓN
+too far	demasiado lejos
+too short	demasiado corto
+Aim	Puntería
+Performance	Rendimiento
+Reading	Lectura
+edit layout	editar diseño
+the layout of this skin cannot be read	no se puede leer el diseño de esta skin
+Layout	Diseño
+Drag to move. Scroll to resize. T turns it. Tab hides this	Arrastra para mover. Rueda para el tamaño. T lo gira. Tab oculta esto
+Drag to move. Scroll, or drag the dot, to resize. Tab hides this	Arrastra para mover. Rueda, o arrastra el punto, para el tamaño. Tab oculta esto
+Done	Hecho
+Sure?	¿Seguro?
+Reset all	Restablecer todo
+Add…	Añadir…
+From skin	De la skin
+built in	integrada
+random skin	skin al azar
+Nothing found	No se encontró nada
+by itself	por sí solo
+top left	arriba a la izquierda
+top	arriba
+top right	arriba a la derecha
+left	izquierda
+middle	centro
+right	derecha
+bottom left	abajo a la izquierda
+bottom	abajo
+bottom right	abajo a la derecha
+Text	Texto
+Text about the map	Texto sobre el mapa
+Text about the score	Texto sobre la puntuación
+Box	Caja
+Picture	Imagen
+Weight	Grosor
+Width	Ancho
+Height	Alto
+Corners (%)	Esquinas (%)
+Size (%)	Tamaño (%)
+Turn (°)	Giro (°)
+Opacity (%)	Opacidad (%)
+Colour	Color
+Kept at	Anclado a
+Layer	Capa
+Mirrored	En espejo
+Upside down	Del revés
+plain	normal
+bold	negrita
+round	redonda
+playfield	campo de juego
+screen	pantalla
+yes	sí
+Undo	Deshacer
+Redo	Rehacer
+Export skin	Exportar skin
+Show files	Mostrar archivos
+Rename skin	Renombrar skin
+Delete skin	Eliminar skin
+Widgets	Elementos
+To front	Al frente
+To back	Al fondo
+Delete	Eliminar
+this skin has no pictures. Drop one on the window	esta skin no tiene imágenes. Suelta una en la ventana
+this is not a value for *	este valor no sirve para *
+the layout is saved	diseño guardado
+this is not a picture	esto no es una imagen
+the name of this file cannot be used	no se puede usar el nombre de este archivo
+cannot write *	no se puede escribir *
+Skin editor	Editor de skins
+no skin	sin skin
+A widget once more	Un elemento otra vez
+Widget	Elemento
+Put in a fact	Insertar un dato
+cannot use *	no se puede usar *
+this skin is too large for an .osk file	esta skin es demasiado grande para un archivo .osk
+exported to *	exportado a *
+made a copy to change: *	se hizo una copia para cambiarla: *
+there is a skin with this name	ya hay una skin con este nombre
+cannot delete *	no se puede eliminar *
+deleted *	eliminado: *
+ranked	clasificado
+loved	amado
+qualified	cualificado
+pending	pendiente
+graveyard	cementerio
+any	cualquiera
+best match	más parecido
+newest	más nuevo
+played	jugado
+favourites	favoritos
+The list could not be asked for	No se pudo pedir la lista
+The mirror asks to wait a minute	El espejo pide esperar un minuto
+The mirror turned Bloosu away. Maps are at osu.ppy.sh/beatmapsets	El espejo rechazó a Bloosu. Los mapas están en osu.ppy.sh/beatmapsets
+The mirror does not have this map	El espejo no tiene este mapa
+The mirror does not answer	El espejo no responde
+The answer of the mirror cannot be read	No se puede leer la respuesta del espejo
+wait for the other maps first	espera primero a los otros mapas
+the map could not be asked for	no se pudo pedir el mapa
+this map cannot be heard	no se puede escuchar este mapa
+the map came broken: *	el mapa llegó dañado: *
+there are no osu! standard or mania maps in this file	no hay mapas de osu! estándar o mania en este archivo
+from a file	desde un archivo
+mapped by *	mapeado por *
+Find maps	Buscar mapas
+from catboy.best, a mirror of the maps on osu.ppy.sh	de catboy.best, un espejo de los mapas de osu.ppy.sh
+type to search	escribe para buscar
+Looking for maps	Buscando mapas
+All maps	Todos los mapas
+Manage collections	Gestionar colecciones
+Sort	Ordenar
+Group	Agrupar
+this map may have flashing lights	este mapa puede tener luces parpadeantes
+random	al azar
+add map	añadir mapa
+exit	salir
+settings	ajustes
+play	jugar
+add a map first	añade primero un mapa
+Quit Bloosu?	¿Salir de Bloosu?
+Enter to quit, Esc to stay	Intro para salir, Esc para quedarse
+Stay	Quedarse
+running *	en marcha desde hace *
+No maps yet	Aún no hay mapas
+Press add map to look for some, or drop an .osz file here	Pulsa añadir mapa para buscar, o suelta aquí un archivo .osz
+If you have osu!, drop its folder here or choose it in the settings	Si tienes osu!, suelta aquí su carpeta o elígela en los ajustes
+the whole tablet	la tableta entera
+the middle	el centro
+from the system	del sistema
+press a key	pulsa una tecla
+press key # of #	pulsa la tecla # de #
+found by itself	encontrada automáticamente
+Change the way Bloosu behaves	Cambia cómo se comporta Bloosu
+Unnamed	Sin nombre
+your collections cannot be read	no se pueden leer tus colecciones
+there is already a collection named *	ya hay una colección llamada *
+New collection	Nueva colección
+delete?	¿eliminar?
+Click a name to change it. Your osu! folder stays as it is	Haz clic en un nombre para cambiarlo. Tu carpeta de osu! no se toca
+your mod presets cannot be read	no se pueden leer tus conjuntos de mods
+Save * as a preset	Guardar * como conjunto
+Choose some mods to save them as a preset	Elige algunos mods para guardarlos como conjunto
+Name, or Enter for *	Nombre, o Intro para *
+click here to continue	haz clic aquí para continuar
+failed	has perdido
+practice	práctica
+paused	en pausa
+SLIDER TICKS	TICKS DE SLIDER
+SLIDER ENDS	FINALES DE SLIDER
+DRUM TICKS	TICKS DE TAMBOR
+FRUIT	FRUTA
+DROPS	GOTAS
+DROPLETS	GOTITAS
+BANANAS	PLÁTANOS
+click or S for the grade	clic o S para el rango
+click or S for the statistics	clic o S para las estadísticas
+new best	nuevo récord
+ACCURACY	PRECISIÓN
+MAX COMBO	COMBO MÁXIMO
+Timing	Tiempos
+watch	ver
+retry	reintentar
+export	exportar
+Newest	Más nuevo
+Date ranked	Fecha de clasificación
+Date submitted	Fecha de envío
+Last played	Última partida
+options	opciones
+no * maps here	no hay mapas de * aquí
+Scores	Puntuaciones
+Details	Detalles
+Guest	Invitado
+No scores yet	Aún no hay puntuaciones
+Notes per second	Notas por segundo
+most #	máximo #
+Objects	Objetos
+On average	De media
+Most combo	Mayor combo
+A perfect play	Una partida perfecta
+Mapped by	Mapeado por
+Added	Añadido
+F6 looks for maps online	F6 busca mapas en línea
+back	volver
+edit	editar
+Collection	Colección
+Date added	Fecha de adición
+Ranked status	Estado de clasificación
+Year ranked	Año de clasificación
+Other	Otros
+Under # BPM	Menos de # BPM
+Over # BPM	Más de # BPM
+Below # star	Menos de # estrella
+# star	# estrella
+Over # stars	Más de # estrellas
+# stars	# estrellas
+# minute or less	# minuto o menos
+# minutes or less	# minutos o menos
+Over # minutes	Más de # minutos
+Today	Hoy
+Yesterday	Ayer
+Last week	La semana pasada
+Last month	El mes pasado
+# month ago	hace # mes
+Over # months ago	Hace más de # meses
+Unplayed	Sin jugar
+Ranked	Clasificado
+Approved	Aprobado
+Qualified	Cualificado
+WIP	En progreso
+Pending	Pendiente
+Graveyard	Cementerio
+Loved	Amado
+Unknown	Desconocido
+Unranked	Sin clasificar
+Not in a collection	En ninguna colección
+No source	Sin origen
+Results and replay	Resultados y repetición
+Press again to delete it	Pulsa otra vez para eliminarla
+Delete this score	Eliminar esta puntuación
+Edit	Editar
+Mark as played	Marcar como jugado
+Export as .osz	Exportar como .osz
+Hide this difficulty	Ocultar esta dificultad
+Hide the song	Ocultar la canción
+Show # hidden again	Mostrar de nuevo # ocultas
+Press again to delete them	Pulsa otra vez para eliminarlas
+Delete my scores on it	Eliminar mis puntuaciones en él
+Delete the song	Eliminar la canción
+marked as played	marcado como jugado
+hidden. The right button on any song shows it again	oculto. El botón derecho en cualquier canción lo muestra de nuevo
+deleted. It leaves the list when Bloosu starts again	eliminado. Saldrá de la lista cuando Bloosu se reinicie
+this map is too large for an .osz file	este mapa es demasiado grande para un archivo .osz
+*, as in the map	*, como en el mapa
+type a number	escribe un número
+Difficulty reduction	Reducción de dificultad
+Difficulty increase	Aumento de dificultad
+Conversion	Conversión
+Automation	Automatización
+Fun	Diversión
+clear all	quitar todos
+customise	personalizar
+presets	conjuntos
+score ×#	puntuación ×#
+Change how a map plays. Some raise the score, some lower it	Cambia cómo se juega un mapa. Algunos suben la puntuación, otros la bajan
+Yes	Sí
+Manage Collections	Gestionar colecciones
+Show One Collection	Mostrar una colección
+Show All Beatmaps	Mostrar todos los mapas
+Edit Beatmap	Editar mapa
+Options	Opciones
+Cancel	Cancelar
+Are you sure you want to exit bloosu?	¿Seguro que quieres salir de bloosu?
+What do you want to do with this beatmap?	¿Qué quieres hacer con este mapa?
+Difficulty Reduction	Reducción de dificultad
+Difficulty Increase	Aumento de dificultad
+Reset All Mods	Quitar todos los mods
+Main Mods	Mods principales
+More Mods	Más mods
+Mod Settings	Ajustes de mods
+Mods provide different ways to enjoy gameplay. Some have an effect on the score	Los mods ofrecen otras formas de jugar. Algunos afectan a la puntuación
+you can achieve. Others are just for fun.	que puedes lograr. Otros son solo por diversión.
+Score Multiplier: #x	Multiplicador de puntuación: #x
+Skip	Saltar
+Disable storyboard	Desactivar storyboard
+Disable video	Desactivar vídeo
+Ignore beatmap skin	Ignorar la skin del mapa
+Ignore beatmap hitsounds	Ignorar los sonidos del mapa
+Background dim:	Oscurecer el fondo:
+Toggles	Interruptores
+End Replay	Terminar repetición
+#x Playback	Reproducción #x
+Collections	Colecciones
+Beatmap by *	Mapa de *
+Star Rating: #	Dificultad en estrellas: #
+This beatmap may contain flashing lights.	Este mapa puede contener luces parpadeantes.
+Delete?	¿Eliminar?
+Add map	Añadir mapa
+Exit	Salir
+Back	Volver
+Drop an .osz file on this window to add a map.	Suelta un archivo .osz en esta ventana para añadir un mapa.
+Press F1 in song select to choose mods.	Pulsa F1 en la selección de canciones para elegir mods.
+Press F2 in song select to pick a random song.	Pulsa F2 en la selección de canciones para una canción al azar.
+Press F5 in song select to change between osu! and osu!mania.	Pulsa F5 en la selección para cambiar entre osu! y osu!mania.
+Type in song select to search. stars>5, ar=9 and length<120 work too.	Escribe en la selección para buscar. También valen stars>5, ar=9 y length<120.
+Click a score in song select to see its results and watch the replay.	Haz clic en una puntuación para ver sus resultados y la repetición.
+Press + and - while playing to change the offset of this beatmap.	Pulsa + y - durante la partida para cambiar el desfase de este mapa.
+Pause and choose Practice from here to repeat one part of a map.	Haz una pausa y elige Practicar desde aquí para repetir una parte.
+Click the line on the left of a changed option to bring it back.	Haz clic en la línea a la izquierda de una opción cambiada para restaurarla.
+Plays:#	Partidas:#
+Accuracy:#%	Precisión:#%
+You have no beatmaps yet.	Aún no tienes mapas.
+You have # beatmaps available!	¡Tienes # mapas disponibles!
+You have # beatmap available!	¡Tienes # mapa disponible!
+bloosu has been running for *.	bloosu lleva en marcha *.
+It is currently #.	Ahora son las #.
+Now	Ahora
+Playing	Sonando
+Press Add map or drop an .osz file here. If you have osu!, choose its folder in Options.	Pulsa Añadir mapa o suelta aquí un archivo .osz. Si tienes osu!, elige su carpeta en Opciones.
+Interface	Interfaz
+Look	Aspecto
+Show metadata in original language	Mostrar los datos en el idioma original
+Renderer	Renderizador
+Frame limiter	Limitador de fotogramas
+Show FPS counter	Mostrar contador de FPS
+Fullscreen mode	Modo de pantalla completa
+Detail settings	Ajustes de detalle
+Snaking sliders	Sliders que crecen
+Background video	Vídeo de fondo
+Follow points	Puntos de seguimiento
+Playfield border	Borde del campo de juego
+Replays	Repeticiones
+Show the presses	Mostrar las pulsaciones
+Show the recorded frames	Mostrar los puntos grabados
+Show the cursor path	Mostrar el recorrido del cursor
+Hide the cursor	Ocultar el cursor
+Time shown	Tiempo mostrado
+Main menu	Menú principal
+Parallax	Paralaje
+Parallax direction	Dirección del paralaje
+Don't change dim level during breaks	No cambiar el oscurecido en los descansos
+Progress display	Indicador de progreso
+Score meter	Medidor de aciertos
+Score meter size	Tamaño del medidor de aciertos
+Always show key overlay	Mostrar siempre las teclas
+Show approach circle on first "Hidden" object	Mostrar el círculo de aproximación en el primer objeto con "Hidden"
+Scoreboard	Marcador
+Scroll direction	Dirección de desplazamiento
+Volume	Volumen
+Master	General
+Master when another window is in front	General cuando otra ventana está delante
+Effect	Efectos
+Offset adjustment	Ajuste de desfase
+Universal offset	Desfase universal
+Fit the offset of a beatmap after each play	Ajustar el desfase de un mapa tras cada partida
+Sounds	Sonidos
+Hitsounds in stereo	Sonidos de golpe en estéreo
+Music in the main menu	Música en el menú principal
+Current skin	Skin actual
+Ignore all beatmap skins	Ignorar todas las skins de mapas
+Use beatmap combo colours	Usar los colores de combo del mapa
+Automatic cursor size	Tamaño automático del cursor
+Mouse	Ratón
+Raw input	Entrada directa
+Disable mouse buttons in play mode	Desactivar los botones del ratón al jugar
+Disable mouse wheel in play mode	Desactivar la rueda del ratón al jugar
+Use the tablet without a driver	Usar la tableta sin controlador
+Width of the area	Ancho del área
+Height of the area	Alto del área
+Shape of the area	Forma del área
+Middle from the left	Centro desde la izquierda
+Middle from the top	Centro desde arriba
+Turn of the area	Giro del área
+Pressure for a press	Presión para una pulsación
+Keyboard	Teclado
+Left click	Clic izquierdo
+Right click	Clic derecho
+Left click, second key	Clic izquierdo, segunda tecla
+Right click, second key	Clic derecho, segunda tecla
+Skip cutscene	Saltar escena
+Toggle interface	Alternar interfaz
+Show standard maps in the other modes	Mostrar mapas estándar en los otros modos
+osu!taiko layout	Teclas de osu!taiko
+osu!catch layout	Teclas de osu!catch
+osu!mania layout	Teclas de osu!mania
+Type to search!	¡Escribe para buscar!
+Change the way bloosu behaves	Cambia cómo se comporta bloosu
+Back to Menu	Volver al menú
+lost	perdido
+Full combo	Combo completo
+Ranking	Clasificación
+Watch Replay	Ver repetición
+Recently played	Jugados recientemente
+By artist	Por artista
+By difficulty	Por dificultad
+No grouping	Sin agrupar
+By mapper	Por mapper
+By BPM	Por BPM
+By date added	Por fecha de adición
+By length	Por duración
+By rank	Por rango
+By title	Por título
+By source	Por origen
+By ranked status	Por estado
+By year ranked	Por año de clasificación
+One collection…	Una colección…
+By date ranked	Por fecha de clasificación
+By date submitted	Por fecha de envío
+Local ranking, by score	Clasificación local, por puntuación
+Local ranking, by accuracy	Clasificación local, por precisión
+Local ranking, by combo	Clasificación local, por combo
+Local ranking, newest first	Clasificación local, más nuevas primero
+Mapped by *	Mapeado por *
+Length: # BPM: # Objects: #	Duración: # BPM: # Objetos: #
+Circles: # Sliders: # Spinners: #	Círculos: # Sliders: # Spinners: #
+Search:	Buscar:
+type to search!	¡escribe para buscar!
+no mods	sin mods
+Score: # (#x)	Puntuación: # (#x)
+No maps found	No se encontraron mapas
+The changes are not saved. Press again to lose them	Los cambios no están guardados. Pulsa otra vez para perderlos
+copied #	copiados: #
+This polygon does not fit into the playfield	Este polígono no cabe en el campo de juego
+the preview starts here	la vista previa empieza aquí
+there is no room for a break here	no hay sitio para un descanso aquí
+there is no break of your own here	no hay ningún descanso tuyo aquí
+Romanised artist	Artista romanizado
+Romanised title	Título romanizado
+Difficulty name	Nombre de la dificultad
+Tags	Etiquetas
+Audio track	Pista de audio
+Background	Fondo
+Preview time (ms)	Vista previa (ms)
+HP drain rate	Pérdida de vida (HP)
+Overall difficulty	Dificultad general
+Base velocity	Velocidad base
+Tick rate	Frecuencia de ticks
+Stacking	Apilado
+Countdown	Cuenta atrás
+half speed	media velocidad
+double speed	doble velocidad
+Countdown offset (beats)	Desfase de la cuenta atrás (pulsos)
+Audio lead-in (ms)	Silencio inicial (ms)
+Widescreen support	Pantalla ancha
+Epilepsy warning	Aviso de epilepsia
+Letterbox during breaks	Bandas negras en los descansos
+Samples match playback rate	Los sonidos siguen la velocidad
+Usual hitsounds	Sonidos habituales
+Left lane is special (7K+1)	El carril izquierdo es especial (7K+1)
+Time (ms)	Tiempo (ms)
+Beats in a bar	Pulsos por compás
+Volume (%)	Volumen (%)
+Hitsounds	Sonidos de golpe
+Hitsounds of the map	Sonidos de golpe del mapa
+Hide the first bar line	Ocultar la primera línea de compás
+Time	Tiempo
+Repeats	Repeticiones
+Velocity	Velocidad
+Sample set	Grupo de sonidos
+saved as a map of your own. The one in osu! stays as it was	guardado como mapa propio. El de osu! se queda como estaba
+saved	guardado
+* (unsaved)	* (sin guardar)
+this is the only difficulty	esta es la única dificultad
+New difficulty	Nueva dificultad
+name it and save it	ponle nombre y guárdala
+only the maps in Bloosu's own folder can be deleted here	aquí solo se pueden eliminar los mapas de la carpeta de Bloosu
+Press again to delete * for good	Pulsa otra vez para eliminar * para siempre
+a new map. Set the tempo on the timing page	un mapa nuevo. Pon el tempo en la página de tiempos
+The changes are not saved. Bring the song again to lose them	Los cambios no están guardados. Trae la canción otra vez para perderlos
+this is not a song or a picture	esto no es una canción ni una imagen
+the name of this file cannot be used in a map	el nombre de este archivo no se puede usar en un mapa
+there is nothing to play yet	aún no hay nada que jugar
+this map cannot be played	este mapa no se puede jugar
+Setup	Preparar
+Compose	Componer
+Verify	Verificar
+Circle	Círculo
+Hit	Golpe
+Drum roll	Redoble
+Fruit	Fruta
+Juice stream	Chorro de zumo
+Banana shower	Lluvia de plátanos
+Note	Nota
+Hold note	Nota larga
+Save	Guardar
+Save *	Guardar *
+Export	Exportar
+New map	Mapa nuevo
+Copy	Copiar
+Next	Siguiente
+Test	Probar
+Check again	Comprobar de nuevo
+1  Select	1  Seleccionar
+Q  New combo	Q  Combo nuevo
+Make a polygon	Hacer un polígono
+Clone	Clonar
+Flip ↔	Voltear ↔
+Flip ↕	Voltear ↕
+Reverse	Invertir
+Merge	Unir
+To stream	A stream
+Add tempo	Añadir tempo
+Add speed	Añadir velocidad
+To now	A ahora
+Move the objects along	Mover también los objetos
+Tap the beat here or with T	Marca el pulso aquí o con T
+Tap  # BPM	Pulsa  # BPM
+Preview here	Vista previa aquí
+Add break	Añadir descanso
+Delete break	Eliminar descanso
+Add a combo colour	Añadir un color de combo
+Remove the last one	Quitar el último
+TOOLS	HERRAMIENTAS
+PICKED	ELEGIDO
+NEXT OBJECT	SIGUIENTE OBJETO
+NORMAL BANK	BANCO NORMAL
+ADDITION BANK	BANCO DE ADICIONES
+Beat snap	División del pulso
+Distance	Distancia
+Grid	Cuadrícula
+POLYGON	POLÍGONO
+Rounds	Vueltas
+Angle	Ángulo
+# objects, the first:	# objetos, el primero:
+Click for every point, twice for a	Haz clic en cada punto, dos veces para
+corner. Right click ends it.	una esquina. Clic derecho termina.
+Click to start it, move on in time,	Haz clic para empezar, avanza en el
+right click to end it.	tiempo, clic derecho para terminar.
+Click for every turn. Right click	Haz clic en cada giro. Clic derecho
+ends it.	termina.
+Left click puts a centre hit, right	Clic izquierdo pone un golpe central,
+click a rim hit.	clic derecho uno de borde.
+Click to put it down. Right click	Haz clic para colocarlo. Clic derecho
+deletes an object.	elimina un objeto.
+Press and drag to where it ends.	Pulsa y arrastra hasta el final.
+Drag to pick several objects.	Arrastra para elegir varios objetos.
+Ctrl+click adds a slider point,	Ctrl+clic añade un punto al slider,
+right click changes its curve,	clic derecho cambia su curva,
+Shift+right click removes it.	Mayús+clic derecho lo quita.
+Right click deletes an object.	Clic derecho elimina un objeto.
+Shift+wheel: four steps at once.	Mayús+rueda: cuatro pasos a la vez.
+Alt+wheel: timeline zoom.	Alt+rueda: zoom de la línea.
+click, or drop a file here	haz clic o suelta aquí un archivo
+Resources	Recursos
+Combo colours	Colores de combo
+Design	Diseño
+Metadata	Datos
+Add a tempo to start. Click a line to change it	Añade un tempo para empezar. Haz clic en una línea para cambiarla
+Problem	Problema
+Warning	Aviso
+Negligible	Sin importancia
+Nothing is wrong with this map	Este mapa no tiene ningún error
+this map cannot be read	no se puede leer este mapa
+Left arrow	Flecha izquierda
+Right arrow	Flecha derecha
+Down arrow	Flecha abajo
+Up arrow	Flecha arriba
+Space	Espacio
+No audio has been set	No se ha puesto audio
+The audio file is missing	Falta el archivo de audio
+No background has been set	No se ha puesto fondo
+The background file is missing	Falta el archivo del fondo
+The background is small: *	El fondo es pequeño: *
+The background is too small: *	El fondo es demasiado pequeño: *
+The background is too large: #x#, at most # x #	El fondo es demasiado grande: #x#, como máximo # x #
+The background is too large: # x #, at most # x #	El fondo es demasiado grande: # x #, como máximo # x #
+The background file is too big: # MB, at most # MB	El archivo del fondo es demasiado grande: # MB, como máximo # MB
+The audio has a bitrate of about # kbps, at most # are allowed	El audio tiene unos # kbps, se permiten # como máximo
+The audio has a low bitrate of about # kbps	El audio tiene pocos kbps, unos #
+The file * is empty	El archivo * está vacío
+No preview time has been set	No se ha puesto el inicio de la vista previa
+The map has fewer than # keys	El mapa tiene menos de # teclas
+There are no hitsounds	No hay sonidos de golpe
+# seconds without hitsounds	# segundos sin sonidos de golpe
+The break is shorter than # ms	El descanso dura menos de # ms
+The break starts # ms too early	El descanso empieza # ms demasiado pronto
+The break ends # ms too late	El descanso termina # ms demasiado tarde
+The map is # seconds long without the breaks, at least # are needed	El mapa dura # segundos sin los descansos, hacen falta al menos #
+The spinner is too short. Auto cannot score # points on it	El spinner es demasiado corto. Auto no puede hacer # puntos en él
+The spinner may be too short. Make sure that auto scores # points on it	El spinner puede ser demasiado corto. Comprueba que auto haga # puntos
+The slider is too short for an easy map	El slider es demasiado corto para un mapa fácil
+# ms apart, so the two objects should overlap	# ms de separación: los dos objetos deben superponerse
+# ms apart, so the two objects should probably overlap	# ms de separación: los dos objetos deberían superponerse
+# ms apart, so the two objects should not overlap	# ms de separación: los dos objetos no deberían superponerse
+The distance is # px where # px are expected	La distancia es # px y se esperan # px
+Only # ms before the banana shower, at least # are needed	Solo # ms antes de la lluvia de plátanos, hacen falta al menos #
+Only # ms after the banana shower, at least # are needed	Solo # ms después de la lluvia de plátanos, hacen falta al menos #
+The audio is not the same as in *	El audio no es el mismo que en *
+The preview time is not the same as in *	La vista previa no es la misma que en *
+The tempo is not the same as in *	El tempo no es el mismo que en *
+The time signature is not the same as in *	El compás no es el mismo que en *
+This tempo line is missing in *	Esta línea de tempo falta en *
+There is no tempo line here, but there is one in *	Aquí no hay línea de tempo, pero sí en *
+# play	# partida
+# plays	# partidas
+1 problem, # warnings. Click a line to go there	1 problema, # avisos. Haz clic en una línea para ir allí
+# problem, # warnings. Click a line to go there	# problema, # avisos. Haz clic en una línea para ir allí
+# problems, # warnings. Click a line to go there	# problemas, # avisos. Haz clic en una línea para ir allí
+# problem, # warning. Click a line to go there	# problema, # aviso. Haz clic en una línea para ir allí
+# problems, # warning. Click a line to go there	# problemas, # aviso. Haz clic en una línea para ir allí
+#. ~	#. ~
+#  ~	#  ~
+*  ~	*  ~
+~, #%	~, #%
+None	Ninguno
+none found	no se encontró ninguna
+Settings	Ajustes
+Corners	Esquinas
+Muted	Silenciado
+Mode	Modo
+Rank	Rango
+Special	Especial
+Simplified	Simplificado
+Disable clicks during	Desactivar los clics en el
+Search: 	Buscar: 
+Strong	Fuerte
+Rim	Borde
+Grid snap	Ajuste a cuadrícula
+Distance snap	Ajuste de distancia
+next	siguiente
+Hold	Larga
+circle	círculo
+slider head	inicio del slider
+slider end	final del slider
+slider repeat	repetición del slider
+spinner end	final del spinner
+hit	golpe
+drum roll	redoble
+drum roll head	inicio del redoble
+drum roll end	final del redoble
+drum roll repeat	repetición del redoble
+swell end	final del swell
+fruit	fruta
+juice stream	chorro de zumo
+juice stream head	inicio del chorro de zumo
+juice stream end	final del chorro de zumo
+juice stream repeat	repetición del chorro de zumo
+banana shower	lluvia de plátanos
+banana shower end	final de la lluvia de plátanos
+note	nota
+hold note	nota larga
+hold note head	inicio de la nota larga
+hold note end	final de la nota larga
+The ~ is unsnapped by # ms	Fuera de la división por # ms: ~
+The ~ has no length	Sin duración: ~
+The ~ and the ~ are at the same time	Al mismo tiempo: ~ y ~
+The ~ and the ~ are less than # ms apart	A menos de # ms: ~ y ~
+The ~ has a volume of #%	Volumen de #%: ~
+The ~ is not the same as in *	No coincide con *2: ~1
+slider tick rate	frecuencia de ticks
+hidden bar line	línea de compás oculta
+romanised artist	artista romanizado
+romanised title	título romanizado
+artist	artista
+title	título
+creator	creador
+source	origen
+tags	etiquetas
+widescreen support	pantalla ancha
+Played by you on # #, # pp	Jugado por ti el # #, # pp
+Played by * on # #, # pp	Jugado por * el # #, # pp
+Played by you on # #, # pp, new best	Jugado por ti el # #, # pp, nuevo récord
+Played by * on # #, # pp, new best	Jugado por * el # #, # pp, nuevo récord
+# ms late, UR #	# ms tarde, UR #
+# ms early, UR #	# ms pronto, UR #
+# ms late, ±#	# ms tarde, ±#
+# ms early, ±#	# ms pronto, ±#
+#× best	#× máximo
+stars	estrellas
+gameplay	juego
+objects	objetos
+timing	tiempos
+tablet	tableta
+# Jan, #	# ene, #
+# Jan #	# ene #
+# Apr, #	# abr, #
+# Apr #	# abr #
+# Aug, #	# ago, #
+# Aug #	# ago #
+# Dec, #	# dic, #
+# Dec #	# dic #
+Random	Al azar
+GREAT	GREAT
+PERFECT	PERFECT
+GOOD	GOOD
+FRUIT	FRUIT
+*: ~	*: ~
+*: ~ (*)	*: ~ (*)
+Presets	Conjuntos
+Close	Cerrar

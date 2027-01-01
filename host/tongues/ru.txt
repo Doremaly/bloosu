@@ -1,0 +1,1082 @@
+cannot save settings in *	не удалось сохранить настройки в *
+Audio offset (this beatmap): *	Сдвиг звука (эта карта): *
+music #%	музыка #%
+cannot read *	не удалось прочитать *
+this file is not a map	этот файл не карта
+this map is damaged at line #	карта повреждена в строке #
+scroll speed #	скорость прокрутки #
+interface: *	интерфейс: *
+practice, # – #	тренировка, # – #
+cannot make the folder *	не удалось создать папку *
+screenshot saved	снимок экрана сохранён
+the screenshot could not be saved	не удалось сохранить снимок экрана
+replay	повтор
+replay by *	повтор игрока *
+cannot save the score in *	не удалось сохранить результат в *
+your saved scores cannot be read	сохранённые результаты не читаются
+your play counts cannot be read	счётчики игр не читаются
+cannot read the osu! library	не удалось прочитать библиотеку osu!
+# songs	Песен: #
+this is not an .osz, .osk or .osr file or an osu! folder	это не файл .osz, .osk или .osr и не папка osu!
+cannot unpack the map: *	не удалось распаковать карту: *
+this .osz file cannot be read: *	этот файл .osz не читается: *
+there are no maps in this file	в этом файле нет карт
+you already have *	у вас уже есть *
+added *	добавлено: *
+cannot remove *	не удалось убрать *
+this score has no replay	у этого результата нет повтора
+this replay cannot be read	этот повтор не читается
+this replay uses mods that are not here: *	в повторе есть моды, которых здесь нет: *
+no sound device, playing without sound	нет звукового устройства, игра без звука
+MASTER	ОБЩАЯ
+MUSIC	МУЗЫКА
+HITS	УДАРЫ
+INTERFACE	ИНТЕРФЕЙС
+today	сегодня
+yesterday	вчера
+# days ago	# дн. назад
+# months ago	# мес. назад
+# years ago	# г. назад
+cannot save in *	не удалось сохранить в *
+Draw	Отрисовка
+Press to screen	От нажатия до экрана
+Blood (built in)	Blood (встроенный)
+Audio	Звук
+Gameplay	Игра
+On the screen	На экране
+Notes and cursor	Ноты и курсор
+Input	Ввод
+Other modes	Другие режимы
+Graphics	Графика
+Menus	Меню
+Maps	Карты
+Skin	Скин
+Language	Язык
+Skin from the map	Скин карты
+Colours from the map	Цвета карты
+Cursor size	Размер курсора
+Cursor size follows the circle size	Размер курсора зависит от размера кругов
+Overall volume	Общая громкость
+Volume when another window is in front	Громкость, когда впереди другое окно
+Music	Музыка
+Hit sounds	Звуки ударов
+Interface sounds	Звуки интерфейса
+Kind of interface sounds	Вид звуков интерфейса
+wood	дерево
+water	вода
+Audio offset	Сдвиг звука
+Fit the offset of a map after each play	Подстраивать сдвиг карты после каждой игры
+Hit sounds in stereo	Звуки ударов в стерео
+Hit sounds from the map	Звуки ударов карты
+Always play the first combo break	Всегда играть звук первой потери комбо
+Music in the menu	Музыка в меню
+Interface voices	Голоса интерфейса
+Speed mods change the music in song select	Моды скорости меняют музыку при выборе песни
+Background dim	Затемнение фона
+Background blur	Размытие фона
+Video	Видео
+Storyboard	Сториборд
+Lighter background in breaks	Светлее фон в перерывах
+Red edges when health is low	Красные края при малом здоровье
+Show the interface	Показывать интерфейс
+always	всегда
+in breaks	в перерывах
+never	никогда
+Health	Здоровье
+Score	Очки
+Accuracy	Точность
+Combo	Комбо
+Performance points	Очки мастерства
+Progress of the song	Ход песни
+Pressed keys	Нажатые клавиши
+Leaderboard while playing	Таблица лидеров в игре
+Hit error bar	Шкала ошибок
+Hit error bar size	Размер шкалы ошибок
+Unstable rate	Нестабильность (UR)
+Mods	Моды
+Hit counts	Счёт попаданий
+Longest combo	Лучшее комбо
+Beats per minute	Ударов в минуту
+Clicks per second	Нажатий в секунду
+Progress of the song as a circle	Ход песни кругом
+Frames per second and latency	Кадры в секунду и задержка
+Sliders grow in	Слайдеры вырастают при появлении
+Sliders shrink behind the ball	Слайдеры исчезают за шаром
+Bursts when hit	Вспышки при попадании
+Dots between the notes	Точки между нотами
+Hidden shows the first approach circle	Hidden показывает первый круг сближения
+Cursor trail	След курсора
+Cursor ripples	Волны от курсора
+Border of the field	Граница поля
+none	нет
+corners	углы
+full	полная
+Replays show the presses	Повторы показывают нажатия
+Replays show the recorded frames	Повторы показывают записанные точки
+Replays show the way of the cursor	Повторы показывают путь курсора
+Replays hide the cursor	Повторы скрывают курсор
+How long a replay shows them	Как долго повтор их показывает
+Raw mouse	Прямой ввод мыши
+Mouse sensitivity	Чувствительность мыши
+Tablet	Планшет
+Tablet area, width	Область планшета, ширина
+Tablet area, height	Область планшета, высота
+Tablet area, shape	Область планшета, форма
+free	свободная
+kept	сохранять
+as the window	как окно
+Tablet area, middle from the left	Область планшета, центр слева
+Tablet area, middle from the top	Область планшета, центр сверху
+Tablet area, turned	Область планшета, поворот
+Pen pressure for a press	Нажим пера для нажатия
+Hit with mouse buttons	Бить кнопками мыши
+The wheel changes the volume while playing	Колесо меняет громкость во время игры
+Left key	Левая клавиша
+Right key	Правая клавиша
+Second left key	Вторая левая клавиша
+Second right key	Вторая правая клавиша
+Quick retry	Быстрый перезапуск
+Skip the start	Пропустить начало
+Pause, besides Esc	Пауза, кроме Esc
+Show or hide the interface	Показать или скрыть интерфейс
+Keys on the mod screen	Клавиши на экране модов
+by place	по месту
+as in osu!stable	как в osu!stable
+Scroll speed	Скорость прокрутки
+Notes move	Ноты движутся
+down	вниз
+up	вверх
+Keys for taiko	Клавиши для taiko
+Keys for catch: left, right, dash, and again	Клавиши для catch: влево, вправо, рывок и ещё раз
+Keys for #K	Клавиши для #K
+Keys for #K + #K	Клавиши для #K + #K
+Full screen	Полный экран
+Interface size	Размер интерфейса
+Frame limit	Предел кадров
+the screen	экран
+# a second	# в секунду
+Look, as in osu!	Вид, как в osu!
+stable in red	stable красным
+Titles in their own language	Названия на родном языке
+Background parallax	Параллакс фона
+Direction of the parallax	Направление параллакса
+against the mouse	против мыши
+with the mouse	за мышью
+Blurred background in song select, lazer look	Размытый фон при выборе песни, вид lazer
+Standard maps in the other modes too	Обычные карты и в других режимах
+osu! folder	Папка osu!
+autoplay has no replay to export	у autoplay нет повтора для экспорта
+replay saved in *	повтор сохранён в *
+cannot save the replay: *	не удалось сохранить повтор: *
+this replay is for a mode that is not here	этот повтор для режима, которого здесь нет
+this replay uses mods that are not here	в повторе есть моды, которых здесь нет
+you do not have the map of this replay	у вас нет карты этого повтора
+this replay plays the map in another mode	этот повтор играет карту в другом режиме
+cannot save the score: *	не удалось сохранить результат: *
+cannot read the maps in *	не удалось прочитать карты в *
+cannot unpack the skin: *	не удалось распаковать скин: *
+this .osk file cannot be read: *	этот файл .osk не читается: *
+there is no skin in this file	в этом файле нет скина
+added the skin *	добавлен скин *
+standard	обычный
+early	рано
+late	поздно
+pause to choose the part	пауза, чтобы выбрать часть
+Play this part	Играть эту часть
+Continue	Продолжить
+Start the part again	Начать часть заново
+Retry	Заново
+Watch again	Смотреть ещё раз
+Try again	Попробовать ещё раз
+Practice this part	Тренировать эту часть
+Practice from here	Тренировать отсюда
+Play the whole map	Играть всю карту
+Watch it	Смотреть
+Play	Играть
+Quit	Выйти
+# – #, # objects. Drag the ends to choose the part	# – #, объектов: #. Тяните края, чтобы выбрать часть
+Progress	Ход
+Progress as a circle	Ход кругом
+Leaderboard	Таблица лидеров
+# per second	# в секунду
+SKIP	ПРОПУСТИТЬ
+CURRENT PROGRESS	ТЕКУЩИЙ ХОД
+Grade	Оценка
+Stars	Звёзды
+Most pp	Больше всего pp
+Player	Игрок
+Date	Дата
+Perfect	Идеально
+Great	Отлично
+Good	Хорошо
+Meh	Так себе
+Miss	Промах
+Misses	Промахи
+You	Вы
+no picture	нет картинки
+missing	нет файла
+Title	Название
+Artist	Исполнитель
+Difficulty	Сложность
+Creator	Автор
+Source	Источник
+Length	Длина
+Status	Статус
+bigger, slower, extra lives	крупнее, медленнее, запасные жизни
+you cannot fail	проиграть нельзя
+the song is slower	песня медленнее
+slower and lower	медленнее и ниже
+harder and upside down	сложнее и вверх ногами
+one miss and it is over	один промах — и всё
+only 300 counts	считается только 300
+the song is faster	песня быстрее
+faster, higher, with a beat	быстрее, выше, с битом
+notes fade out early	ноты рано исчезают
+only approach circles	только круги сближения
+a light at the cursor	свет у курсора
+shutters over the field	шторки над полем
+leave a slider, lose it	отпустил слайдер — потерял
+keep your accuracy up	держите точность высокой
+circles on every beat	круги на каждый удар
+set CS, AR, OD and HP	задать CS, AR, OD и HP
+the rules of osu!stable	правила osu!stable
+notes in other places	ноты в других местах
+the map is flipped	карта отражена
+never one key twice	нельзя одну клавишу дважды
+only one key	только одна клавиша
+watch a perfect play	смотреть идеальную игру
+only the video	только видео
+aim only, no keys	только прицел, без клавиш
+keys only, no aim	только клавиши, без прицела
+spinners spin themselves	спиннеры крутятся сами
+notes fly in on arcs	ноты влетают по дуге
+notes will not stay still	ноты не стоят на месте
+notes spin in	ноты влетают с вращением
+notes grow to their size	ноты вырастают до размера
+notes shrink to their size	ноты сжимаются до размера
+faster and faster	всё быстрее и быстрее
+slower and slower	всё медленнее и медленнее
+the field turns	поле вращается
+strange approach circles	странные круги сближения
+the song goes silent	песня замолкает
+the cursor disappears	курсор исчезает
+notes come to the cursor	ноты идут к курсору
+notes run away	ноты убегают
+the song follows you	песня следует за вами
+a combo appears at once	комбо появляется сразу
+hits leave bubbles	попадания оставляют пузыри
+colours show the rhythm	цвета показывают ритм
+3D, almost	почти 3D
+the cursor grows	курсор растёт
+play with this many keys	играть на стольких клавишах
+twice as many keys	вдвое больше клавиш
+notes appear late	ноты появляются поздно
+a cover over the lanes	шторка над дорожками
+no more speed changes	без смен скорости
+long notes become short	длинные ноты станут короткими
+short notes become long	короткие ноты станут длинными
+no need to let go in time	отпускать вовремя не нужно
+dons are kats, kats are dons	дон станет ка, ка станет дон
+simpler patterns	рисунки проще
+the fruits are... floating?	фрукты... парят?
+always dashing, slow down	всегда рывок, тормозите сами
+Extra lives	Запасные жизни
+Speed	Скорость
+Lower the pitch too	Понижать и тон
+Slider ends count too	Концы слайдеров тоже считаются
+Start again on a fail	Начать заново при проигрыше
+Raise the pitch too	Повышать и тон
+Hide only approach circles	Скрыть только круги сближения
+Size	Размер
+Smaller with combo	Меньше с ростом комбо
+Delay behind the cursor	Отставание от курсора
+Lowest accuracy	Наименьшая точность
+Counted from	Считать от
+the best possible	лучшей возможной
+the current	текущей
+Seed	Зерно
+Metronome	Метроном
+Circle size	Размер кругов
+Health drain	Потеря здоровья
+Approach rate	Скорость сближения
+Wider limits	Более широкие пределы
+Slider starts need no accuracy	Начало слайдера не требует точности
+Old note lock	Старая блокировка нот
+Slider ends always sound	Концы слайдеров всегда звучат
+Circles fade out earlier	Круги исчезают раньше
+Old health drain	Старая потеря здоровья
+Sharpness of the angles	Острота углов
+Flipped	Отражение
+left to right	слева направо
+upside down	вверх ногами
+both	оба
+Hit exactly on time	Бить точно вовремя
+Strength	Сила
+Size at the start	Размер в начале
+Speed at the start	Скорость в начале
+Speed at the end	Скорость в конце
+Change the pitch too	Менять и тон
+Turns a minute	Оборотов в минуту
+Direction	Направление
+clockwise	по часовой
+counterclockwise	против часовой
+Movement	Движение
+linear	равномерно
+gravity	притяжение
+in and out #	разгон и торможение #
+accelerate #	разгон #
+decelerate #	торможение #
+Silent at first, loud with combo	Сначала тихо, с комбо громче
+Done at combo	Готово при комбо
+Hit sounds too	Звуки ударов тоже
+Gone at combo	Исчезает при комбо
+Approach circles	Круги сближения
+Full size at combo	Полный размер при комбо
+Full size	Полный размер
+Side	Сторона
+where notes appear	где ноты появляются
+where you hit them	где вы по ним бьёте
+Only the best hits count	Считаются только лучшие попадания
+1/3 becomes 1/2	1/3 станет 1/2
+1/6 becomes 1/4	1/6 станет 1/4
+1/8 becomes 1/4	1/8 станет 1/4
+Spicy patterns	Острые рисунки
+bigger fruit, extra lives	фрукты крупнее, запасные жизни
+smaller, faster, spread out	мельче, быстрее, шире
+fruit fades on its way	фрукты исчезают в пути
+a light around the catcher	свет вокруг ловца
+the mouse moves the catcher	мышь двигает ловца
+left and right change places	лево и право меняются
+the catcher goes out of sight	ловец исчезает
+slower, more time to hit	медленнее, больше времени на удар
+every key is right	подходит любая клавиша
+a light at the drum	свет у барабана
+set scroll speed, OD and HP	задать прокрутку, OD и HP
+faster and stricter	быстрее и строже
+dons and kats at random	дон и ка вперемешку
+more time to hit, extra lives	больше времени, запасные жизни
+less time to hit	меньше времени на удар
+set OD and HP	задать OD и HP
+a strip of light	полоса света
+Beatmap skins	Скины карт
+Beatmap colours	Цвета карт
+Beatmap hitsounds	Звуки карт
+Hitsound volume	Громкость ударов
+Storyboard / video	Сториборд / видео
+Disable clicks during gameplay	Отключить клики во время игры
+Audio offset (this beatmap)	Сдвиг звука (эта карта)
+Previous play:	Прошлая игра:
+Calibrate using last play	Настроить по прошлой игре
+Playback speed	Скорость воспроизведения
+VISUAL SETTINGS	НАСТРОЙКИ ВИДА
+AUDIO SETTINGS	НАСТРОЙКИ ЗВУКА
+INPUT SETTINGS	НАСТРОЙКИ ВВОДА
+PLAYBACK	ВОСПРОИЗВЕДЕНИЕ
+too far	слишком далеко
+too short	слишком коротко
+Aim	Прицел
+Performance	Мастерство
+Reading	Чтение
+edit layout	раскладка
+the layout of this skin cannot be read	раскладка этого скина не читается
+Layout	Раскладка
+Drag to move. Scroll to resize. T turns it. Tab hides this	Тяните, чтобы двигать. Колесо меняет размер. T вращает. Tab скрывает это
+Drag to move. Scroll, or drag the dot, to resize. Tab hides this	Тяните, чтобы двигать. Колесо или точка меняет размер. Tab скрывает это
+Done	Готово
+Sure?	Точно?
+Reset all	Сбросить всё
+Add…	Добавить…
+From skin	Из скина
+built in	встроенный
+random skin	случайный скин
+Nothing found	Ничего не найдено
+by itself	само
+top left	сверху слева
+top	сверху
+top right	сверху справа
+left	слева
+middle	центр
+right	справа
+bottom left	снизу слева
+bottom	снизу
+bottom right	снизу справа
+Text	Текст
+Text about the map	Текст о карте
+Text about the score	Текст о результате
+Box	Прямоугольник
+Picture	Картинка
+Weight	Толщина
+Width	Ширина
+Height	Высота
+Corners (%)	Углы (%)
+Size (%)	Размер (%)
+Turn (°)	Поворот (°)
+Opacity (%)	Непрозрачность (%)
+Colour	Цвет
+Kept at	Привязка
+Layer	Слой
+Mirrored	Зеркально
+Upside down	Вверх ногами
+plain	обычный
+bold	жирный
+round	круглый
+playfield	игровое поле
+screen	экран
+yes	да
+no	нет
+Undo	Отменить
+Redo	Вернуть
+Export skin	Экспорт скина
+Show files	Показать файлы
+Rename skin	Переименовать скин
+Delete skin	Удалить скин
+Widgets	Элементы
+To front	Вперёд
+To back	Назад
+Delete	Удалить
+this skin has no pictures. Drop one on the window	в этом скине нет картинок. Бросьте одну в окно
+this is not a value for *	это значение не подходит для *
+the layout is saved	раскладка сохранена
+this is not a picture	это не картинка
+the name of this file cannot be used	имя этого файла не подходит
+cannot write *	не удалось записать *
+Skin editor	Редактор скинов
+no skin	без скина
+A widget once more	Ещё один такой элемент
+Widget	Элемент
+Put in a fact	Вставить данные
+cannot use *	не удалось использовать *
+this skin is too large for an .osk file	этот скин слишком велик для файла .osk
+exported to *	экспортировано в *
+made a copy to change: *	сделана копия для изменений: *
+there is a skin with this name	скин с таким именем уже есть
+cannot delete *	не удалось удалить *
+deleted *	удалено: *
+ranked	рейтинговые
+loved	любимые
+qualified	квалифицированные
+pending	ожидающие
+graveyard	кладбище
+any	любые
+best match	лучшее совпадение
+newest	новые
+played	играли
+favourites	избранное
+The list could not be asked for	Не удалось запросить список
+The mirror asks to wait a minute	Зеркало просит подождать минуту
+The mirror turned Bloosu away. Maps are at osu.ppy.sh/beatmapsets	Зеркало отказало Bloosu. Карты есть на osu.ppy.sh/beatmapsets
+The mirror does not have this map	На зеркале нет этой карты
+The mirror does not answer	Зеркало не отвечает
+The answer of the mirror cannot be read	Ответ зеркала не читается
+wait for the other maps first	сначала дождитесь других карт
+the map could not be asked for	не удалось запросить карту
+this map cannot be heard	эту карту нельзя послушать
+the map came broken: *	карта пришла повреждённой: *
+there are no osu! standard or mania maps in this file	в этом файле нет карт osu! или mania
+from a file	из файла
+mapped by *	автор карты: *
+Find maps	Найти карты
+from catboy.best, a mirror of the maps on osu.ppy.sh	с catboy.best, зеркала карт osu.ppy.sh
+type to search	печатайте для поиска
+Looking for maps	Поиск карт
+All maps	Все карты
+Manage collections	Управление коллекциями
+Sort	Порядок
+Group	Группы
+this map may have flashing lights	в этой карте могут быть вспышки света
+random	случайно
+add map	добавить карту
+exit	выход
+settings	настройки
+play	играть
+add a map first	сначала добавьте карту
+Quit Bloosu?	Выйти из Bloosu?
+Enter to quit, Esc to stay	Enter — выйти, Esc — остаться
+Stay	Остаться
+running *	работает *
+No maps yet	Карт пока нет
+Press add map to look for some, or drop an .osz file here	Нажмите «добавить карту» для поиска или бросьте сюда файл .osz
+If you have osu!, drop its folder here or choose it in the settings	Если у вас есть osu!, бросьте сюда его папку или выберите её в настройках
+the whole tablet	весь планшет
+the middle	центр
+from the system	из системы
+press a key	нажмите клавишу
+press key # of #	нажмите клавишу # из #
+found by itself	найдено автоматически
+Change the way Bloosu behaves	Измените поведение Bloosu
+Unnamed	Без имени
+your collections cannot be read	ваши коллекции не читаются
+there is already a collection named *	уже есть коллекция с именем *
+New collection	Новая коллекция
+delete?	удалить?
+Click a name to change it. Your osu! folder stays as it is	Нажмите на имя, чтобы изменить его. Папка osu! останется как есть
+your mod presets cannot be read	ваши наборы модов не читаются
+Save * as a preset	Сохранить * как набор
+Choose some mods to save them as a preset	Выберите моды, чтобы сохранить их как набор
+Name, or Enter for *	Имя, или Enter для *
+click here to continue	нажмите здесь, чтобы продолжить
+failed	проигрыш
+practice	тренировка
+paused	пауза
+SLIDER TICKS	ТИКИ СЛАЙДЕРОВ
+SLIDER ENDS	КОНЦЫ СЛАЙДЕРОВ
+DRUM TICKS	ТИКИ БАРАБАНА
+BONUS	БОНУС
+FRUIT	ФРУКТЫ
+DROPS	КАПЛИ
+DROPLETS	КАПЕЛЬКИ
+BANANAS	БАНАНЫ
+click or S for the grade	клик или S — оценка
+click or S for the statistics	клик или S — статистика
+new best	новый рекорд
+ACCURACY	ТОЧНОСТЬ
+MAX COMBO	МАКС. КОМБО
+Timing	Тайминг
+watch	смотреть
+retry	заново
+export	экспорт
+Newest	Новые
+Date ranked	Дата рейтинга
+Date submitted	Дата отправки
+Mapper	Маппер
+Last played	Последняя игра
+options	опции
+no * maps here	здесь нет карт для *
+Scores	Результаты
+Details	Подробности
+Guest	Гость
+COMBO	КОМБО
+No scores yet	Результатов пока нет
+Notes per second	Нот в секунду
+most #	максимум #
+Objects	Объекты
+On average	В среднем
+Most combo	Лучшее комбо
+A perfect play	Идеальная игра
+Mapped by	Автор карты
+Added	Добавлено
+F6 looks for maps online	F6 ищет карты в сети
+back	назад
+edit	изменить
+Collection	Коллекция
+Date added	Дата добавления
+Ranked status	Статус рейтинга
+Year ranked	Год рейтинга
+Other	Другое
+Under # BPM	Меньше # BPM
+Over # BPM	Больше # BPM
+Below # star	Меньше # звезды
+# star	# звезда
+Over # stars	Больше # звёзд
+# stars	Звёзд: #
+# minute or less	До # минуты
+# minutes or less	До # минут
+Over # minutes	Больше # минут
+Today	Сегодня
+Yesterday	Вчера
+Last week	На прошлой неделе
+Last month	В прошлом месяце
+# month ago	# мес. назад
+Over # months ago	Больше # мес. назад
+Unplayed	Не играли
+Ranked	Рейтинговая
+Approved	Одобренная
+Qualified	Квалифицированная
+WIP	В работе
+Pending	Ожидающая
+Graveyard	Кладбище
+Local	Локальная
+Loved	Любимая
+Unknown	Неизвестно
+Unranked	Без рейтинга
+Not in a collection	Не в коллекции
+No source	Без источника
+Results and replay	Результат и повтор
+Press again to delete it	Нажмите ещё раз, чтобы удалить
+Delete this score	Удалить этот результат
+Edit	Изменить
+Mark as played	Отметить сыгранной
+Export as .osz	Экспорт в .osz
+Hide this difficulty	Скрыть эту сложность
+Hide the song	Скрыть песню
+Show # hidden again	Снова показать скрытые: #
+Press again to delete them	Нажмите ещё раз, чтобы удалить их
+Delete my scores on it	Удалить мои результаты на ней
+Delete the song	Удалить песню
+marked as played	отмечена сыгранной
+hidden. The right button on any song shows it again	скрыто. Правая кнопка на любой песне покажет снова
+deleted. It leaves the list when Bloosu starts again	удалено. Исчезнет из списка при следующем запуске Bloosu
+this map is too large for an .osz file	эта карта слишком велика для файла .osz
+*, as in the map	*, как в карте
+type a number	введите число
+Difficulty reduction	Снижение сложности
+Difficulty increase	Повышение сложности
+Conversion	Преобразование
+Automation	Автоматизация
+Fun	Веселье
+clear all	убрать все
+customise	настроить
+presets	наборы
+score ×#	очки ×#
+Change how a map plays. Some raise the score, some lower it	Меняют игру на карте. Одни повышают счёт, другие понижают
+Yes	Да
+No	Нет
+Manage Collections	Управление коллекциями
+Show One Collection	Показать одну коллекцию
+Show All Beatmaps	Показать все карты
+Edit Beatmap	Изменить карту
+Options	Опции
+Cancel	Отмена
+Are you sure you want to exit bloosu?	Вы точно хотите выйти из bloosu?
+What do you want to do with this beatmap?	Что сделать с этой картой?
+Difficulty Reduction	Снижение сложности
+Difficulty Increase	Повышение сложности
+Reset All Mods	Убрать все моды
+Main Mods	Основные моды
+More Mods	Ещё моды
+Mod Settings	Настройки модов
+Mods provide different ways to enjoy gameplay. Some have an effect on the score	Моды дают другие способы играть. Некоторые влияют на счёт,
+you can achieve. Others are just for fun.	который можно набрать. Другие просто для веселья.
+Score Multiplier: #x	Множитель очков: #x
+Skip	Пропустить
+Visual	Вид
+Disable storyboard	Отключить сториборд
+Disable video	Отключить видео
+Ignore beatmap skin	Без скина карты
+Ignore beatmap hitsounds	Без звуков карты
+Background dim:	Затемнение фона:
+Toggles	Переключатели
+End Replay	Закончить повтор
+#x Playback	Скорость #x
+Collections	Коллекции
+Beatmap by *	Автор карты: *
+Star Rating: #	Сложность в звёздах: #
+This beatmap may contain flashing lights.	В этой карте могут быть вспышки света.
+Delete?	Удалить?
+Add map	Добавить карту
+Exit	Выход
+Solo	Одиночная игра
+Back	Назад
+Drop an .osz file on this window to add a map.	Бросьте файл .osz в это окно, чтобы добавить карту.
+Press F1 in song select to choose mods.	Нажмите F1 при выборе песни, чтобы выбрать моды.
+Press F2 in song select to pick a random song.	Нажмите F2 при выборе песни для случайной песни.
+Press F5 in song select to change between osu! and osu!mania.	Нажмите F5 при выборе песни, чтобы сменить osu! на osu!mania и обратно.
+Type in song select to search. stars>5, ar=9 and length<120 work too.	Печатайте при выборе песни для поиска. Работают и stars>5, ar=9, length<120.
+Click a score in song select to see its results and watch the replay.	Нажмите на результат, чтобы увидеть подробности и повтор.
+Press + and - while playing to change the offset of this beatmap.	Нажимайте + и - во время игры, чтобы менять сдвиг этой карты.
+Pause and choose Practice from here to repeat one part of a map.	Сделайте паузу и выберите «Тренировать отсюда», чтобы повторять часть.
+Click the line on the left of a changed option to bring it back.	Нажмите на черту слева от изменённой опции, чтобы вернуть её.
+Plays:#	Игр:#
+Accuracy:#%	Точность:#%
+You have no beatmaps yet.	У вас пока нет карт.
+You have # beatmaps available!	Доступно карт: #!
+You have # beatmap available!	Доступна # карта!
+bloosu has been running for *.	bloosu работает *.
+It is currently #.	Сейчас #.
+Now	Сейчас
+Playing	Играет
+Press Add map or drop an .osz file here. If you have osu!, choose its folder in Options.	Нажмите «Добавить карту» или бросьте сюда файл .osz. Если у вас есть osu!, выберите его папку в опциях.
+General	Общее
+Interface	Интерфейс
+Look	Вид
+Show metadata in original language	Показывать данные на языке оригинала
+Renderer	Рендерер
+Frame limiter	Ограничение кадров
+Show FPS counter	Показывать счётчик FPS
+Fullscreen mode	Полноэкранный режим
+Detail settings	Детали
+Snaking sliders	Растущие слайдеры
+Background video	Видео на фоне
+Storyboards	Сториборды
+Follow points	Точки пути
+Playfield border	Граница игрового поля
+Replays	Повторы
+Show the presses	Показывать нажатия
+Show the recorded frames	Показывать записанные точки
+Show the cursor path	Показывать путь курсора
+Hide the cursor	Скрыть курсор
+Time shown	Время показа
+Main menu	Главное меню
+Parallax	Параллакс
+Parallax direction	Направление параллакса
+Don't change dim level during breaks	Не менять затемнение в перерывах
+Progress display	Показ хода
+Score meter	Шкала попаданий
+Score meter size	Размер шкалы попаданий
+Always show key overlay	Всегда показывать клавиши
+Show approach circle on first "Hidden" object	Круг сближения у первого объекта с «Hidden»
+Scoreboard	Таблица очков
+Scroll direction	Направление прокрутки
+Volume	Громкость
+Master	Общая
+Master when another window is in front	Общая, когда впереди другое окно
+Effect	Эффекты
+Offset adjustment	Настройка сдвига
+Universal offset	Общий сдвиг
+Fit the offset of a beatmap after each play	Подстраивать сдвиг карты после каждой игры
+Sounds	Звуки
+Hitsounds in stereo	Звуки ударов в стерео
+Music in the main menu	Музыка в главном меню
+Current skin	Текущий скин
+Ignore all beatmap skins	Не использовать скины карт
+Use beatmap combo colours	Цвета комбо из карты
+Automatic cursor size	Автоматический размер курсора
+Mouse	Мышь
+Raw input	Прямой ввод
+Disable mouse buttons in play mode	Отключить кнопки мыши в игре
+Disable mouse wheel in play mode	Отключить колесо мыши в игре
+Use the tablet without a driver	Планшет без драйвера
+Width of the area	Ширина области
+Height of the area	Высота области
+Shape of the area	Форма области
+Middle from the left	Центр слева
+Middle from the top	Центр сверху
+Turn of the area	Поворот области
+Pressure for a press	Нажим для нажатия
+Keyboard	Клавиатура
+Left click	Левый клик
+Right click	Правый клик
+Left click, second key	Левый клик, вторая клавиша
+Right click, second key	Правый клик, вторая клавиша
+Skip cutscene	Пропустить заставку
+Toggle interface	Переключить интерфейс
+Show standard maps in the other modes	Обычные карты в других режимах
+osu!taiko layout	Клавиши osu!taiko
+osu!catch layout	Клавиши osu!catch
+osu!mania layout	Клавиши osu!mania
+Type to search!	Печатайте для поиска!
+Change the way bloosu behaves	Измените поведение bloosu
+Back to Menu	Назад в меню
+bonus	бонус
+lost	потеряно
+Full combo	Полное комбо
+Ranking	Рейтинг
+Watch Replay	Смотреть повтор
+Recently played	Недавно сыгранные
+By artist	По исполнителю
+By difficulty	По сложности
+No grouping	Без групп
+By mapper	По мапперу
+By BPM	По BPM
+By date added	По дате добавления
+By length	По длине
+By rank	По оценке
+By title	По названию
+By source	По источнику
+By ranked status	По статусу
+By year ranked	По году рейтинга
+One collection…	Одна коллекция…
+By date ranked	По дате рейтинга
+By date submitted	По дате отправки
+Local ranking, by score	Местный рейтинг, по очкам
+Local ranking, by accuracy	Местный рейтинг, по точности
+Local ranking, by combo	Местный рейтинг, по комбо
+Local ranking, newest first	Местный рейтинг, сначала новые
+Mapped by *	Автор карты: *
+Length: # BPM: # Objects: #	Длина: # BPM: # Объекты: #
+Circles: # Sliders: # Spinners: #	Круги: # Слайдеры: # Спиннеры: #
+Search:	Поиск:
+type to search!	печатайте для поиска!
+no mods	без модов
+Score: # (#x)	Очки: # (#x)
+No maps found	Карты не найдены
+The changes are not saved. Press again to lose them	Изменения не сохранены. Нажмите ещё раз, чтобы потерять их
+Editor	Редактор
+copied #	скопировано: #
+This polygon does not fit into the playfield	Этот многоугольник не помещается на поле
+the preview starts here	предпросмотр начинается здесь
+there is no room for a break here	здесь нет места для перерыва
+there is no break of your own here	здесь нет вашего перерыва
+Romanised artist	Исполнитель латиницей
+Romanised title	Название латиницей
+Difficulty name	Имя сложности
+Tags	Теги
+Audio track	Звуковая дорожка
+Background	Фон
+Preview time (ms)	Предпросмотр (мс)
+HP drain rate	Потеря здоровья (HP)
+Overall difficulty	Общая сложность
+Base velocity	Базовая скорость
+Tick rate	Частота тиков
+Stacking	Стопки
+Countdown	Обратный отсчёт
+normal	обычный
+half speed	половинная скорость
+double speed	двойная скорость
+Countdown offset (beats)	Сдвиг отсчёта (доли)
+Audio lead-in (ms)	Тишина в начале (мс)
+Widescreen support	Широкий экран
+Epilepsy warning	Предупреждение об эпилепсии
+Letterbox during breaks	Чёрные полосы в перерывах
+Samples match playback rate	Звуки следуют скорости
+Usual hitsounds	Обычные звуки
+Left lane is special (7K+1)	Левая дорожка особая (7K+1)
+Time (ms)	Время (мс)
+Beats in a bar	Долей в такте
+Volume (%)	Громкость (%)
+Hitsounds	Звуки ударов
+Hitsounds of the map	Звуки ударов карты
+Hide the first bar line	Скрыть первую тактовую черту
+Time	Время
+Repeats	Повторы
+Velocity	Скорость
+Sample set	Набор звуков
+saved as a map of your own. The one in osu! stays as it was	сохранено как ваша карта. Карта в osu! осталась как была
+saved	сохранено
+* (unsaved)	* (не сохранено)
+this is the only difficulty	это единственная сложность
+New difficulty	Новая сложность
+name it and save it	назовите и сохраните её
+only the maps in Bloosu's own folder can be deleted here	здесь можно удалять только карты из папки Bloosu
+Press again to delete * for good	Нажмите ещё раз, чтобы удалить * навсегда
+a new map. Set the tempo on the timing page	новая карта. Задайте темп на странице тайминга
+The changes are not saved. Bring the song again to lose them	Изменения не сохранены. Перетащите песню ещё раз, чтобы потерять их
+this is not a song or a picture	это не песня и не картинка
+the name of this file cannot be used in a map	имя этого файла не подходит для карты
+there is nothing to play yet	пока нечего играть
+this map cannot be played	эту карту нельзя сыграть
+Setup	Данные
+Compose	Составить
+Verify	Проверить
+Circle	Круг
+Slider	Слайдер
+Spinner	Спиннер
+Hit	Удар
+Drum roll	Дробь
+Swell	Свелл
+Fruit	Фрукт
+Juice stream	Поток сока
+Banana shower	Дождь из бананов
+Note	Нота
+Hold note	Длинная нота
+Save	Сохранить
+Save *	Сохранить *
+Export	Экспорт
+New map	Новая карта
+Copy	Копировать
+Next	Далее
+Test	Испытать
+Check again	Проверить снова
+1  Select	1  Выбор
+Q  New combo	Q  Новое комбо
+Make a polygon	Сделать многоугольник
+Clone	Дублировать
+Flip ↔	Отразить ↔
+Flip ↕	Отразить ↕
+Reverse	Развернуть
+Merge	Соединить
+To stream	В стрим
+Add tempo	Добавить темп
+Add speed	Добавить скорость
+−# ms	−# мс
+To now	На сейчас
++# ms	+# мс
+Move the objects along	Двигать и объекты
+Tap the beat here or with T	Отбивайте ритм здесь или клавишей T
+Tap  # BPM	Бить  # BPM
+Preview here	Предпросмотр тут
+Add break	Добавить перерыв
+Delete break	Удалить перерыв
+Add a combo colour	Добавить цвет комбо
+Remove the last one	Убрать последний
+TOOLS	ИНСТРУМЕНТЫ
+PICKED	ВЫБРАНО
+NEXT OBJECT	СЛЕДУЮЩИЙ ОБЪЕКТ
+NORMAL BANK	ОБЫЧНЫЙ НАБОР
+ADDITION BANK	НАБОР ДОБАВОК
+Beat snap	Деление доли
+Distance	Расстояние
+Grid	Сетка
+POLYGON	МНОГОУГОЛЬНИК
+Rounds	Круги
+Angle	Угол
+# objects, the first:	объектов: #, первый:
+Click for every point, twice for a	Клик для каждой точки, дважды для
+corner. Right click ends it.	угла. Правый клик завершает.
+Click to start it, move on in time,	Клик — начать, двигайтесь по времени,
+right click to end it.	правый клик — закончить.
+Click for every turn. Right click	Клик для каждого поворота. Правый
+ends it.	клик завершает.
+Left click puts a centre hit, right	Левый клик ставит удар в центр,
+click a rim hit.	правый — по ободу.
+Click to put it down. Right click	Клик — поставить. Правый клик
+deletes an object.	удаляет объект.
+Press and drag to where it ends.	Нажмите и тяните до конца.
+Drag to pick several objects.	Тяните, чтобы выбрать несколько.
+Ctrl+click adds a slider point,	Ctrl+клик добавляет точку слайдера,
+right click changes its curve,	правый клик меняет её изгиб,
+Shift+right click removes it.	Shift+правый клик убирает её.
+Right click deletes an object.	Правый клик удаляет объект.
+Shift+wheel: four steps at once.	Shift+колесо: четыре шага сразу.
+Alt+wheel: timeline zoom.	Alt+колесо: масштаб шкалы.
+click, or drop a file here	нажмите или бросьте сюда файл
+Resources	Файлы
+Combo colours	Цвета комбо
+Design	Оформление
+Metadata	Метаданные
+Add a tempo to start. Click a line to change it	Сначала добавьте темп. Нажмите на строку, чтобы изменить её
+Problem	Проблема
+Warning	Предупреждение
+Negligible	Мелочь
+Nothing is wrong with this map	С этой картой всё в порядке
+this map cannot be read	эта карта не читается
+Left arrow	Стрелка влево
+Right arrow	Стрелка вправо
+Down arrow	Стрелка вниз
+Up arrow	Стрелка вверх
+Space	Пробел
+No audio has been set	Звук не задан
+The audio file is missing	Файл звука отсутствует
+No background has been set	Фон не задан
+The background file is missing	Файл фона отсутствует
+The background is small: *	Фон маленький: *
+The background is too small: *	Фон слишком маленький: *
+The background is too large: #x#, at most # x #	Фон слишком большой: #x#, не больше # x #
+The background is too large: # x #, at most # x #	Фон слишком большой: # x #, не больше # x #
+The background file is too big: # MB, at most # MB	Файл фона слишком большой: # МБ, не больше # МБ
+The audio has a bitrate of about # kbps, at most # are allowed	Битрейт звука около # кбит/с, допускается не больше #
+The audio has a low bitrate of about # kbps	У звука низкий битрейт, около # кбит/с
+The file * is empty	Файл * пуст
+No preview time has been set	Начало предпросмотра не задано
+The map has fewer than # keys	В карте меньше # клавиш
+There are no hitsounds	Звуков ударов нет
+# seconds without hitsounds	# с без звуков ударов
+The break is shorter than # ms	Перерыв короче # мс
+The break starts # ms too early	Перерыв начинается на # мс раньше, чем нужно
+The break ends # ms too late	Перерыв кончается на # мс позже, чем нужно
+The map is # seconds long without the breaks, at least # are needed	Карта длится # с без перерывов, нужно хотя бы #
+The spinner is too short. Auto cannot score # points on it	Спиннер слишком короткий. Auto не наберёт на нём # очков
+The spinner may be too short. Make sure that auto scores # points on it	Спиннер, возможно, слишком короткий. Проверьте, что auto набирает # очков
+The slider is too short for an easy map	Слайдер слишком короткий для лёгкой карты
+# ms apart, so the two objects should overlap	Между ними # мс: два объекта должны перекрываться
+# ms apart, so the two objects should probably overlap	Между ними # мс: двум объектам лучше перекрываться
+# ms apart, so the two objects should not overlap	Между ними # мс: двум объектам лучше не перекрываться
+The distance is # px where # px are expected	Расстояние # px, ожидается # px
+Only # ms before the banana shower, at least # are needed	Всего # мс до дождя из бананов, нужно хотя бы #
+Only # ms after the banana shower, at least # are needed	Всего # мс после дождя из бананов, нужно хотя бы #
+The audio is not the same as in *	Звук не такой, как в *
+The preview time is not the same as in *	Начало предпросмотра не такое, как в *
+The tempo is not the same as in *	Темп не такой, как в *
+The time signature is not the same as in *	Размер такта не такой, как в *
+This tempo line is missing in *	Этой строки темпа нет в *
+There is no tempo line here, but there is one in *	Здесь нет строки темпа, но она есть в *
+# play	Игр: #
+# plays	Игр: #
+1 problem, # warnings. Click a line to go there	Проблем: 1, предупреждений: #. Нажмите на строку, чтобы перейти
+# problem, # warnings. Click a line to go there	Проблем: #, предупреждений: #. Нажмите на строку, чтобы перейти
+# problems, # warnings. Click a line to go there	Проблем: #, предупреждений: #. Нажмите на строку, чтобы перейти
+# problem, # warning. Click a line to go there	Проблем: #, предупреждений: #. Нажмите на строку, чтобы перейти
+# problems, # warning. Click a line to go there	Проблем: #, предупреждений: #. Нажмите на строку, чтобы перейти
+#. ~	#. ~
+#  ~	#  ~
+*  ~	*  ~
+~, #%	~, #%
+None	Нет
+none found	не найдено
+Settings	Настройки
+Auto	Авто
+Corners	Углы
+Muted	Без звука
+Mode	Режим
+Kiai	Киай
+Rank	Оценка
+Special	Особая
+Simplified	Упрощённая
+Combo #	Комбо #
+Disable clicks during	Отключить клики:
+Search: 	Поиск: 
+Strong	Сильный
+Rim	Обод
+Grid snap	Привязка к сетке
+Distance snap	Привязка расстояния
+next	далее
+Hold	Длинная
+circle	круг
+slider	слайдер
+slider head	начало слайдера
+slider end	конец слайдера
+slider repeat	повтор слайдера
+spinner	спиннер
+spinner end	конец спиннера
+hit	удар
+drum roll	дробь
+drum roll head	начало дроби
+drum roll end	конец дроби
+drum roll repeat	повтор дроби
+swell	свелл
+swell end	конец свелла
+fruit	фрукт
+juice stream	поток сока
+juice stream head	начало потока сока
+juice stream end	конец потока сока
+juice stream repeat	повтор потока сока
+banana shower	дождь из бананов
+banana shower end	конец дождя из бананов
+note	нота
+hold note	длинная нота
+hold note head	начало длинной ноты
+hold note end	конец длинной ноты
+The ~ is unsnapped by # ms	Мимо деления на # мс: ~
+The ~ has no length	Без длины: ~
+The ~ and the ~ are at the same time	В одно время: ~ и ~
+The ~ and the ~ are less than # ms apart	Ближе # мс друг к другу: ~ и ~
+The ~ has a volume of #%	Громкость #%: ~
+The ~ is not the same as in *	Не так, как в *2: ~1
+slider tick rate	частота тиков
+hidden bar line	скрытая тактовая черта
+romanised artist	исполнитель латиницей
+romanised title	название латиницей
+artist	исполнитель
+title	название
+creator	автор
+source	источник
+tags	теги
+widescreen support	широкий экран
+Played by you on # #, # pp	Сыграно вами # #, # pp
+Played by * on # #, # pp	Игрок *: # #, # pp
+Played by you on # #, # pp, new best	Сыграно вами # #, # pp, новый рекорд
+Played by * on # #, # pp, new best	Игрок *: # #, # pp, новый рекорд
+# ms late, UR #	позже на # мс, UR #
+# ms early, UR #	раньше на # мс, UR #
+# ms late, ±#	позже на # мс, ±#
+# ms early, ±#	раньше на # мс, ±#
+#× best	#× рекорд
+stars	звёзды
+gameplay	игра
+objects	объекты
+timing	тайминг
+tablet	планшет
+mods	моды
+# Jan, #	# янв., #
+# Jan #	# янв. #
+# Feb, #	# февр., #
+# Feb #	# февр. #
+# Mar, #	# марта, #
+# Mar #	# марта #
+# Apr, #	# апр., #
+# Apr #	# апр. #
+# May, #	# мая, #
+# May #	# мая #
+# Jun, #	# июня, #
+# Jun #	# июня #
+# Jul, #	# июля, #
+# Jul #	# июля #
+# Aug, #	# авг., #
+# Aug #	# авг. #
+# Sep, #	# сент., #
+# Sep #	# сент. #
+# Oct, #	# окт., #
+# Oct #	# окт. #
+# Nov, #	# нояб., #
+# Nov #	# нояб. #
+# Dec, #	# дек., #
+# Dec #	# дек. #
+Random	Случайно
+GREAT	GREAT
+PERFECT	PERFECT
+GOOD	GOOD
+FRUIT	FRUIT
+*: ~	*: ~
+*: ~ (*)	*: ~ (*)
+Presets	Наборы
+Close	Закрыть

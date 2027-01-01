@@ -1474,9 +1474,9 @@ void bc_browse(const uint8_t *url, size_t len) {
 }
 
 // Opens a folder in the file manager of the system.
-// The fonts here have no Chinese letters, so the interface stays English in place of Chinese.
+// The fonts here have Latin and Cyrillic letters only, so the interface stays English in place of Chinese, Japanese and Korean.
 uint32_t bc_tongue(uint32_t which) {
-    learn(which > TRADITIONAL ? list_of(which) : NULL);
+    learn(which >= GERMAN && which <= RUSSIAN ? list_of(which) : NULL);
     return tongue.list ? which : ENGLISH;
 }
 

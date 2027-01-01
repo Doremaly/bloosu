@@ -44,6 +44,8 @@ pub struct App {
     lasts: Map<str, i64> = Map.new()
     board: Vec<u64> = []
     own_names: Vec<str> = []
+    second_tab: f32 = 97.0
+    chip_wide: Vec<f32> = []
     tops: Map<str, u64> = Map.new()
     record: bool = false
     waiting: Option<Tweak> = .None

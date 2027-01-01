@@ -1,0 +1,1084 @@
+cannot save settings in *	*에 설정을 저장할 수 없음
+Audio offset (this beatmap): *	오디오 오프셋 (이 비트맵): *
+music #%	음악 #%
+cannot read *	* 읽을 수 없음
+this file is not a map	이 파일은 비트맵이 아님
+this map is damaged at line #	이 비트맵은 #번째 줄이 손상됨
+scroll speed #	스크롤 속도 #
+interface: *	인터페이스: *
+practice, # – #	연습, # – #
+cannot make the folder *	폴더를 만들 수 없음: *
+screenshot saved	스크린샷 저장됨
+the screenshot could not be saved	스크린샷을 저장하지 못함
+replay	리플레이
+replay by *	*의 리플레이
+cannot save the score in *	*에 점수를 저장할 수 없음
+your saved scores cannot be read	저장된 점수를 읽을 수 없음
+your play counts cannot be read	플레이 횟수를 읽을 수 없음
+cannot read the osu! library	osu! 라이브러리를 읽을 수 없음
+# songs	#곡
+this is not an .osz, .osk or .osr file or an osu! folder	.osz, .osk, .osr 파일도 osu! 폴더도 아님
+cannot unpack the map: *	비트맵 압축을 풀 수 없음: *
+this .osz file cannot be read: *	이 .osz 파일을 읽을 수 없음: *
+there are no maps in this file	이 파일에 비트맵이 없음
+you already have *	이미 있음: *
+added *	추가됨: *
+cannot remove *	제거할 수 없음: *
+this score has no replay	이 점수에는 리플레이가 없음
+this replay cannot be read	이 리플레이를 읽을 수 없음
+this replay uses mods that are not here: *	여기에 없는 모드를 쓴 리플레이: *
+no sound device, playing without sound	소리 장치가 없어 소리 없이 실행
+MASTER	전체
+MUSIC	음악
+HITS	타격음
+INTERFACE	조작음
+today	오늘
+yesterday	어제
+# days ago	#일 전
+# months ago	#개월 전
+# years ago	#년 전
+cannot save in *	*에 저장할 수 없음
+Draw	그리기
+Press to screen	입력에서 화면까지
+Blood (built in)	Blood (내장)
+Audio	오디오
+Gameplay	게임 플레이
+On the screen	화면 표시
+Notes and cursor	노트와 커서
+Input	입력
+Other modes	다른 모드
+Graphics	그래픽
+Menus	메뉴
+Maps	비트맵
+Skin	스킨
+Language	언어
+Skin from the map	비트맵의 스킨
+Colours from the map	비트맵의 색
+Cursor size	커서 크기
+Cursor size follows the circle size	커서 크기를 서클 크기에 맞춤
+Overall volume	전체 음량
+Volume when another window is in front	다른 창이 앞에 있을 때 음량
+Music	음악
+Hit sounds	타격음
+Interface sounds	조작음
+Kind of interface sounds	조작음 종류
+wood	나무
+water	물
+Audio offset	오디오 오프셋
+Fit the offset of a map after each play	플레이할 때마다 비트맵 오프셋 맞추기
+Hit sounds in stereo	타격음 스테레오
+Hit sounds from the map	비트맵의 타격음
+Always play the first combo break	첫 콤보 끊김 소리를 항상 재생
+Music in the menu	메뉴 음악
+Interface voices	인터페이스 음성
+Speed mods change the music in song select	곡 선택 음악에도 속도 모드 적용
+Background dim	배경 어둡게
+Background blur	배경 흐리게
+Video	동영상
+Storyboard	스토리보드
+Lighter background in breaks	쉬는 시간에 배경 밝게
+Red edges when health is low	체력이 낮으면 가장자리를 빨갛게
+Show the interface	인터페이스 표시
+always	항상
+in breaks	쉬는 시간에
+never	안 함
+Health	체력
+Score	점수
+Accuracy	정확도
+Combo	콤보
+Performance points	퍼포먼스 포인트
+Progress of the song	곡 진행
+Pressed keys	누른 키
+Leaderboard while playing	플레이 중 순위표
+Hit error bar	타격 오차 막대
+Hit error bar size	타격 오차 막대 크기
+Unstable rate	불안정도 (UR)
+Mods	모드
+Hit counts	판정 수
+Longest combo	최장 콤보
+Beats per minute	분당 박자 수
+Clicks per second	초당 클릭 수
+Progress of the song as a circle	곡 진행을 원으로 표시
+Frames per second and latency	초당 프레임과 지연
+Sliders grow in	슬라이더가 자라며 나타남
+Sliders shrink behind the ball	슬라이더가 공 뒤로 사라짐
+Bursts when hit	타격 시 반짝임
+Dots between the notes	노트 사이의 점
+Hidden shows the first approach circle	Hidden에서 첫 접근 원 표시
+Cursor trail	커서 자취
+Cursor ripples	커서 물결
+Border of the field	필드 테두리
+none	없음
+corners	모서리
+full	전체
+Replays show the presses	리플레이에 입력 표시
+Replays show the recorded frames	리플레이에 기록된 점 표시
+Replays show the way of the cursor	리플레이에 커서 경로 표시
+Replays hide the cursor	리플레이에서 커서 숨기기
+How long a replay shows them	리플레이에 표시되는 시간
+Raw mouse	마우스 직접 입력
+Mouse sensitivity	마우스 감도
+Tablet	태블릿
+Tablet area, width	태블릿 영역, 너비
+Tablet area, height	태블릿 영역, 높이
+Tablet area, shape	태블릿 영역, 모양
+free	자유
+kept	고정
+as the window	창과 같게
+Tablet area, middle from the left	태블릿 영역, 왼쪽에서 가운데까지
+Tablet area, middle from the top	태블릿 영역, 위에서 가운데까지
+Tablet area, turned	태블릿 영역, 회전
+Pen pressure for a press	누름으로 볼 펜 압력
+Hit with mouse buttons	마우스 버튼으로 치기
+The wheel changes the volume while playing	플레이 중 휠로 음량 조절
+Left key	왼쪽 키
+Right key	오른쪽 키
+Second left key	두 번째 왼쪽 키
+Second right key	두 번째 오른쪽 키
+Quick retry	빠른 재시작
+Skip the start	시작 부분 건너뛰기
+Pause, besides Esc	일시정지, Esc 외에
+Show or hide the interface	인터페이스 표시 전환
+Keys on the mod screen	모드 화면의 키
+by place	위치 순서
+as in osu!stable	osu!stable과 같게
+Scroll speed	스크롤 속도
+Notes move	노트 이동 방향
+down	아래로
+up	위로
+Keys for taiko	taiko 키
+Keys for catch: left, right, dash, and again	catch 키: 왼쪽, 오른쪽, 대시, 그리고 한 벌 더
+Keys for #K	#K 키
+Keys for #K + #K	#K + #K 키
+Full screen	전체 화면
+Interface size	인터페이스 크기
+Frame limit	프레임 제한
+the screen	화면에 맞춤
+# a second	초당 #
+Look, as in osu!	모습, osu!처럼
+stable in red	빨간 stable
+Titles in their own language	제목을 원래 언어로
+Background parallax	배경 시차
+Direction of the parallax	시차 방향
+against the mouse	마우스 반대로
+with the mouse	마우스 따라
+Blurred background in song select, lazer look	곡 선택에서 배경 흐리게, lazer 모습
+Standard maps in the other modes too	다른 모드에서도 standard 비트맵 표시
+osu! folder	osu! 폴더
+autoplay has no replay to export	autoplay에는 내보낼 리플레이가 없음
+replay saved in *	리플레이 저장됨: *
+cannot save the replay: *	리플레이를 저장할 수 없음: *
+this replay is for a mode that is not here	여기에 없는 게임 모드의 리플레이
+this replay uses mods that are not here	여기에 없는 모드를 쓴 리플레이
+you do not have the map of this replay	이 리플레이의 비트맵이 없음
+this replay plays the map in another mode	이 리플레이는 다른 게임 모드로 플레이함
+cannot save the score: *	점수를 저장할 수 없음: *
+cannot read the maps in *	비트맵을 읽을 수 없음: *
+cannot unpack the skin: *	스킨 압축을 풀 수 없음: *
+this .osk file cannot be read: *	이 .osk 파일을 읽을 수 없음: *
+there is no skin in this file	이 파일에 스킨이 없음
+added the skin *	스킨 추가됨: *
+standard	표준
+early	빠름
+late	느림
+pause to choose the part	일시정지하고 구간 고르기
+Play this part	이 구간 플레이
+Continue	계속
+Start the part again	구간 처음부터
+Retry	다시 하기
+Watch again	다시 보기
+Try again	다시 도전
+Practice this part	이 구간 연습
+Practice from here	여기부터 연습
+Play the whole map	비트맵 전체 플레이
+Watch it	보기
+Play	플레이
+Quit	끝내기
+# – #, # objects. Drag the ends to choose the part	# – #, 오브젝트 #개. 양 끝을 끌어 구간을 고르세요
+Progress	진행
+Progress as a circle	진행 (원)
+Leaderboard	순위표
+# per second	초당 #
+SKIP	건너뛰기
+CURRENT PROGRESS	현재 진행
+Grade	등급
+Stars	별
+Most pp	최고 pp
+Player	플레이어
+Date	날짜
+Perfect	완벽
+Great	훌륭함
+Good	좋음
+Meh	보통
+Miss	미스
+Misses	미스
+You	나
+no picture	그림 없음
+missing	없음
+Title	제목
+Artist	아티스트
+Difficulty	난이도
+Creator	제작자
+Source	출처
+Length	길이
+Status	상태
+bigger, slower, extra lives	더 크게, 느리게, 추가 목숨
+you cannot fail	실패하지 않음
+the song is slower	곡이 느려짐
+slower and lower	느리고 낮게
+harder and upside down	더 어렵고 위아래 반대로
+one miss and it is over	미스 한 번이면 끝
+only 300 counts	300만 인정
+the song is faster	곡이 빨라짐
+faster, higher, with a beat	빠르고 높게, 비트와 함께
+notes fade out early	노트가 일찍 사라짐
+only approach circles	접근 원만 보임
+a light at the cursor	커서 주위만 밝음
+shutters over the field	필드에 가림막
+leave a slider, lose it	슬라이더를 놓으면 잃음
+keep your accuracy up	정확도를 높게 유지
+circles on every beat	박자마다 서클
+set CS, AR, OD and HP	CS, AR, OD, HP 설정
+the rules of osu!stable	osu!stable 규칙
+notes in other places	노트가 다른 자리에
+the map is flipped	비트맵이 뒤집힘
+never one key twice	같은 키를 연달아 못 누름
+only one key	키 하나만
+watch a perfect play	완벽한 플레이 보기
+only the video	동영상만
+aim only, no keys	에임만, 키 없이
+keys only, no aim	키만, 에임 없이
+spinners spin themselves	스피너가 저절로 돎
+notes fly in on arcs	노트가 곡선으로 날아옴
+notes will not stay still	노트가 가만히 있지 않음
+notes spin in	노트가 돌며 들어옴
+notes grow to their size	노트가 제 크기로 커짐
+notes shrink to their size	노트가 제 크기로 작아짐
+faster and faster	점점 빠르게
+slower and slower	점점 느리게
+the field turns	필드가 돎
+strange approach circles	이상한 접근 원
+the song goes silent	곡이 조용해짐
+the cursor disappears	커서가 사라짐
+notes come to the cursor	노트가 커서로 옴
+notes run away	노트가 달아남
+the song follows you	곡이 나를 따라옴
+a combo appears at once	콤보가 한꺼번에 나타남
+hits leave bubbles	타격이 거품을 남김
+colours show the rhythm	색이 리듬을 보여 줌
+3D, almost	거의 3D
+the cursor grows	커서가 커짐
+play with this many keys	이 수의 키로 플레이
+twice as many keys	키가 두 배
+notes appear late	노트가 늦게 나타남
+a cover over the lanes	레인 위에 덮개
+no more speed changes	속도 변화 없음
+long notes become short	긴 노트가 짧아짐
+short notes become long	짧은 노트가 길어짐
+no need to let go in time	제때 놓지 않아도 됨
+dons are kats, kats are dons	동과 캇을 바꿈
+simpler patterns	더 쉬운 패턴
+the fruits are... floating?	과일이… 떠 있나?
+always dashing, slow down	항상 대시, 직접 감속
+Extra lives	추가 목숨
+Speed	속도
+Lower the pitch too	음높이도 낮추기
+Slider ends count too	슬라이더 끝도 인정
+Start again on a fail	실패하면 처음부터
+Raise the pitch too	음높이도 높이기
+Hide only approach circles	접근 원만 숨기기
+Size	크기
+Smaller with combo	콤보에 따라 작아짐
+Delay behind the cursor	커서보다 늦는 정도
+Lowest accuracy	최저 정확도
+Counted from	기준
+the best possible	가능한 최고
+the current	현재
+Seed	시드
+Metronome	메트로놈
+Circle size	서클 크기
+Health drain	체력 감소
+Approach rate	접근 속도
+Wider limits	더 넓은 범위
+Slider starts need no accuracy	슬라이더 시작은 정확도 불필요
+Old note lock	예전 노트 잠금
+Slider ends always sound	슬라이더 끝은 항상 소리 냄
+Circles fade out earlier	서클이 더 일찍 사라짐
+Old health drain	예전 체력 감소
+Sharpness of the angles	각도의 날카로움
+Flipped	뒤집기
+left to right	좌우
+upside down	위아래
+both	둘 다
+Hit exactly on time	정확한 때에 치기
+Strength	세기
+Size at the start	시작 크기
+Speed at the start	시작 속도
+Speed at the end	끝 속도
+Change the pitch too	음높이도 바꾸기
+Turns a minute	분당 회전 수
+Direction	방향
+clockwise	시계 방향
+counterclockwise	시계 반대 방향
+Movement	움직임
+linear	일정하게
+gravity	중력
+in and out #	가감속 #
+accelerate #	가속 #
+decelerate #	감속 #
+Silent at first, loud with combo	처음엔 조용, 콤보에 따라 커짐
+Done at combo	완료되는 콤보
+Hit sounds too	타격음도
+Gone at combo	사라지는 콤보
+Approach circles	접근 원
+Full size at combo	최대 크기가 되는 콤보
+Full size	최대 크기
+Side	쪽
+where notes appear	노트가 나타나는 쪽
+where you hit them	노트를 치는 쪽
+Only the best hits count	최고의 타격만 인정
+1/3 becomes 1/2	1/3을 1/2로
+1/6 becomes 1/4	1/6을 1/4로
+1/8 becomes 1/4	1/8을 1/4로
+Spicy patterns	매운 패턴
+bigger fruit, extra lives	더 큰 과일, 추가 목숨
+smaller, faster, spread out	더 작게, 빠르게, 넓게
+fruit fades on its way	과일이 오는 길에 사라짐
+a light around the catcher	캐처 주위만 밝음
+the mouse moves the catcher	마우스로 캐처를 움직임
+left and right change places	왼쪽과 오른쪽이 바뀜
+the catcher goes out of sight	캐처가 보이지 않게 됨
+slower, more time to hit	더 느리고 판정이 넉넉함
+every key is right	어떤 키든 맞음
+a light at the drum	북 주위만 밝음
+set scroll speed, OD and HP	스크롤 속도, OD, HP 설정
+faster and stricter	더 빠르고 엄격하게
+dons and kats at random	동과 캇이 무작위
+more time to hit, extra lives	판정이 넉넉하고 추가 목숨
+less time to hit	판정이 빡빡함
+set OD and HP	OD와 HP 설정
+a strip of light	빛의 띠
+Beatmap skins	비트맵 스킨
+Beatmap colours	비트맵 색
+Beatmap hitsounds	비트맵 타격음
+Hitsound volume	타격음 음량
+Storyboard / video	스토리보드 / 동영상
+Disable clicks during gameplay	플레이 중 클릭 끄기
+Audio offset (this beatmap)	오디오 오프셋 (이 비트맵)
+Previous play:	이전 플레이:
+Calibrate using last play	지난 플레이로 맞추기
+Playback speed	재생 속도
+VISUAL SETTINGS	화면 설정
+AUDIO SETTINGS	오디오 설정
+INPUT SETTINGS	입력 설정
+PLAYBACK	재생
+too far	너무 멂
+too short	너무 짧음
+Aim	에임
+Performance	퍼포먼스
+Reading	읽기
+edit layout	배치 편집
+the layout of this skin cannot be read	이 스킨의 배치를 읽을 수 없음
+Layout	배치
+Drag to move. Scroll to resize. T turns it. Tab hides this	끌어서 이동, 스크롤로 크기, T로 회전, Tab으로 이것을 숨김
+Drag to move. Scroll, or drag the dot, to resize. Tab hides this	끌어서 이동, 스크롤하거나 점을 끌어 크기 조절, Tab으로 이것을 숨김
+Done	완료
+Sure?	정말요?
+Reset all	모두 초기화
+Add…	추가…
+From skin	스킨에서
+built in	내장
+random skin	무작위 스킨
+Nothing found	찾은 것이 없음
+by itself	자동
+top left	왼쪽 위
+top	위
+top right	오른쪽 위
+left	왼쪽
+middle	가운데
+right	오른쪽
+bottom left	왼쪽 아래
+bottom	아래
+bottom right	오른쪽 아래
+Text	글자
+Text about the map	비트맵 정보 글자
+Text about the score	점수 정보 글자
+Box	상자
+Picture	그림
+Weight	굵기
+Width	너비
+Height	높이
+Corners (%)	모서리 (%)
+Size (%)	크기 (%)
+Turn (°)	회전 (°)
+Opacity (%)	불투명도 (%)
+Colour	색
+Kept at	고정 위치
+Layer	레이어
+Mirrored	좌우 반전
+Upside down	위아래 반전
+plain	보통
+bold	굵게
+round	둥글게
+playfield	플레이 필드
+screen	화면
+yes	예
+no	아니요
+Undo	실행 취소
+Redo	다시 실행
+Export skin	스킨 내보내기
+Show files	파일 보기
+Rename skin	스킨 이름 바꾸기
+Delete skin	스킨 삭제
+Widgets	위젯
+To front	맨 앞으로
+To back	맨 뒤로
+Delete	삭제
+this skin has no pictures. Drop one on the window	이 스킨에는 그림이 없습니다. 창에 하나 놓으세요
+this is not a value for *	* 에 맞지 않는 값
+the layout is saved	배치 저장됨
+this is not a picture	그림이 아님
+the name of this file cannot be used	이 파일 이름은 쓸 수 없음
+cannot write *	쓸 수 없음: *
+Skin editor	스킨 편집기
+no skin	스킨 없음
+A widget once more	위젯 하나 더
+Widget	위젯
+Put in a fact	정보 넣기
+cannot use *	사용할 수 없음: *
+this skin is too large for an .osk file	이 스킨은 .osk 파일로 만들기에 너무 큼
+exported to *	내보냄: *
+made a copy to change: *	바꿀 사본을 만듦: *
+there is a skin with this name	이 이름의 스킨이 이미 있음
+cannot delete *	삭제할 수 없음: *
+deleted *	삭제됨: *
+ranked	랭크됨
+loved	Loved
+qualified	퀄리파이드
+pending	대기 중
+graveyard	무덤
+any	모두
+best match	관련도순
+newest	최신순
+played	플레이순
+favourites	즐겨찾기순
+The list could not be asked for	목록을 요청하지 못했습니다
+The mirror asks to wait a minute	미러가 1분 기다려 달라고 합니다
+The mirror turned Bloosu away. Maps are at osu.ppy.sh/beatmapsets	미러가 Bloosu를 거부했습니다. 비트맵은 osu.ppy.sh/beatmapsets에 있습니다
+The mirror does not have this map	미러에 이 비트맵이 없습니다
+The mirror does not answer	미러가 응답하지 않습니다
+The answer of the mirror cannot be read	미러의 응답을 읽을 수 없습니다
+wait for the other maps first	먼저 다른 비트맵을 기다리세요
+the map could not be asked for	비트맵을 요청하지 못함
+this map cannot be heard	이 비트맵은 들어 볼 수 없음
+the map came broken: *	손상된 비트맵이 도착함: *
+there are no osu! standard or mania maps in this file	이 파일에 osu! standard나 mania 비트맵이 없음
+from a file	파일에서
+mapped by *	비트맵 제작: *
+Find maps	비트맵 찾기
+from catboy.best, a mirror of the maps on osu.ppy.sh	osu.ppy.sh 비트맵의 미러 catboy.best에서
+type to search	입력해서 검색
+Looking for maps	비트맵 찾는 중
+All maps	모든 비트맵
+Manage collections	컬렉션 관리
+Sort	정렬
+Group	그룹
+this map may have flashing lights	이 비트맵에는 번쩍이는 빛이 있을 수 있음
+random	무작위
+add map	비트맵 추가
+exit	나가기
+settings	설정
+play	플레이
+add a map first	먼저 비트맵을 추가하세요
+Quit Bloosu?	Bloosu를 끝낼까요?
+Enter to quit, Esc to stay	Enter로 끝내기, Esc로 머물기
+Stay	머물기
+running *	실행한 지 *
+No maps yet	아직 비트맵이 없음
+Press add map to look for some, or drop an .osz file here	비트맵 추가를 눌러 찾거나 .osz 파일을 여기에 놓으세요
+If you have osu!, drop its folder here or choose it in the settings	osu!가 있으면 폴더를 여기에 놓거나 설정에서 고르세요
+the whole tablet	태블릿 전체
+the middle	가운데
+from the system	시스템에서
+press a key	키를 누르세요
+press key # of #	키를 누르세요 (# / #)
+found by itself	자동으로 찾음
+Change the way Bloosu behaves	Bloosu의 동작을 바꿉니다
+Unnamed	이름 없음
+your collections cannot be read	컬렉션을 읽을 수 없음
+there is already a collection named *	같은 이름의 컬렉션이 이미 있음: *
+New collection	새 컬렉션
+delete?	삭제할까요?
+Click a name to change it. Your osu! folder stays as it is	이름을 클릭하면 바꿀 수 있습니다. osu! 폴더는 그대로입니다
+your mod presets cannot be read	모드 프리셋을 읽을 수 없음
+Save * as a preset	프리셋으로 저장: *
+Choose some mods to save them as a preset	프리셋으로 저장할 모드를 고르세요
+Name, or Enter for *	이름, 또는 Enter: *
+click here to continue	여기를 클릭해 계속
+failed	실패
+practice	연습
+paused	일시정지
+SLIDER TICKS	슬라이더 틱
+SLIDER ENDS	슬라이더 끝
+DRUM TICKS	연타 틱
+BONUS	보너스
+FRUIT	과일
+DROPS	드롭
+DROPLETS	작은 드롭
+BANANAS	바나나
+click or S for the grade	클릭이나 S로 등급
+click or S for the statistics	클릭이나 S로 통계
+new best	새 최고 기록
+ACCURACY	정확도
+MAX COMBO	최대 콤보
+Timing	타이밍
+watch	보기
+retry	다시
+export	내보내기
+Newest	최신순
+Date ranked	랭크된 날짜
+Date submitted	제출된 날짜
+Mapper	매퍼
+Last played	마지막 플레이
+options	옵션
+no * maps here	여기에 * 비트맵이 없음
+Scores	점수
+Details	자세히
+Guest	손님
+COMBO	콤보
+No scores yet	아직 점수가 없음
+Notes per second	초당 노트
+most #	최대 #
+Objects	오브젝트
+On average	평균
+Most combo	최고 콤보
+A perfect play	완벽한 플레이
+Mapped by	비트맵 제작
+Added	추가됨
+F6 looks for maps online	F6으로 온라인 비트맵 찾기
+back	뒤로
+edit	편집
+Collection	컬렉션
+Date added	추가된 날짜
+Ranked status	랭크 상태
+Year ranked	랭크된 해
+Other	기타
+Under # BPM	# BPM 미만
+Over # BPM	# BPM 초과
+Below # star	별 #개 미만
+# star	별 #개
+Over # stars	별 #개 초과
+# stars	별 #개
+# minute or less	#분 이하
+# minutes or less	#분 이하
+Over # minutes	#분 초과
+Today	오늘
+Yesterday	어제
+Last week	지난주
+Last month	지난달
+# month ago	#개월 전
+Over # months ago	#개월보다 오래전
+Unplayed	플레이 안 함
+Ranked	랭크됨
+Approved	승인됨
+Qualified	퀄리파이드
+WIP	작업 중
+Pending	대기 중
+Graveyard	무덤
+Local	로컬
+Unknown	알 수 없음
+Unranked	언랭크
+Not in a collection	컬렉션에 없음
+No source	출처 없음
+Results and replay	결과와 리플레이
+Press again to delete it	다시 누르면 삭제
+Delete this score	이 점수 삭제
+Edit	편집
+Mark as played	플레이한 것으로 표시
+Export as .osz	.osz로 내보내기
+Hide this difficulty	이 난이도 숨기기
+Hide the song	이 곡 숨기기
+Show # hidden again	숨긴 #개 다시 보이기
+Press again to delete them	다시 누르면 삭제
+Delete my scores on it	이 비트맵의 내 점수 삭제
+Delete the song	이 곡 삭제
+marked as played	플레이한 것으로 표시됨
+hidden. The right button on any song shows it again	숨겼습니다. 아무 곡이나 오른쪽 클릭하면 다시 보일 수 있습니다
+deleted. It leaves the list when Bloosu starts again	삭제했습니다. Bloosu를 다시 시작하면 목록에서 사라집니다
+this map is too large for an .osz file	이 비트맵은 .osz 파일로 만들기에 너무 큼
+*, as in the map	*, 비트맵과 같음
+type a number	숫자를 입력하세요
+Difficulty reduction	난이도 낮추기
+Difficulty increase	난이도 높이기
+Conversion	변환
+Automation	자동
+Fun	재미
+clear all	모두 해제
+customise	맞춤 설정
+presets	프리셋
+score ×#	점수 ×#
+Change how a map plays. Some raise the score, some lower it	비트맵의 플레이 방식을 바꿉니다. 점수가 오르는 것도 내리는 것도 있습니다
+Yes	예
+No	아니요
+Manage Collections	컬렉션 관리
+Show One Collection	컬렉션 하나 보기
+Show All Beatmaps	모든 비트맵 보기
+Edit Beatmap	비트맵 편집
+Options	옵션
+Cancel	취소
+Are you sure you want to exit bloosu?	정말 bloosu를 끝낼까요?
+What do you want to do with this beatmap?	이 비트맵으로 무엇을 할까요?
+Difficulty Reduction	난이도 낮추기
+Difficulty Increase	난이도 높이기
+Reset All Mods	모든 모드 해제
+Main Mods	주요 모드
+More Mods	더 많은 모드
+Mod Settings	모드 설정
+Mods provide different ways to enjoy gameplay. Some have an effect on the score	모드로 다양하게 플레이할 수 있습니다. 어떤 모드는 얻을 수 있는
+you can achieve. Others are just for fun.	점수를 바꿉니다. 나머지는 그냥 재미용입니다.
+Score Multiplier: #x	점수 배율: #x
+Skip	건너뛰기
+Visual	화면
+Disable storyboard	스토리보드 끄기
+Disable video	동영상 끄기
+Ignore beatmap skin	비트맵 스킨 무시
+Ignore beatmap hitsounds	비트맵 타격음 무시
+Background dim:	배경 어둡게:
+Toggles	전환
+End Replay	리플레이 끝내기
+#x Playback	#x 재생
+Collections	컬렉션
+Beatmap by *	비트맵 제작: *
+Star Rating: #	별 난이도: #
+This beatmap may contain flashing lights.	이 비트맵에는 번쩍이는 빛이 있을 수 있습니다.
+Delete?	삭제할까요?
+Add map	비트맵 추가
+Exit	나가기
+Solo	혼자 하기
+Back	뒤로
+Drop an .osz file on this window to add a map.	.osz 파일을 이 창에 놓으면 비트맵이 추가됩니다.
+Press F1 in song select to choose mods.	곡 선택에서 F1을 누르면 모드를 고를 수 있습니다.
+Press F2 in song select to pick a random song.	곡 선택에서 F2를 누르면 무작위 곡을 고릅니다.
+Press F5 in song select to change between osu! and osu!mania.	곡 선택에서 F5를 누르면 osu!와 osu!mania를 오갑니다.
+Type in song select to search. stars>5, ar=9 and length<120 work too.	곡 선택에서 입력하면 검색합니다. stars>5, ar=9, length<120도 됩니다.
+Click a score in song select to see its results and watch the replay.	곡 선택에서 점수를 클릭하면 결과와 리플레이를 볼 수 있습니다.
+Press + and - while playing to change the offset of this beatmap.	플레이 중 +와 -를 누르면 이 비트맵의 오프셋이 바뀝니다.
+Pause and choose Practice from here to repeat one part of a map.	일시정지하고 여기부터 연습을 고르면 한 구간을 반복할 수 있습니다.
+Click the line on the left of a changed option to bring it back.	바뀐 옵션 왼쪽의 선을 클릭하면 원래대로 돌아갑니다.
+Plays:#	플레이:#
+Accuracy:#%	정확도:#%
+You have no beatmaps yet.	아직 비트맵이 없습니다.
+You have # beatmaps available!	비트맵이 #개 있습니다!
+You have # beatmap available!	비트맵이 #개 있습니다!
+bloosu has been running for *.	bloosu를 실행한 지 *.
+It is currently #.	지금은 #입니다.
+Now	지금
+Playing	재생 중
+Press Add map or drop an .osz file here. If you have osu!, choose its folder in Options.	비트맵 추가를 누르거나 .osz 파일을 여기에 놓으세요. osu!가 있으면 옵션에서 폴더를 고르세요.
+General	일반
+Interface	인터페이스
+Look	모습
+Show metadata in original language	곡 정보를 원래 언어로 표시
+Renderer	렌더러
+Frame limiter	프레임 제한
+Show FPS counter	FPS 표시
+Fullscreen mode	전체 화면 모드
+Detail settings	세부 설정
+Snaking sliders	자라는 슬라이더
+Background video	배경 동영상
+Storyboards	스토리보드
+Follow points	따라가는 점
+Playfield border	플레이 필드 테두리
+Replays	리플레이
+Show the presses	입력 표시
+Show the recorded frames	기록된 점 표시
+Show the cursor path	커서 경로 표시
+Hide the cursor	커서 숨기기
+Time shown	표시 시간
+Main menu	메인 메뉴
+Parallax	시차
+Parallax direction	시차 방향
+Don't change dim level during breaks	쉬는 시간에 배경 밝기를 바꾸지 않음
+Progress display	진행 표시
+Score meter	타격 오차 표시
+Score meter size	타격 오차 표시 크기
+Always show key overlay	키 입력 항상 표시
+Show approach circle on first "Hidden" object	"Hidden"의 첫 오브젝트에 접근 원 표시
+Scoreboard	점수판
+Scroll direction	스크롤 방향
+Volume	음량
+Master	전체
+Master when another window is in front	다른 창이 앞에 있을 때 전체
+Effect	효과음
+Offset adjustment	오프셋 조절
+Universal offset	공통 오프셋
+Fit the offset of a beatmap after each play	플레이할 때마다 비트맵 오프셋 맞추기
+Sounds	소리
+Hitsounds in stereo	타격음 스테레오
+Music in the main menu	메인 메뉴 음악
+Current skin	현재 스킨
+Ignore all beatmap skins	모든 비트맵 스킨 무시
+Use beatmap combo colours	비트맵의 콤보 색 사용
+Automatic cursor size	자동 커서 크기
+Mouse	마우스
+Raw input	직접 입력
+Disable mouse buttons in play mode	플레이 중 마우스 버튼 끄기
+Disable mouse wheel in play mode	플레이 중 마우스 휠 끄기
+Use the tablet without a driver	드라이버 없이 태블릿 사용
+Width of the area	영역 너비
+Height of the area	영역 높이
+Shape of the area	영역 모양
+Middle from the left	왼쪽에서 가운데까지
+Middle from the top	위에서 가운데까지
+Turn of the area	영역 회전
+Pressure for a press	누름으로 볼 압력
+Keyboard	키보드
+Left click	왼쪽 클릭
+Right click	오른쪽 클릭
+Left click, second key	왼쪽 클릭, 두 번째 키
+Right click, second key	오른쪽 클릭, 두 번째 키
+Skip cutscene	장면 건너뛰기
+Toggle interface	인터페이스 전환
+Show standard maps in the other modes	다른 모드에서 standard 비트맵 표시
+osu!taiko layout	osu!taiko 키 배치
+osu!catch layout	osu!catch 키 배치
+osu!mania layout	osu!mania 키 배치
+Type to search!	입력해서 검색!
+Change the way bloosu behaves	bloosu의 동작을 바꿉니다
+Back to Menu	메뉴로 돌아가기
+bonus	보너스
+lost	잃음
+Full combo	풀 콤보
+Ranking	순위
+Watch Replay	리플레이 보기
+Recently played	최근 플레이
+By artist	아티스트별
+By difficulty	난이도별
+No grouping	그룹 없음
+By mapper	매퍼별
+By BPM	BPM별
+By date added	추가된 날짜별
+By length	길이별
+By rank	등급별
+By title	제목별
+By source	출처별
+By ranked status	랭크 상태별
+By year ranked	랭크된 해별
+One collection…	컬렉션 하나…
+By date ranked	랭크된 날짜순
+By date submitted	제출된 날짜순
+Local ranking, by score	로컬 순위, 점수순
+Local ranking, by accuracy	로컬 순위, 정확도순
+Local ranking, by combo	로컬 순위, 콤보순
+Local ranking, newest first	로컬 순위, 최신순
+Mapped by *	비트맵 제작: *
+Length: # BPM: # Objects: #	길이: # BPM: # 오브젝트: #
+Circles: # Sliders: # Spinners: #	서클: # 슬라이더: # 스피너: #
+Search:	검색:
+type to search!	입력해서 검색!
+no mods	모드 없음
+Score: # (#x)	점수: # (#x)
+No maps found	비트맵을 찾지 못함
+The changes are not saved. Press again to lose them	저장하지 않은 변경이 있습니다. 다시 누르면 버립니다
+Editor	편집기
+copied #	#개 복사됨
+This polygon does not fit into the playfield	이 다각형은 플레이 필드에 들어가지 않음
+the preview starts here	미리 듣기가 여기서 시작됨
+there is no room for a break here	여기에는 쉬는 시간을 넣을 자리가 없음
+there is no break of your own here	여기에는 직접 넣은 쉬는 시간이 없음
+Romanised artist	로마자 아티스트
+Romanised title	로마자 제목
+Difficulty name	난이도 이름
+Tags	태그
+Audio track	오디오 파일
+Background	배경
+Preview time (ms)	미리 듣기 시각 (ms)
+HP drain rate	체력 감소 (HP)
+Overall difficulty	전체 난이도
+Base velocity	기본 속도
+Tick rate	틱 빈도
+Stacking	겹침
+Countdown	카운트다운
+normal	보통
+half speed	절반 속도
+double speed	두 배 속도
+Countdown offset (beats)	카운트다운 오프셋 (박자)
+Audio lead-in (ms)	시작 전 무음 (ms)
+Widescreen support	와이드스크린 지원
+Epilepsy warning	간질 경고
+Letterbox during breaks	쉬는 시간에 위아래 검은 띠
+Samples match playback rate	효과음이 재생 속도를 따름
+Usual hitsounds	일반 타격음
+Left lane is special (7K+1)	왼쪽 레인은 특수 (7K+1)
+Time (ms)	시각 (ms)
+Beats in a bar	마디당 박자
+Volume (%)	음량 (%)
+Hitsounds	타격음
+Hitsounds of the map	비트맵의 타격음
+Hide the first bar line	첫 마디선 숨기기
+Time	시각
+Repeats	반복
+Velocity	속도
+Sample set	샘플 세트
+saved as a map of your own. The one in osu! stays as it was	내 비트맵으로 저장했습니다. osu!의 것은 그대로입니다
+saved	저장됨
+* (unsaved)	* (저장 안 됨)
+this is the only difficulty	하나뿐인 난이도임
+New difficulty	새 난이도
+name it and save it	이름을 정하고 저장하세요
+only the maps in Bloosu's own folder can be deleted here	여기서는 Bloosu 자체 폴더의 비트맵만 삭제할 수 있음
+Press again to delete * for good	다시 누르면 완전히 삭제: *
+a new map. Set the tempo on the timing page	새 비트맵입니다. 타이밍 페이지에서 템포를 정하세요
+The changes are not saved. Bring the song again to lose them	저장하지 않은 변경이 있습니다. 곡을 다시 놓으면 버립니다
+this is not a song or a picture	곡도 그림도 아님
+the name of this file cannot be used in a map	이 파일 이름은 비트맵에 쓸 수 없음
+there is nothing to play yet	아직 플레이할 것이 없음
+this map cannot be played	이 비트맵은 플레이할 수 없음
+Setup	설정
+Compose	작곡
+Verify	검사
+Circle	서클
+Slider	슬라이더
+Spinner	스피너
+Hit	타격
+Drum roll	연타
+Swell	스웰
+Fruit	과일
+Juice stream	주스 스트림
+Banana shower	바나나 샤워
+Note	노트
+Hold note	롱 노트
+Save	저장
+Save *	저장: *
+Export	내보내기
+New map	새 비트맵
+Copy	복사
+Next	다음
+Test	시험
+Check again	다시 검사
+1  Select	1  선택
+Q  New combo	Q  새 콤보
+Make a polygon	다각형 만들기
+Clone	복제
+Flip ↔	뒤집기 ↔
+Flip ↕	뒤집기 ↕
+Reverse	거꾸로
+Merge	합치기
+To stream	스트림으로
+Add tempo	템포 추가
+Add speed	속도 추가
+To now	지금으로
+Move the objects along	오브젝트도 함께 이동
+Tap the beat here or with T	여기나 T로 박자를 두드리세요
+Tap  # BPM	두드리기  # BPM
+Preview here	여기서 미리 듣기
+Add break	쉬는 시간 추가
+Delete break	쉬는 시간 삭제
+Add a combo colour	콤보 색 추가
+Remove the last one	마지막 색 제거
+TOOLS	도구
+PICKED	선택됨
+NEXT OBJECT	다음 오브젝트
+NORMAL BANK	기본 뱅크
+ADDITION BANK	추가음 뱅크
+Beat snap	박자 분할
+Distance	간격
+Grid	격자
+POLYGON	다각형
+Rounds	바퀴
+Angle	각도
+# objects, the first:	오브젝트 #개, 첫 번째:
+Click for every point, twice for a	클릭으로 점을 찍고, 두 번이면 모서리.
+corner. Right click ends it.	오른쪽 클릭으로 끝냅니다.
+Click to start it, move on in time,	클릭으로 시작하고 시간을 옮긴 뒤
+right click to end it.	오른쪽 클릭으로 끝냅니다.
+Click for every turn. Right click	꺾을 때마다 클릭하고
+ends it.	오른쪽 클릭으로 끝냅니다.
+Left click puts a centre hit, right	왼쪽 클릭은 가운데,
+click a rim hit.	오른쪽 클릭은 테두리.
+Click to put it down. Right click	클릭으로 놓고, 오른쪽 클릭으로
+deletes an object.	오브젝트를 삭제합니다.
+Press and drag to where it ends.	누른 채 끝나는 곳까지 끄세요.
+Drag to pick several objects.	끌어서 여러 개를 고릅니다.
+Ctrl+click adds a slider point,	Ctrl+클릭은 슬라이더 점 추가,
+right click changes its curve,	오른쪽 클릭은 곡선 변경,
+Shift+right click removes it.	Shift+오른쪽 클릭은 점 제거.
+Right click deletes an object.	오른쪽 클릭으로 오브젝트 삭제.
+Shift+wheel: four steps at once.	Shift+휠: 한 번에 네 단계.
+Alt+wheel: timeline zoom.	Alt+휠: 타임라인 확대.
+click, or drop a file here	클릭하거나 파일을 여기에 놓으세요
+Resources	자료
+Combo colours	콤보 색
+Design	디자인
+Metadata	메타데이터
+Add a tempo to start. Click a line to change it	먼저 템포를 추가하세요. 줄을 클릭하면 바꿀 수 있습니다
+Problem	문제
+Warning	경고
+Negligible	사소함
+Nothing is wrong with this map	이 비트맵에는 문제가 없습니다
+this map cannot be read	이 비트맵을 읽을 수 없음
+Left arrow	왼쪽 화살표
+Right arrow	오른쪽 화살표
+Down arrow	아래쪽 화살표
+Up arrow	위쪽 화살표
+Space	스페이스
+No audio has been set	오디오가 지정되지 않음
+The audio file is missing	오디오 파일이 없음
+No background has been set	배경이 지정되지 않음
+The background file is missing	배경 파일이 없음
+The background is small: *	배경이 작음: *
+The background is too small: *	배경이 너무 작음: *
+The background is too large: #x#, at most # x #	배경이 너무 큼: #x#, 최대 # x #
+The background is too large: # x #, at most # x #	배경이 너무 큼: # x #, 최대 # x #
+The background file is too big: # MB, at most # MB	배경 파일이 너무 큼: # MB, 최대 # MB
+The audio has a bitrate of about # kbps, at most # are allowed	오디오 비트레이트가 약 # kbps, 최대 #까지 허용
+The audio has a low bitrate of about # kbps	오디오 비트레이트가 낮음, 약 # kbps
+The file * is empty	빈 파일: *
+No preview time has been set	미리 듣기 시각이 지정되지 않음
+The map has fewer than # keys	비트맵의 키가 #개보다 적음
+There are no hitsounds	타격음이 없음
+# seconds without hitsounds	타격음 없는 시간 #초
+The break is shorter than # ms	쉬는 시간이 # ms보다 짧음
+The break starts # ms too early	쉬는 시간이 # ms 너무 일찍 시작됨
+The break ends # ms too late	쉬는 시간이 # ms 너무 늦게 끝남
+The map is # seconds long without the breaks, at least # are needed	쉬는 시간을 뺀 길이가 #초, 적어도 #초 필요
+The spinner is too short. Auto cannot score # points on it	스피너가 너무 짧음. auto도 #점을 얻을 수 없음
+The spinner may be too short. Make sure that auto scores # points on it	스피너가 너무 짧을 수 있음. auto가 #점을 얻는지 확인하세요
+The slider is too short for an easy map	쉬운 비트맵에는 슬라이더가 너무 짧음
+# ms apart, so the two objects should overlap	# ms 간격이므로 두 오브젝트가 겹쳐야 함
+# ms apart, so the two objects should probably overlap	# ms 간격이므로 두 오브젝트가 겹치는 편이 좋음
+# ms apart, so the two objects should not overlap	# ms 간격이므로 두 오브젝트가 겹치지 않는 편이 좋음
+The distance is # px where # px are expected	간격이 # px인데 # px가 기대됨
+Only # ms before the banana shower, at least # are needed	바나나 샤워 전이 # ms뿐임, 적어도 # ms 필요
+Only # ms after the banana shower, at least # are needed	바나나 샤워 뒤가 # ms뿐임, 적어도 # ms 필요
+The audio is not the same as in *	오디오가 다음과 다름: *
+The preview time is not the same as in *	미리 듣기 시각이 다음과 다름: *
+The tempo is not the same as in *	템포가 다음과 다름: *
+The time signature is not the same as in *	박자표가 다음과 다름: *
+This tempo line is missing in *	이 템포 줄이 다음에 없음: *
+There is no tempo line here, but there is one in *	여기에 템포 줄이 없지만 다음에는 있음: *
+# play	#번 플레이
+# plays	#번 플레이
+1 problem, # warnings. Click a line to go there	문제 1개, 경고 #개. 줄을 클릭하면 그곳으로 갑니다
+# problem, # warnings. Click a line to go there	문제 #개, 경고 #개. 줄을 클릭하면 그곳으로 갑니다
+# problems, # warnings. Click a line to go there	문제 #개, 경고 #개. 줄을 클릭하면 그곳으로 갑니다
+# problem, # warning. Click a line to go there	문제 #개, 경고 #개. 줄을 클릭하면 그곳으로 갑니다
+# problems, # warning. Click a line to go there	문제 #개, 경고 #개. 줄을 클릭하면 그곳으로 갑니다
+#. ~	#. ~
+#  ~	#  ~
+*  ~	*  ~
+~, #%	~, #%
+None	없음
+none found	찾지 못함
+Settings	설정
+Auto	자동
+Corners	모서리
+Muted	음소거
+Mode	모드
+Kiai	키아이
+Rank	등급
+Special	특수
+Simplified	간단히
+Combo #	콤보 #
+Disable clicks during	플레이 중 클릭 끄기
+Search: 	검색: 
+Strong	강타
+Rim	테두리
+Clap	박수
+Finish	피니시
+Whistle	휘슬
+Grid snap	격자 맞춤
+Distance snap	간격 맞춤
+next	다음
+Hold	롱
+circle	서클
+slider	슬라이더
+slider head	슬라이더 시작
+slider end	슬라이더 끝
+slider repeat	슬라이더 반복
+spinner	스피너
+spinner end	스피너 끝
+hit	타격
+drum roll	연타
+drum roll head	연타 시작
+drum roll end	연타 끝
+drum roll repeat	연타 반복
+swell	스웰
+swell end	스웰 끝
+fruit	과일
+juice stream	주스 스트림
+juice stream head	주스 스트림 시작
+juice stream end	주스 스트림 끝
+juice stream repeat	주스 스트림 반복
+banana shower	바나나 샤워
+banana shower end	바나나 샤워 끝
+note	노트
+hold note	롱 노트
+hold note head	롱 노트 시작
+hold note end	롱 노트 끝
+The ~ is unsnapped by # ms	박자에서 # ms 벗어남: ~
+The ~ has no length	길이 없음: ~
+The ~ and the ~ are at the same time	같은 시각에 있음: ~, ~
+The ~ and the ~ are less than # ms apart	간격이 # ms 미만: ~, ~
+The ~ has a volume of #%	음량 #%: ~
+The ~ is not the same as in *	*2 쪽과 다름: ~1
+slider tick rate	틱 빈도
+hidden bar line	숨긴 마디선
+romanised artist	로마자 아티스트
+romanised title	로마자 제목
+artist	아티스트
+title	제목
+creator	제작자
+source	출처
+tags	태그
+widescreen support	와이드스크린 지원
+Played by you on # #, # pp	내 플레이: # #, # pp
+Played by * on # #, # pp	*의 플레이: # #, # pp
+Played by you on # #, # pp, new best	내 플레이: # #, # pp, 새 최고 기록
+Played by * on # #, # pp, new best	*의 플레이: # #, # pp, 새 최고 기록
+# ms late, UR #	# ms 느림, UR #
+# ms early, UR #	# ms 빠름, UR #
+# ms late, ±#	# ms 느림, ±#
+# ms early, ±#	# ms 빠름, ±#
+#× best	최고 #×
+stars	별
+gameplay	게임 플레이
+objects	오브젝트
+timing	타이밍
+tablet	태블릿
+mods	모드
+soft	소프트
+drum	드럼
+# Jan, #	1월 #일, #
+# Jan #	1월 #일 #
+# Feb, #	2월 #일, #
+# Feb #	2월 #일 #
+# Mar, #	3월 #일, #
+# Mar #	3월 #일 #
+# Apr, #	4월 #일, #
+# Apr #	4월 #일 #
+# May, #	5월 #일, #
+# May #	5월 #일 #
+# Jun, #	6월 #일, #
+# Jun #	6월 #일 #
+# Jul, #	7월 #일, #
+# Jul #	7월 #일 #
+# Aug, #	8월 #일, #
+# Aug #	8월 #일 #
+# Sep, #	9월 #일, #
+# Sep #	9월 #일 #
+# Oct, #	10월 #일, #
+# Oct #	10월 #일 #
+# Nov, #	11월 #일, #
+# Nov #	11월 #일 #
+# Dec, #	12월 #일, #
+# Dec #	12월 #일 #
+Random	무작위
+GREAT	GREAT
+PERFECT	PERFECT
+GOOD	GOOD
+FRUIT	FRUIT
+*: ~	*: ~
+*: ~ (*)	*: ~ (*)
+Presets	프리셋
+Close	닫기

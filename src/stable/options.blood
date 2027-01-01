@@ -283,7 +283,7 @@ fn App.draw_old_options(a: App, mut c: Paint) needs { Mac } {
     let middle = (OLD_RAIL + OLD_PANEL) / 2.0
     c.words(s, "Options", middle, 80.0 - up, 25.0, .Plain, WHITE, 0.5)
     c.words(s, "Change the way bloosu behaves", middle, 107.0 - up, 17.0, .Plain, BLUSH, 0.5)
-    let sought = fitted(if a.hunt.is_empty() { "Type to search!" } else { a.hunt }, s.letter(22.0), .Plain, 330.0 * s.k)
+    let sought = fitted(if a.hunt.is_empty() { "Type to search!" } else { as_is(a.hunt) }, s.letter(22.0), .Plain, 330.0 * s.k)
     let wide = measure(sought, s.letter(22.0), .Plain) / s.k
     c.words(s, sought, middle + 15.0, 175.0 - up, 22.0, .Plain, WHITE, 0.5)
     c.icon(ICON_SEARCH, s.at(middle - wide / 2.0 - 7.0, 176.0 - up), s.letter(26.0), WHITE)

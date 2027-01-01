@@ -323,6 +323,9 @@ fn Weight.number(w: Weight) -> u32 {
     }
 }
 
+// The size at which a text is no wider than its place.
+pub fn squeezed(text: str, size: f32, weight: Weight, wide: f32) -> f32 needs { Mac } { size.min(size * wide / measure(text, size, weight).max(1.0)) }
+
 pub fn fitted(text: str, size: f32, weight: Weight, wide: f32) -> str needs { Mac } {
     if spoken(text) is .Some(other) { return fitted(as_is(other), size, weight, wide) }
     if long(text, size, weight) <= wide { return text.clone() }
