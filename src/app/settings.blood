@@ -18,6 +18,7 @@ namespace bloosu
     breaks: bool = true
     danger: bool = true
     raw: bool = true
+    direct: bool = false
     sense: f64 = 1.0
     pen: bool = true
     pen_wide: f64 = 0.0
@@ -110,7 +111,7 @@ namespace bloosu
     way_keys: Vec<u32> = []
 }
 
-@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Ways, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Sense, Pen, PenWide, PenTall, PenShape, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Tongue, Lean, LeanTo, Soft, Converts, Folder }
+@derive(Copy, Eq) pub enum Tweak { Fall, Upward, Drums, Ways, Four, Five, Six, Seven, Eight, Nine, Ten, TwoFours, TwoFives, TwoSixes, TwoSevens, TwoEights, Skin, MapSkin, MapColours, Cursor, FitCursor, Master, Behind, Music, Effects, Interface, Tone, Stereo, MapSounds, FirstBreak, MenuMusic, Voices, ModMusic, Offset, Dim, Blur, Video, Story, Breaks, Danger, Hud, HealthBar, Total, Share, Combo, Pp, Progress, Keys, Rivals, Errors, ErrorSize, Unstable, ModNames, Counts, Longest, Tempo, Taps, Pie, Fps, SnakeIn, SnakeOut, Bursts, Path, FirstRing, Trail, Ripples, Border, SeeClicks, SeeFrames, SeePath, NoCursor, SeeLong, Raw, Direct, Sense, Pen, PenWide, PenTall, PenShape, PenX, PenY, PenTurn, PenPress, Clicks, Wheel, Native, SelfFit, Left, Right, LeftMore, RightMore, Retry, Skip, Pause, Hide, ModKeys, Full, Small, Frames, Style, Tongue, Lean, LeanTo, Soft, Converts, Folder }
 
 @derive(Copy, Eq) pub enum Unit { Percent, Times, Shift, Count, Ms, Part, Tenth, Hundredth, Size, Middle, Degrees }
 
@@ -121,7 +122,7 @@ pub struct Knob { part: u64, id: Tweak, name: str, dial: Dial }
 const NO_KEY: u32 = 9999
 const BLOODY: str = "Blood (built in)"
 const PARTS: [(str, u32); 10] = [("Skin", ICON_BRUSH), ("Audio", ICON_SOUND), ("Gameplay", ICON_PLAY), ("On the screen", ICON_EYE), ("Notes and cursor", ICON_CIRCLE), ("Input", ICON_MOUSE), ("Other modes", ICON_LANES), ("Graphics", ICON_SLIDERS), ("Menus", ICON_HOME), ("Maps", ICON_FOLDER)]
-const KNOBS: [Knob; 105] = [
+const KNOBS: [Knob; 106] = [
     Knob { part: 0, id: .Skin, name: "Skin", dial: .Skin },
     Knob { part: 0, id: .MapSkin, name: "Skin from the map", dial: .Flag },
     Knob { part: 0, id: .MapColours, name: "Colours from the map", dial: .Flag },
@@ -180,6 +181,7 @@ const KNOBS: [Knob; 105] = [
     Knob { part: 4, id: .NoCursor, name: "Replays hide the cursor", dial: .Flag },
     Knob { part: 4, id: .SeeLong, name: "How long a replay shows them", dial: .Slide(200.0, 2000.0, 200.0, .Ms) },
     Knob { part: 5, id: .Raw, name: "Raw mouse", dial: .Flag },
+    Knob { part: 5, id: .Direct, name: "Read keys and the mouse straight from USB", dial: .Flag },
     Knob { part: 5, id: .Sense, name: "Mouse sensitivity", dial: .Slide(0.1, 6.0, 0.01, .Times) },
     Knob { part: 5, id: .Pen, name: "Tablet", dial: .Flag },
     Knob { part: 5, id: .PenWide, name: "Tablet area, width", dial: .Slide(0.0, 350.0, 0.5, .Size) },
@@ -351,6 +353,7 @@ pub fn Settings.value(s: Settings, id: Tweak) -> f64 {
         .NoCursor => bit(s.no_cursor),
         .SeeLong => s.see_long,
         .Raw => bit(s.raw),
+        .Direct => bit(s.direct),
         .Sense => s.sense,
         .Pen => bit(s.pen),
         .PenWide => s.pen_wide,
@@ -447,6 +450,7 @@ pub fn Settings.put(mut s: Settings, id: Tweak, v: f64) {
         .NoCursor => { s.no_cursor = on }
         .SeeLong => { s.see_long = v }
         .Raw => { s.raw = on }
+        .Direct => { s.direct = on }
         .Sense => { s.sense = v }
         .Pen => { s.pen = on }
         .PenWide => { s.pen_wide = v }

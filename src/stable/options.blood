@@ -1,7 +1,7 @@
 namespace bloosu
 
 const OLD_PARTS: [(str, u32); 6] = [("General", ICON_GEAR), ("Graphics", ICON_MONITOR), ("Gameplay", ICON_RING), ("Audio", ICON_SOUND), ("Skin", ICON_BRUSH), ("Input", ICON_PAD)]
-const OLD_ROWS: [(u64, str, Tweak, str); 98] = [
+const OLD_ROWS: [(u64, str, Tweak, str); 99] = [
     (0, "osu! folder", .Folder, "osu! folder"),
     (0, "Interface", .Style, "Look"),
     (0, "Interface", .Tongue, "Select language"),
@@ -66,6 +66,7 @@ const OLD_ROWS: [(u64, str, Tweak, str); 98] = [
     (4, "Skin", .Trail, "Cursor trail"),
     (5, "Mouse", .Sense, "Sensitivity"),
     (5, "Mouse", .Raw, "Raw input"),
+    (5, "Mouse", .Direct, "Read keys and the mouse straight from USB"),
     (5, "Mouse", .Clicks, "Disable mouse buttons in play mode"),
     (5, "Mouse", .Wheel, "Disable mouse wheel in play mode"),
     (5, "Mouse", .Ripples, "Cursor ripples"),

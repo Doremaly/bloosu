@@ -131,6 +131,7 @@ On older x64 processors without AVX2, build with `BLOOD_CPU=x86-64`, as the down
 - the visual settings beside a map that is loading or paused
 - unstable rate, and frames per second with the delay from a press to the screen
 - raw mouse input with sensitivity
+- keys and mouse read straight from USB on a Mac, past the event system of macOS
 - a map editor for all four modes, after the one of osu!lazer: compose on a timeline with the waveform, timing with a metronome
   and tapping, setup, and a check of the map for mistakes. Maps of osu! stay as they are: a changed one is saved as a map of your own
 - the tournament screens of osu!lazer, with the same `bracket.json`: teams, rounds, bracket, schedule, map pool with picks and bans,
@@ -301,6 +302,9 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 - **Double Time and Half Time** cut and join the song between the drum hits, so none is lost. A hit can still move by
   up to 8 ms, 1 ms on average. Wind Up, Wind Down and Adaptive Speed do the same while the song plays. Nightcore and
   normal speed are exact.
+- **Input** on a Mac: with "Read keys and the mouse straight from USB", a real-time thread takes the reports of keyboards
+  and mice from IOHID while you play. macOS asks for Input Monitoring for this. The same press also comes through
+  macOS; the first of the two counts. Tablets are always read on this thread. `--measure` prints the delays.
 - **Windows and Linux** draw with OpenGL 3.3 and get the window, input and sound from SDL. SDL gives raw mouse moves
   under X11 a wrong time, so Bloosu takes the time when it reads them.
 - **Sound on Linux** may be asked for in bunches when the sound server uses a big buffer. The song clock follows only the

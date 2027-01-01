@@ -327,9 +327,11 @@ static void travel(float dx, float dy) {
     g.spot.y = MAX(0.0, MIN(g.view.bounds.size.height, g.spot.y + dy * g.sense));
 }
 
+static double straight_moved(void);
+
 static void hear_mouse(GCMouse *mouse) {
     mouse.mouseInput.mouseMovedHandler = ^(GCMouseInput *input, float dx, float dy) {
-        if (!g.grabbed) return;
+        if (!g.grabbed || bc_now() - straight_moved() < 0.1) return;
         g.raw_at = bc_now();
         travel(dx, -dy);
         push((Touch){ g.raw_at, (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), MOVED, 0 });
@@ -349,7 +351,7 @@ static void put_pointer(NSPoint spot) {
     CGWarpMouseCursorPosition(CGPointMake(p.x, NSMaxY(NSScreen.screens.firstObject.frame) - p.y));
 }
 
-static struct { IOHIDManagerRef manager; dispatch_queue_t work; const Seat *seat; CFTypeRef device; uint8_t report[LONGEST_REPORT]; size_t longest; Patch patch; double at; uint32_t state; bool on, down, numbered; } pen;
+static struct { IOHIDManagerRef manager; dispatch_queue_t work; const Seat *seat; CFTypeRef device; uint8_t report[LONGEST_REPORT]; size_t longest; Patch patch; double at; uint32_t state; bool on, down, numbered, ahead; } pen;
 
 static uint32_t number_in(IOHIDDeviceRef device, CFStringRef key) {
     NSNumber *n = (__bridge NSNumber *)IOHIDDeviceGetProperty(device, key);
@@ -418,7 +420,8 @@ static void move_pen(uint32_t kind, const Nib *n, double at) {
         map_pen(t, pen.patch, n, &x, &y);
         pen.at = bc_now();
         g.spot = NSMakePoint(x * (g.view.bounds.size.width - 1.0), y * (g.view.bounds.size.height - 1.0));
-        if (!g.grabbed) put_pointer(g.spot);
+        // The pointer of macOS is hidden while a map is played, so it follows afterwards.
+        if (g.aiming) pen.ahead = true; else put_pointer(g.spot);
     }
     Touch touch = { at, (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), MOVED, 0 };
     if (kind == PEN_MOVES) push(touch);
@@ -427,8 +430,10 @@ static void move_pen(uint32_t kind, const Nib *n, double at) {
         touch.code = MOUSE_LEFT;
         push(touch);
     }
-    poke();
 }
+
+static void felt_pen(uint32_t kind, const Nib *n, double at);
+static void on_input(void (^work)(CFRunLoopRef loop));
 
 static void hear_pen(void *ctx, IOReturn result, void *sender, IOHIDReportType type, uint32_t id, uint8_t *report, CFIndex len, uint64_t ticks) {
     static uint8_t whole[LONGEST_REPORT + 1];
@@ -441,15 +446,17 @@ static void hear_pen(void *ctx, IOReturn result, void *sender, IOHIDReportType t
     Nib nib = { 0 };
     uint32_t kind = read_pen(pen.seat, whole, MIN(LONGEST_REPORT, MAX(pen.longest, n + ahead)), &nib);
     double now = bc_now(), at = (double)ticks * base.numer / base.denom * 1e-9;
-    move_pen(kind, &nib, at > now - 1.0 && at <= now ? at : now);
+    if (kind != PEN_KEEPS) felt_pen(kind, &nib, at > now - 1.0 && at <= now ? at : now);
 }
 
 static void drop_tablet(void) {
     if (pen.device) {
         IOHIDDeviceRef device = (IOHIDDeviceRef)pen.device;
-        IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, pen.report, sizeof pen.report, NULL, NULL);
-        IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), kCFRunLoopCommonModes);
-        IOHIDDeviceClose(device, kIOHIDOptionsTypeNone);
+        on_input(^(CFRunLoopRef loop) {
+            IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, pen.report, sizeof pen.report, NULL, NULL);
+            IOHIDDeviceUnscheduleFromRunLoop(device, loop, kCFRunLoopDefaultMode);
+            IOHIDDeviceClose(device, kIOHIDOptionsTypeNone);
+        });
         CFRelease(pen.device);
     }
     if (pen.down) push((Touch){ bc_now(), (float)(g.spot.x / g.zoom), (float)(g.spot.y / g.zoom), RELEASED, MOUSE_LEFT });
@@ -495,8 +502,10 @@ static void tablet_came(void *ctx, IOReturn result, void *sender, IOHIDDeviceRef
                 pen.longest = in;
                 pen.numbered = numbered;
                 pen.state = TABLET_READY;
-                IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, pen.report, sizeof pen.report, hear_pen, NULL);
-                IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+                on_input(^(CFRunLoopRef loop) {
+                    IOHIDDeviceRegisterInputReportWithTimeStampCallback(device, pen.report, sizeof pen.report, hear_pen, NULL);
+                    IOHIDDeviceScheduleWithRunLoop(device, loop, kCFRunLoopDefaultMode);
+                });
             }
             poke();
         });
@@ -543,6 +552,12 @@ static double ticks_at(uint64_t ticks) {
     if (!base.denom) mach_timebase_info(&base);
     return (double)ticks * base.numer / base.denom * 1e-9;
 }
+
+static int rising(const void *a, const void *b);
+
+#include "direct.h"
+
+static double straight_moved(void) { return direct.moved; }
 
 static void hear_pad(void *ctx, IOReturn result, void *sender, IOHIDValueRef value) {
     static struct { IOHIDElementRef of; int rest; } kept[64];
@@ -622,7 +637,10 @@ uint64_t bc_tablet_name(uint8_t *out, size_t len) { return tablet_told(pen.state
 
 static void let_go(void) {
     if (g.aiming) [NSCursor unhide];
+    if (g.aiming && pen.ahead && !g.grabbed) put_pointer(g.spot);
+    pen.ahead = false;
     g.aiming = false;
+    atomic_store(&direct.live, false);
     if (!g.grabbed) return;
     g.grabbed = false;
     put_pointer(g.spot);
@@ -1007,6 +1025,7 @@ void bc_aim(uint32_t on, float sense) {
     let_go();
     if (!on || !g.window.isKeyWindow) return;
     g.aiming = true;
+    atomic_store(&direct.live, direct.on && direct.manager);
     [NSCursor hide];
     g.spot = pointer_spot();
     if (!NSPointInRect(g.spot, NSInsetRect(g.view.bounds, 3, 3))) {
@@ -1025,6 +1044,7 @@ static void take(NSEvent *e) {
     NSEventType type = e.type;
     if (type == NSEventTypeApplicationDefined) {
         if (e.subtype == BEAT) take_beat();
+        take_felt();
         return;
     }
     Touch t = { .at = e.timestamp };
@@ -1037,7 +1057,8 @@ static void take(NSEvent *e) {
         t.code = e.keyCode;
         t.x = e.modifierFlags & NSEventModifierFlagOption ? 1.0f : 0.0f;
         t.y = (e.modifierFlags & NSEventModifierFlagShift ? 1 : 0) | (e.modifierFlags & NSEventModifierFlagControl ? 2 : 0) | (command ? 6 : 0);
-        push(t);
+        if (g.aiming) time_told(false, bc_now() - e.timestamp);
+        if (command || e.isARepeat || !g.aiming || first_told(t.kind, t.code, false, bc_now())) push(t);
         NSString *text = type == NSEventTypeKeyDown && !command ? e.characters : @"";
         for (NSUInteger i = 0; i < text.length; i++) {
             unichar c = [text characterAtIndex:i];
@@ -1075,7 +1096,7 @@ static void take(NSEvent *e) {
         if (down && inside) t.kind = PRESSED;
         if (up) t.kind = RELEASED;
         if (down || up) t.code = right ? MOUSE_RIGHT : MOUSE_LEFT;
-        push(t);
+        if (!(down || up) || !g.aiming || first_told(t.kind, t.code, false, bc_now())) push(t);
         if (down && inside) return;
     }
     [NSApp sendEvent:e];
@@ -1099,6 +1120,7 @@ uint32_t bc_wait(void) {
 }
 
 uint32_t bc_event(Touch *out) {
+    take_felt();
     if (g.head == g.tail) return 0;
     *out = g.touches[g.tail];
     g.tail = (g.tail + 1) % RING;
@@ -2556,6 +2578,7 @@ static void tell_pace(void) {
 
 void bc_report(Report *out) {
     tell_pace();
+    tell_direct();
     os_unfair_lock_lock(&g.lock);
     *out = g.report;
     uint32_t taps = MIN(g.report.photons, (uint32_t)TAPS);

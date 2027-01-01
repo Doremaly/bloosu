@@ -795,6 +795,9 @@ static void move_pen(const SDL_Event *e, double at) {
     pen.down = down;
 }
 
+// Raw mouse movement and keys come from SDL here.
+uint32_t bc_direct(uint32_t on) { (void)on; return 0; }
+
 void bc_tablet(uint32_t on, const float *patch, size_t len) {
     if (!g.window || g.target.id) return;
     if (!pen.lock) pen.lock = SDL_CreateMutex();
