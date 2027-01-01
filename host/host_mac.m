@@ -8,6 +8,9 @@
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <mach/mach_time.h>
+#import <mach/thread_policy.h>
+#import <mach/mach.h>
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
@@ -29,6 +32,7 @@ enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
 enum { BACKSPACE = 51 };
+enum { KINDS = 15 };
 enum { COVER = 3, PICTURE = 7, THUMB = 10, RIBBON = 13, CAPSULE = 20, BODY = 21 };
 enum { EMPTY, WANTED, BUSY, SHOWN, BROKEN };
 static const double WIDE = 1280.0, TALL = 800.0;
@@ -50,6 +54,7 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "struct View { float2 size; float scale; float fade; float2 now; float2 was; float2 film; };\n"
 "struct V { float4 at [[position]]; float2 local; float2 half_size [[flat]]; float4 p [[flat]]; float4 fill [[flat]]; float4 edge [[flat]]; float2 uv; uint kind [[flat]]; float q [[flat]]; };\n"
 "struct Out { float4 colour [[color(0)]]; float mask [[color(1)]]; };\n"
+"constant int ONLY [[function_constant(0)]];\n"
 "static float4 tint(uint c) { return float4((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) / 255.0; }\n"
 "vertex V stage(uint vid [[vertex_id]], uint iid [[instance_id]], const device Inst *all [[buffer(0)]], constant View &view [[buffer(1)]]) {\n"
 "  Inst i = all[iid];\n"
@@ -100,33 +105,34 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "fragment float4 paint(V v [[stage_in]], constant View &view [[buffer(1)]], texture2d<float> atlas [[texture(0)]], texture2d<float> now [[texture(1)]], texture2d<float> now_soft [[texture(2)]], texture2d<float> was [[texture(3)]], texture2d<float> was_soft [[texture(4)]], texture2d<float> picture [[texture(5)]], texture2d<float> film [[texture(6)]]) {\n"
 "  constexpr sampler s(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
 "  float px = 1.0 / view.scale;\n"
-"  if (v.kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
-"  if (v.kind == 7) {\n"
+"  const uint kind = uint(ONLY);\n"
+"  if (kind == 2) return over(v.fill, atlas.sample(s, v.uv).r);\n"
+"  if (kind == 7) {\n"
 "    if (v.p.w > v.p.z && (v.at.x < v.p.z * view.scale || v.at.x > v.p.w * view.scale)) return float4(0.0);\n"
 "    float4 c = picture.sample(s, v.uv, bias(-0.5));\n"
 "    return float4(c.rgb * v.fill.rgb, c.a * v.p.y) * v.fill.a;\n"
 "  }\n"
-"  if (v.kind == 13) {\n"
+"  if (kind == 13) {\n"
 "    float4 c = picture.sample(s, v.uv, bias(-0.5)), k = mix(v.fill, v.edge, v.local.y / v.half_size.y * 0.5 + 0.5);\n"
 "    return float4(c.rgb * k.rgb, c.a * v.p.z) * k.a;\n"
 "  }\n"
-"  if (v.kind == 8) {\n"
+"  if (kind == 8) {\n"
 "    float d = length(v.local + v.half_size - v.p.xy);\n"
 "    return float4(0.0, 0.0, 0.0, mix(smoothstep(v.p.z, v.p.z * 1.4, d), 1.0, v.p.w));\n"
 "  }\n"
-"  if (v.kind == 9) return over(float4(film.sample(s, filling(v.uv, v.half_size * 2.0, view.film)).rgb * v.fill.rgb, v.fill.a), 1.0);\n"
-"  if (v.kind == 3) {\n"
+"  if (kind == 9) return over(float4(film.sample(s, filling(v.uv, v.half_size * 2.0, view.film)).rgb * v.fill.rgb, v.fill.a), 1.0);\n"
+"  if (kind == 3) {\n"
 "    float d = box(v.local, v.half_size, v.p.x);\n"
 "    return over(float4(backdrop(v.uv, v.half_size * 2.0, v.p.y, view, now, now_soft, was, was_soft, s) * v.fill.rgb, v.fill.a), saturate(0.5 - d / px));\n"
 "  }\n"
-"  if (v.kind == 4) {\n"
+"  if (kind == 4) {\n"
 "    float r = v.half_size.x - v.p.z * 0.5;\n"
 "    float turn = fract((atan2(v.local.x, -v.local.y) / 6.2831853) - v.p.x + 1.0);\n"
 "    float d = abs(length(v.local) - r) - v.p.z * 0.5;\n"
 "    float ends = v.p.y >= 1.0 ? 1.0 : saturate(0.5 + min(turn, v.p.y - turn) * 6.2831853 * r / px);\n"
 "    return over(v.fill, saturate(0.5 - d / px) * ends);\n"
 "  }\n"
-"  if (v.kind == 5) {\n"
+"  if (kind == 5) {\n"
 "    float c = cos(v.p.x), n = sin(v.p.x);\n"
 "    float2 p = float2(c * v.local.x + n * v.local.y, c * v.local.y - n * v.local.x);\n"
 "    float k = v.half_size.x * (1.0 - v.p.w);\n"
@@ -134,20 +140,20 @@ static NSString *const SHADER = @"#include <metal_stdlib>\n"
 "    float d = leg(p, float2(k * 0.38, 0.0), float2(-k * 0.3, k * 0.66)) - v.p.y * 0.5;\n"
 "    return over(v.fill, saturate(0.5 - d / max(px, v.p.z)));\n"
 "  }\n"
-"  if (v.kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
+"  if (kind == 6) return over(mix(v.fill, v.edge, v.p.x > 0.5 ? v.uv.x : v.uv.y), saturate(0.5 - box(v.local, v.half_size, min(v.p.y, min(v.half_size.x, v.half_size.y))) / px));\n"
 "  float wider = v.half_size.x + abs(v.p.w) * v.half_size.y;\n"
-"  if (v.kind == 10) return over(float4(picture.sample(s, filling(float2((v.local.x - v.p.w * v.local.y) / wider * 0.5 + 0.5, v.uv.y), float2(wider, v.half_size.y), float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
-"  if (v.kind == 12) {\n"
+"  if (kind == 10) return over(float4(picture.sample(s, filling(float2((v.local.x - v.p.w * v.local.y) / wider * 0.5 + 0.5, v.uv.y), float2(wider, v.half_size.y), float2(v.p.y, 1.0)), bias(-0.5)).rgb * v.fill.rgb, v.fill.a), saturate(0.5 - box(v.local, v.half_size, v.p.x) / px));\n"
+"  if (kind == 12) {\n"
 "    float y = clamp(v.local.y / v.half_size.y, -1.0, 1.0);\n"
 "    float f = abs(v.local.x) - v.half_size.x * 1.299 * (1.0 + y) * sqrt((1.0 - y) * 0.5);\n"
 "    return over(mix(v.fill, v.edge, v.uv.y), saturate(0.5 - f / max(fwidth(f), 1e-4)));\n"
 "  }\n"
-"  if (v.kind == 14) {\n"
+"  if (kind == 14) {\n"
 "    float f = max((abs(v.local.x) * 2.0 * v.half_size.y - v.half_size.x * (v.local.y + v.half_size.y)) / length(float2(v.half_size.x, 2.0 * v.half_size.y)), v.local.y - v.half_size.y);\n"
 "    return over(v.fill, saturate(0.5 - f / px) - (v.p.x > 0.0 ? saturate(0.5 - (f + v.p.x) / px) : 0.0));\n"
 "  }\n"
-"  float d = box(v.local, v.half_size, v.kind == 11 ? 0.0 : min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
-"  if (v.kind == 11) return over(v.fill, saturate(0.5 - d / px));\n"
+"  float d = box(v.local, v.half_size, kind == 11 ? 0.0 : min(v.p.x, min(v.half_size.x, v.half_size.y)));\n"
+"  if (kind == 11) return over(v.fill, saturate(0.5 - d / px));\n"
 "  if (v.p.z > 0.0) { float a = saturate(0.5 - d / (v.p.z * 2.0)); return over(v.fill, a * a * (3.0 - 2.0 * a)); }\n"
 "  float cover = saturate(0.5 - d / px);\n"
 "  if (v.p.y <= 0.0) return over(v.fill, cover);\n"
@@ -185,7 +191,7 @@ typedef struct { uint64_t key; Slot slot; } Kept;
 static struct {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
-    id<MTLRenderPipelineState> paint, flood, carve, settle;
+    id<MTLRenderPipelineState> paint[KINDS], flood, carve, settle;
     dispatch_semaphore_t flight;
     dispatch_source_t term;
     id<MTLBuffer> buffers[FLIGHT];
@@ -278,6 +284,8 @@ static struct {
 
 enum { PACED = 1 << 16, STALE = 8 };
 
+enum { BEAT = 7 };
+static const double MOST_FRAMES = 1000.0;
 static const double REST = 0.5, LONG_REST = 60.0, CALM = 10.0;
 
 static struct { double work[PACED], lead[PACED], gap[PACED], gpu[PACED], woke, woke_at, last, beat, goal, late_by, fresh_at, rest_to, pause; uint32_t drawn, shown, done, stale, drains; } pace = { .pause = 0.5 };
@@ -362,6 +370,86 @@ static bool drains(double beat) {
     return now;
 }
 
+// With a frame limit over the rate of the screen, frames come from a clock of our own and not from the display link.
+// The screen then shows the newest of them, so what it shows is younger. Like osu!lazer, it stops at 1000 a second.
+// Only in full screen: in a window macOS shows one frame for each refresh and lets the others queue, which made every
+// frame 16 ms later. A frame starts only when the GPU is done with the last one, so none waits in a queue.
+static struct { pthread_mutex_t lock; pthread_cond_t wake; double step; atomic_bool asked; _Atomic int ahead; atomic_bool owed; bool on, runs; uint32_t times; } beat = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, .times = 1 };
+
+static bool filled(void) { return (g.window.styleMask & NSWindowStyleMaskFullScreen) != 0; }
+
+static double most_hertz(void) { return g.window ? MAX(60, g.window.screen.maximumFramesPerSecond) : 60.0; }
+
+static double wanted_hertz(void) { return beat.times == 0 ? MOST_FRAMES : beat.times == 1 ? most_hertz() : MAX(most_hertz(), MIN(MOST_FRAMES, most_hertz() * beat.times)); }
+
+static void ask_beat(void) {
+    @autoreleasepool {
+        if (!atomic_exchange(&beat.asked, true)) [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:BEAT data1:0 data2:0] atStart:NO];
+    }
+}
+
+static void *keep_beat(void *ctx) {
+    (void)ctx;
+    pthread_setname_np("frames");
+    mach_timebase_info_data_t base;
+    mach_timebase_info(&base);
+    double ticks = 1e9 * base.denom / base.numer;
+    thread_time_constraint_policy_data_t policy = { (uint32_t)(ticks * 1e-3), (uint32_t)(ticks * 5e-5), (uint32_t)(ticks * 2e-4), true };
+    thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&policy, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    double next = 0.0;
+    for (;;) {
+        pthread_mutex_lock(&beat.lock);
+        while (beat.step <= 0.0) pthread_cond_wait(&beat.wake, &beat.lock);
+        double step = beat.step, now = mach_absolute_time() / ticks;
+        pthread_mutex_unlock(&beat.lock);
+        next += step;
+        if (next < now || next > now + step) next = now + step;
+        mach_wait_until((uint64_t)(next * ticks));
+        ask_beat();
+    }
+    return NULL;
+}
+
+// Behind another window the screen sets the pace again, to leave the work to what is in front.
+static void set_beat(void) {
+    if (!g.window) return;
+    double hertz = wanted_hertz();
+    bool on = hertz > most_hertz() && filled() && !atomic_load(&a.behind) && (g.window.occlusionState & NSWindowOcclusionStateVisible);
+    if (on && !beat.runs) {
+        pthread_t worker;
+        beat.runs = pthread_create(&worker, NULL, keep_beat, NULL) == 0;
+        if (beat.runs) pthread_detach(worker);
+    }
+    on = on && beat.runs;
+    pthread_mutex_lock(&beat.lock);
+    beat.step = on ? 1.0 / hertz : 0.0;
+    pthread_cond_signal(&beat.wake);
+    pthread_mutex_unlock(&beat.lock);
+    os_unfair_lock_lock(&g.lock);
+    if (beat.on != on) pace.late_by = pace.last = 0.0, pace.stale = 0;
+    os_unfair_lock_unlock(&g.lock);
+    beat.on = on;
+    g.link.paused = on;
+    g.layer.displaySyncEnabled = !on && filled();
+}
+
+static void take_beat(void) {
+    atomic_store(&beat.asked, false);
+    if (!beat.on) return;
+    if (atomic_load(&beat.ahead) > 0) {
+        atomic_store(&beat.owed, true);
+        return;
+    }
+    double now = bc_now();
+    os_unfair_lock_lock(&g.lock);
+    pace.beat = 1.0 / most_hertz();
+    if (pace.late_by <= 0.0) pace.late_by = pace.beat;
+    pace.goal = now;
+    g.due = now + pace.late_by;
+    os_unfair_lock_unlock(&g.lock);
+    g.flags |= TICKED;
+}
+
 @implementation Stage
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
@@ -391,6 +479,7 @@ static bool drains(double beat) {
     return YES;
 }
 - (void)tick:(CADisplayLink *)link {
+    if (beat.on) return;
     if (drains(link.duration)) return;
     os_unfair_lock_lock(&g.lock);
     if (pace.late_by <= 0.0) pace.late_by = link.duration;
@@ -410,9 +499,11 @@ static void keep_up(void) {
     pace.late_by = pace.last = 0.0;
     pace.stale = 0;
     os_unfair_lock_unlock(&g.lock);
+    set_beat();
 }
 
 @implementation Boss
+- (void)windowDidChangeOcclusionState:(NSNotification *)n { set_beat(); }
 - (void)windowDidChangeScreen:(NSNotification *)n { keep_up(); }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     g.flags |= CLOSED;
@@ -429,11 +520,20 @@ static void keep_up(void) {
     poke();
     return NO;
 }
-- (void)windowDidEnterFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = YES; }
-- (void)windowWillExitFullScreen:(NSNotification *)n { g.layer.displaySyncEnabled = NO; }
-- (void)windowDidBecomeKey:(NSNotification *)n { atomic_store(&a.behind, false); }
+- (void)windowDidEnterFullScreen:(NSNotification *)n { set_beat(); }
+- (void)windowWillExitFullScreen:(NSNotification *)n {
+    g.link.paused = NO;
+    beat.on = false;
+    g.layer.displaySyncEnabled = NO;
+}
+- (void)windowDidExitFullScreen:(NSNotification *)n { set_beat(); }
+- (void)windowDidBecomeKey:(NSNotification *)n {
+    atomic_store(&a.behind, false);
+    set_beat();
+}
 - (void)windowDidResignKey:(NSNotification *)n {
     atomic_store(&a.behind, true);
+    set_beat();
     g.buttons = 0;
     let_go();
     push((Touch){ .at = bc_now(), .kind = LOST });
@@ -448,10 +548,12 @@ static id<MTLTexture> flat_texture(MTLPixelFormat format, NSUInteger w, NSUInteg
     return [g.device newTextureWithDescriptor:d];
 }
 
-static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, bool colour, bool mask) {
+static id<MTLRenderPipelineState> pipeline(id<MTLLibrary> lib, NSString *name, int only, bool colour, bool mask) {
     MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
     d.vertexFunction = [lib newFunctionWithName:@"stage"];
-    d.fragmentFunction = [lib newFunctionWithName:name];
+    MTLFunctionConstantValues *kind = [MTLFunctionConstantValues new];
+    [kind setConstantValue:&only type:MTLDataTypeInt atIndex:0];
+    d.fragmentFunction = [lib newFunctionWithName:name constantValues:kind error:nil];
     MTLRenderPipelineColorAttachmentDescriptor *c = d.colorAttachments[0], *m = d.colorAttachments[1];
     c.pixelFormat = MTLPixelFormatBGRA8Unorm;
     c.writeMask = colour ? MTLColorWriteMaskAll : MTLColorWriteMaskNone;
@@ -488,16 +590,16 @@ static bool prepare(void) {
         NSLog(@"%@", error);
         return false;
     }
-    g.paint = pipeline(lib, @"paint", true, false);
-    g.flood = pipeline(lib, @"flood", true, false);
-    g.carve = pipeline(lib, @"carve", false, true);
-    g.settle = pipeline(lib, @"settle", true, true);
+    for (int i = 0; i < KINDS; i++) if (!(g.paint[i] = pipeline(lib, @"paint", i, true, false))) return false;
+    g.flood = pipeline(lib, @"flood", 0, true, false);
+    g.carve = pipeline(lib, @"carve", 0, false, true);
+    g.settle = pipeline(lib, @"settle", 0, true, true);
     g.flight = dispatch_semaphore_create(FLIGHT);
     g.now = g.now_soft = g.was = g.was_soft = flat_texture(MTLPixelFormatBGRA8Unorm, 1, 1, false, MTLTextureUsageShaderRead, MTLStorageModeShared);
     uint32_t dark = 0xFF14141A;
     [g.now replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:&dark bytesPerRow:4];
     clear_atlas();
-    return g.paint && g.flood && g.carve && g.settle;
+    return g.flood && g.carve && g.settle;
 }
 
 static void make_menu(void) {
@@ -608,7 +710,10 @@ void bc_aim(uint32_t on, float sense) {
 
 static void take(NSEvent *e) {
     NSEventType type = e.type;
-    if (type == NSEventTypeApplicationDefined) return;
+    if (type == NSEventTypeApplicationDefined) {
+        if (e.subtype == BEAT) take_beat();
+        return;
+    }
     Touch t = { .at = e.timestamp };
     bool ours = e.window == g.window;
     if (ours && (type == NSEventTypeKeyDown || type == NSEventTypeKeyUp)) {
@@ -689,11 +794,14 @@ static uint32_t shown_in(const Inst *i) { return i->kind == PICTURE || i->kind =
 static id<MTLTexture> picture_of(uint32_t shown) { return shown < g.pictures_len ? g.pictures[shown] : shown >= PICTURES && shown < PICTURES + THUMBS ? (__bridge id<MTLTexture>)t.all[shown - PICTURES].skin : nil; }
 
 // A background over the whole screen hides all that is under it, so it needs no blending.
+static bool fills(const Inst *i, const float *room) {
+    return i->kind == COVER && i->p[0] <= 0.0f && i->fill >> 24 == 255 && i->turn == 0.0f && i->p[3] == 0.0f && i->wider == 0.0f && i->taller == 0.0f && i->x <= 0.0f && i->y <= 0.0f && i->x + i->w >= room[0] && i->y + i->h >= room[1];
+}
+
 static id<MTLRenderPipelineState> pipe_of(const Inst *i, const float *room) {
     if (i->kind == CAPSULE) return g.carve;
     if (i->kind == BODY) return g.settle;
-    bool whole = i->kind == COVER && i->p[0] <= 0.0f && i->fill >> 24 == 255 && i->turn == 0.0f && i->p[3] == 0.0f && i->wider == 0.0f && i->taller == 0.0f && i->x <= 0.0f && i->y <= 0.0f && i->x + i->w >= room[0] && i->y + i->h >= room[1];
-    return whole ? g.flood : g.paint;
+    return fills(i, room) ? g.flood : g.paint[MIN(i->kind, KINDS - 1)];
 }
 
 void bc_draw(const Inst *items, size_t n, uint32_t clear) {
@@ -704,6 +812,13 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         if (!out) return;
         dispatch_semaphore_wait(g.flight, DISPATCH_TIME_FOREVER);
         g.turn = (g.turn + 1) % FLIGHT;
+        float room[2] = { out.width / g.scale, out.height / g.scale };
+        // A background dimmed to black is not read at all: the screen is cleared to black in its place.
+        if (n && fills(items, room) && !(items->fill & 0xFFFFFF)) {
+            clear = 0xFF000000;
+            items++;
+            n--;
+        }
         size_t need = MAX(n, 1) * sizeof(Inst);
         if (g.buffers[g.turn].length < need) g.buffers[g.turn] = [g.device newBufferWithLength:need * 2 options:MTLResourceStorageModeShared | MTLResourceCPUCacheModeWriteCombined];
         memcpy(g.buffers[g.turn].contents, items, n * sizeof(Inst));
@@ -756,12 +871,15 @@ void bc_draw(const Inst *items, size_t n, uint32_t clear) {
         }
         [enc endEncoding];
         dispatch_semaphore_t flight = g.flight;
+        atomic_fetch_add(&beat.ahead, 1);
         [cmd addCompletedHandler:^(id<MTLCommandBuffer> b) {
             os_unfair_lock_lock(&g.lock);
             g.gpu_sum += (b.GPUEndTime - b.GPUStartTime) * 1e3;
             g.report.frames++;
             pace.gpu[pace.done++ % PACED] = (b.GPUEndTime - b.GPUStartTime) * 1e3;
             os_unfair_lock_unlock(&g.lock);
+            atomic_fetch_sub(&beat.ahead, 1);
+            if (atomic_exchange(&beat.owed, false)) ask_beat();
             dispatch_semaphore_signal(flight);
         }];
         if (drawable) {
@@ -941,8 +1059,6 @@ uint32_t bc_thumb(const uint8_t *path, size_t len, Room *out) {
     return (uint32_t)(one - t.all);
 }
 
-static bool filled(void) { return (g.window.styleMask & NSWindowStyleMaskFullScreen) != 0; }
-
 uint32_t bc_full(uint32_t on) {
     if (on < 2 && g.window && filled() != (on == 1)) [g.window toggleFullScreen:nil];
     return filled();
@@ -953,9 +1069,12 @@ void bc_zoom(float k) {
     [g.view fit];
 }
 
-void bc_frames(uint32_t times) {}
+void bc_frames(uint32_t times) {
+    beat.times = times;
+    set_beat();
+}
 
-double bc_hertz(void) { return g.window ? g.window.screen.maximumFramesPerSecond : 0.0; }
+double bc_hertz(void) { return !g.window ? 0.0 : beat.on ? wanted_hertz() : most_hertz(); }
 
 void bc_pick(uint32_t folder) {
     @autoreleasepool {

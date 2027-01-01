@@ -44,7 +44,7 @@ static const float HAZE = 1.7f;
 enum { HANGS, HUNG, TORN, DRY };
 static const double LONGEST = 120.0;
 enum { NOTHING = 7, FILED = 48 };
-static const double STALE = 0.25;
+static const double STALE = 0.25, MOST_FRAMES = 1000.0;
 enum { TICKED = 1, TOUCHED = 2, CLOSED = 4 };
 enum { MOVED = 1, PRESSED = 2, RELEASED = 3, SCROLLED = 4, LOST = 5, TYPED = 6 };
 enum { MOUSE_LEFT = 1000, MOUSE_RIGHT = 1001 };
@@ -593,7 +593,8 @@ static void fit(void) {
 
 static double period(void) {
     const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g.window));
-    return 1.0 / (mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0f) / MAX(g.times, 1);
+    double hertz = mode && mode->refresh_rate > 0.0f ? mode->refresh_rate : 60.0;
+    return 1.0 / (g.times ? MAX(hertz, MIN(MOST_FRAMES, hertz * g.times)) : MAX(hertz, MOST_FRAMES));
 }
 
 uint32_t bc_full(uint32_t on) {

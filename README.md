@@ -206,6 +206,10 @@ On Linux run `bloosu --verify`, on Windows `.\bloosu.exe --verify 2>&1 | more`, 
 
 - **Frames** come from `CADisplayLink` with display sync off in a window and on in full screen.
   `CAMetalDisplayLink` held each frame for 41 ms on an M5 Pro at 120 Hz, this way holds it for 16 to 23 ms.
+- **Frame limit** over the rate of the screen works on a Mac in full screen only. The newest of up to 1000 frames a
+  second is shown, which brought a frame to the screen in 2.6 ms and not in 8 or more at 120 Hz, and can show a tear. In
+  a window macOS queues such frames, which made them 16 ms later, so a window keeps to the screen.
+- **Shaders** are built once for each kind of shape, and a background dimmed to black is not read at all.
 - **Refresh rate** on a Mac is that of the screen the window is on. Notes are drawn for the moment the frame will be seen,
   which is measured from the frames before it.
 - **MP3 without an encoder delay** gets 529 samples of silence in front. macOS cuts them off and osu! does not,

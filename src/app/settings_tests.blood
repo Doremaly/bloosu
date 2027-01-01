@@ -94,3 +94,10 @@ test "a background that stood still stays still" {
     s.lean = 1.5
     assert Settings.told(std.json.encode(s)).lean == 1.5
 }
+
+test "the frame limit is a multiple of the screen, and the last one is all that osu!lazer allows" {
+    assert [(Settings { frames: n }).rush() for n in [0u64, 1, 2, 3, 4]] == [1u32, 2, 4, 8, 0]
+    let s = Settings {}
+    s.adopt("", "FrameSync = Unlimited\n")
+    assert s.frames == 4
+}

@@ -187,7 +187,7 @@ const KNOBS: [Knob; 88] = [
     Knob { part: 6, id: .Ten, name: "Keys for 10K", dial: .Lanes(10) },
     Knob { part: 7, id: .Full, name: "Full screen", dial: .Flag },
     Knob { part: 7, id: .Small, name: "Interface size", dial: .Slide(0.6, 1.0, 0.01, .Percent) },
-    Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x") },
+    Knob { part: 7, id: .Frames, name: "Frame limit", dial: .Words("the screen|2x|4x|8x|1000 a second") },
     Knob { part: 8, id: .Style, name: "Look, as in osu!", dial: .Words("lazer|stable|stable in red") },
     Knob { part: 8, id: .Native, name: "Titles in their own language", dial: .Flag },
     Knob { part: 8, id: .Lean, name: "Background parallax", dial: .Slide(0.0, 2.0, 0.01, .Percent) },
@@ -416,6 +416,9 @@ pub fn Settings.bind(mut s: Settings, id: Tweak, code: u32) {
 pub fn Settings.level(s: Settings) -> f32 { (s.effects * s.master).to_f32() }
 
 pub fn Settings.loud(s: Settings) -> f32 { (s.music * s.master).to_f32() }
+
+// What the host is asked for: a multiple of the screen, or 0 for as many frames as osu!lazer allows.
+pub fn Settings.rush(s: Settings) -> u32 { if s.frames >= 4 { 0 } else { 1u32 << s.frames.to_u32() } }
 
 fn Settings.path(home: str) -> str { "${folder(home)}/settings.json" }
 

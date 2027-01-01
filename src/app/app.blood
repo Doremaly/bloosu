@@ -1045,7 +1045,7 @@ pub fn run(move library: Library, home: str, settings: Settings, roots: Vec<str>
     a.held = !a.settings.menu_music
     a.tune_kit()
     Mac.zoom(a.settings.small.to_f32())
-    Mac.frames(1u32 << a.settings.frames.to_u32())
+    Mac.frames(a.settings.rush())
     if a.settings.full { let _ = Mac.full(1) }
     for path in brought { a.bring(path) }
     Mac.song_volume(a.settings.loud())

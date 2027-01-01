@@ -137,7 +137,7 @@ fn App.changed(mut a: App, id: Tweak) needs { Mac, std.sys.Fs } {
         .Effects => Mac.hit(a.kit.find(1, NAMES[0], 0, TAP), a.settings.level(), 0.0, 0.0),
         .Stereo | .FirstBreak => a.tune_kit(),
         .Small => Mac.zoom(a.settings.small.to_f32()),
-        .Frames => Mac.frames(1u32 << a.settings.frames.to_u32()),
+        .Frames => Mac.frames(a.settings.rush()),
         .Full => { let _ = Mac.full(if a.settings.full { 1 } else { 0 }) }
         .MenuMusic => a.mind_music(),
         .Style => a.restyle(),
